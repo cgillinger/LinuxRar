@@ -7,6 +7,26 @@
 [![Open issues](https://img.shields.io/github/issues/cgillinger/LinuxRar)](https://github.com/cgillinger/LinuxRar/issues)
 [![Stars](https://img.shields.io/github/stars/cgillinger/LinuxRar)](https://github.com/cgillinger/LinuxRar/stargazers)
 
+> **We bought WinRAR! We are the heroes!**
+>
+> But then we happened to switch to Linux, and there we stood.
+>
+> Now it's time again: this Linux version works with your WinRAR key. In fact, it even **REQUIRES** it!
+
+*Still in planning: there is nothing to download yet. See [Project status](#project-status).*
+
+## Wait, how on earth does that work?
+
+It is less mysterious than it sounds:
+
+1. **RAR already exists for Linux.** RARLAB, the makers of WinRAR, publish an official `rar` program for Linux. It just has no windows or buttons.
+2. **It is the same license.** RARLAB's license agreement covers RAR "and its Windows version - WinRAR". Home users may use their license on all computers they own; business users need one license per computer.
+3. **LinuxRar adds the missing part.** It will be the graphical interface, while RARLAB's own program does the compression and checks your key.
+
+**And no, this project does not steal WinRAR keys.** LinuxRar is designed so that your key stays on your computer: it is only put where RARLAB's program looks for it, and is never sent to us or anyone else. The source code is public, so you will be able to check. LinuxRar does not contain, share or generate keys, and it does not bypass the license check. No key? [Buy one from RARLAB](https://www.rarlab.com/).
+
+## What is LinuxRar?
+
 **LinuxRar aims to be a native graphical archive manager for Linux that creates, extracts, encrypts and repairs RAR archives using RARLAB's official `rar` command-line engine.** It is meant for people who own a WinRAR license, have moved to Linux, and want a desktop application without Wine or Windows binaries.
 
 ## Project status
@@ -19,7 +39,7 @@
 - **Recovery and repair:** recovery records, recovery volumes, repair of damaged archives and reconstruction of missing volumes
 - **Compression control:** compression levels, large dictionaries, solid archives, multithreading, split volumes and saved profiles
 - **Encryption:** AES-256 with optional file name encryption, without exposing passwords in process lists or logs
-- **Your own license:** uses an existing `rarreg.key` through RARLAB's normal license mechanism
+- **Your own license, required:** uses your existing WinRAR key (`rarreg.key`) through RARLAB's normal license mechanism
 - **More formats:** ZIP, 7z, TAR (gz, bz2, xz, zst), GZIP, Zstandard and read-only ISO
 - **Desktop integration:** Wayland, KDE Plasma with Dolphin, and GNOME with Files (Nautilus)
 - **Private by design:** no telemetry, no ads and no required network connection
