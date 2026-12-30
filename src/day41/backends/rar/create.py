@@ -116,10 +116,9 @@ def _switches(options: CreateOptions, secret: bytes | None) -> list[str]:
         switches.append(f"-rr{options.recovery_percent}p")
     if options.test_after:
         switches.append("-t")
+    # Never "-p-" here: when adding, rar takes it as the password "-".
     if secret:
         switches.append("-hp" if options.encrypt_names else "-p")
-    else:
-        switches.append("-p-")
     return switches
 
 

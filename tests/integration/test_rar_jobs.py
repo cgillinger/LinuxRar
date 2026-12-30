@@ -582,3 +582,12 @@ def test_capabilities_and_missing_engine(
     assert none.capabilities == reader.capabilities
     fails(lambda: unpack(none, tmp_path / "a.rar", tmp_path / "o"), ErrorKind.ENGINE_MISSING)
     fails(lambda: pack(none, tmp_path / "b.rar", tmp_path / "a.rar"), ErrorKind.ENGINE_MISSING)
+
+
+def test_no_password_means_no_encryption(backend: RarBackend, tmp_path: Path) -> None:
+    src = write(tmp_path / "src", {"one": b"1", "two": b"2"})
+    archive = tmp_path / "a.rar"
+    pack(backend, archive, src / "one")
+    pack(backend, archive, src / "two")
+    entries = backend.list_archive(archive).entries
+    assert len(entries) == 2 and not any(entry.encrypted for entry in entries)
