@@ -19,11 +19,33 @@ class Overwrite(Enum):
 
 
 class UpdateMode(Enum):
-    """The choices of WinRAR's archiving dialog that stage 2 offers."""
+    """The choices of WinRAR's archiving dialog."""
 
     ADD_REPLACE = auto()
     ADD_UPDATE = auto()
     FRESHEN = auto()
+    SKIP_EXISTING = auto()
+    SYNCHRONIZE = auto()  # also removes what is no longer among the sources
+
+
+class PathMode(Enum):
+    RELATIVE = auto()
+    FULL = auto()
+    NONE = auto()  # file names only
+
+
+class AfterArchiving(Enum):
+    """What happens to the sources, only after a job without any problem."""
+
+    KEEP = auto()
+    DELETE = auto()
+    WIPE = auto()
+
+
+class ExtractMode(Enum):
+    ALL = auto()
+    UPDATE = auto()  # missing files and files older than the archived ones
+    FRESHEN = auto()  # only files that exist and are older
 
 
 @dataclass(slots=True)
@@ -40,6 +62,26 @@ class CreateOptions:
     test_after: bool = False
     encrypt_names: bool = False
     password: str | None = field(default=None, repr=False)
+    exclude: list[str] = field(default_factory=list)  # masks, as for "-x"
+    store_only: list[str] = field(default_factory=list)  # masks, as for "-ms"
+    path_mode: PathMode = PathMode.RELATIVE
+    after: AfterArchiving = AfterArchiving.KEEP
+    comment: str | None = None  # None: leave as it is
+    store_mtime: bool = True
+    store_ctime: bool = False
+    store_atime: bool = False
+    preserve_atime: bool = False  # of the sources
+    newer_than_ns: int | None = None  # by modification time
+    older_than_ns: int | None = None
+    keep_versions: int | None = None  # 0: all earlier versions
+    quick_open: bool | None = None  # None: engine default, True: all files, False: none
+    blake2: bool = False
+    identical_as_references: bool = False
+    hard_links: bool = False
+    follow_symlinks: bool = False
+    store_owner: bool = False
+    threads: int | None = None
+    keep_linux_metadata: bool = False  # ADR 0007
 
 
 @dataclass(slots=True)
@@ -51,6 +93,14 @@ class ExtractOptions:
     overwrite: Overwrite = Overwrite.ASK
     keep_broken: bool = False
     password: str | None = field(default=None, repr=False)
+    mode: ExtractMode = ExtractMode.ALL
+    path_mode: PathMode = PathMode.FULL  # FULL: stored paths, NONE: names only
+    # RELATIVE: this stored folder is removed from the front of every path.
+    base: str = ""
+    delete_archive: bool = False  # all volumes, only after a job without any problem
+    restore_mtime: bool = True
+    restore_owner: bool = False
+    restore_linux_metadata: bool = True  # ADR 0007
 
 
 @dataclass(frozen=True, slots=True)

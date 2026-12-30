@@ -69,6 +69,10 @@ may be missing here too.
 - [ ] Extract 7z, TAR, GZ, BZ2, XZ, ZST, ISO and the older formats WinRAR opens
       (exact list to be checked against the current WinRAR)
 
+## Better than WinRAR on Linux
+- [ ] Keep tags, comments, access lists and holes in sparse files (ADR 0007)
+- [ ] Report skipped pipes, sockets and devices instead of dropping them silently
+
 ## Cannot exist on Linux
 - NTFS streams, NTFS security data, the "Compressed" and "Archive" attributes.
 - Windows self-extracting archives with a graphical window. RAR for Linux ships
