@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gc
 import os
+import re
 import stat
 import threading
 from collections.abc import Callable, Iterator
@@ -18,6 +19,7 @@ from PySide6.QtCore import (
     QItemSelectionModel,
     QModelIndex,
     QObject,
+    QPoint,
     QSize,
     Qt,
     QTimer,
@@ -26,6 +28,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QAction,
+    QCloseEvent,
     QDesktopServices,
     QDragEnterEvent,
     QDropEvent,
@@ -36,6 +39,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -46,6 +50,9 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
+    QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QStyle,
     QTableView,
@@ -56,10 +63,20 @@ from PySide6.QtWidgets import (
 )
 
 from day41 import __version__
-from day41.backends.base import ArchiveBackend
+from day41.backends.base import ArchiveBackend, Capability
 from day41.core.disk import DiskEntry, list_folder
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
+from day41.core.operations import (
+    ConflictCallback,
+    CreateOptions,
+    ExtractOptions,
+    JobControl,
+    ProgressCallback,
+    Report,
+)
 from day41.core.tree import ArchiveTree, Folder, Node
+from day41.license.api import EVALUATION_DAYS, LicenseService, LicenseState
+from day41.ui.dialogs import AddDialog, ExtractDialog
 from day41.ui.entry_model import (
     CHECKSUM,
     NAME,
@@ -69,10 +86,13 @@ from day41.ui.entry_model import (
     format_size,
     theme_icon,
 )
+from day41.ui.jobs import Background, JobController, Outcome, Task
+from day41.ui.messages import PASSWORD_KINDS, error_text, plain_warnings
 
 APP_NAME = "Day 41"
 SEARCH_DELAY_MS = 200
 _MAX_WARNINGS_SHOWN = 5
+QUIT_WAIT_MS = 5000
 
 Lister = Callable[[str], list[DiskEntry]]
 Opener = Callable[[DiskEntry], None]
@@ -84,6 +104,38 @@ def app_icon() -> QIcon:
     pixmap = QPixmap()
     pixmap.loadFromData(data)
     return QIcon() if pixmap.isNull() else QIcon(pixmap)
+
+
+def toolbar_icon(name: str, theme: str, fallback: QStyle.StandardPixmap) -> QIcon:
+    """Our own drawing, or the theme's icon if it is missing or cannot be rendered."""
+    pixmap = QPixmap()
+    try:
+        source = resources.files("day41").joinpath(f"resources/icons/{name}.svg")
+        pixmap.loadFromData(source.read_bytes())
+    except OSError:
+        pass
+    return theme_icon(theme, fallback) if pixmap.isNull() else QIcon(pixmap)
+
+
+def default_destination(archive: Path) -> Path:
+    """A folder named after the archive, beside it."""
+    stem = re.sub(r"(\.part\d+)?\.(rar|exe)$", "", archive.name, flags=re.IGNORECASE)
+    if stem in ("", ".", "..", archive.name):
+        stem = f"{archive.name}.extracted"
+    return archive.parent / stem
+
+
+def stored_paths(nodes: list[Node]) -> list[str]:
+    """What the listing stored for these rows; a stored folder covers its contents."""
+    paths: list[str] = []
+    stack = list(reversed(nodes))
+    while stack:
+        node = stack.pop()
+        if node.entry is not None:
+            paths.append(node.entry.path)
+        elif isinstance(node, Folder):  # never stored itself: take what is below
+            stack.extend(reversed(node.children))
+    return paths
 
 
 def open_with_desktop(entry: DiskEntry) -> None:
@@ -136,6 +188,7 @@ class _Result:
     other_file: bool = False
     error: ArchiveError | None = None
     os_error: str = ""
+    password: str | None = field(default=None, repr=False)  # opened the listing
 
 
 class _Signals(QObject):
@@ -168,6 +221,7 @@ def _run_job(backend: ArchiveBackend, lister: Lister, request: _Request, signals
             with gc_paused():
                 result.listing = backend.list_archive(Path(request.path), password)
                 result.tree = ArchiveTree(result.listing.entries)
+            result.password = password
         else:
             result.other_file = True
     except ArchiveError as error:
@@ -284,6 +338,7 @@ class MainWindow(QMainWindow):
         start_folder: str | None = None,
         lister: Lister = list_folder,
         opener: Opener = open_with_desktop,
+        license_service: LicenseService | None = None,
     ) -> None:
         super().__init__()
         self._backend = backend
@@ -305,6 +360,20 @@ class MainWindow(QMainWindow):
         self.password_dialog: PasswordDialog | None = None
         self.info_dialog: QDialog | None = None
         self.about_dialog: QDialog | None = None
+        self.add_dialog: AddDialog | None = None
+        self.extract_dialog: ExtractDialog | None = None
+        self.message: QMessageBox | None = None
+        self.context_menu: QMenu | None = None
+        self.file_dialog: QFileDialog | None = None
+        self._password: str | None = None  # for the open archive only
+        self._job_archive = ""
+        self._show_when_done: Path | None = None
+        self._quitting = False
+        self._license = license_service
+        self.license_state: LicenseState | None = None
+        self.background = Background(self)
+        self.jobs = JobController(self._ask_job_password, self)
+        self.jobs.finished.connect(self._job_finished)
         self._signals = _Signals()
         self._signals.done.connect(self._on_done, Qt.ConnectionType.QueuedConnection)
 
@@ -327,6 +396,8 @@ class MainWindow(QMainWindow):
         self.view.activated.connect(self._activate)
         self.view.up_requested.connect(self.go_up)
         self.view.selectionModel().selectionChanged.connect(lambda *_: self._update_selection())
+        self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.view.customContextMenuRequested.connect(self._context_menu)
 
         self._make_actions()
 
@@ -352,9 +423,19 @@ class MainWindow(QMainWindow):
         self.notice_label.setWordWrap(True)
         close = QPushButton(self.tr("Dismiss"))
         close.clicked.connect(self.notice.hide)
-        notice_layout = QHBoxLayout(self.notice)
-        notice_layout.addWidget(self.notice_label, 1)
-        notice_layout.addWidget(close)
+        self.details_button = QPushButton(self.tr("Details"))
+        self.details_button.setCheckable(True)
+        self.details = QPlainTextEdit()
+        self.details.setReadOnly(True)
+        self.details.setMaximumHeight(100)
+        self.details_button.toggled.connect(self.details.setVisible)
+        notice_row = QHBoxLayout()
+        notice_row.addWidget(self.notice_label, 1)
+        notice_row.addWidget(self.details_button)
+        notice_row.addWidget(close)
+        notice_layout = QVBoxLayout(self.notice)
+        notice_layout.addLayout(notice_row)
+        notice_layout.addWidget(self.details)
         self.notice.hide()
 
         address_row = QHBoxLayout()
@@ -374,6 +455,12 @@ class MainWindow(QMainWindow):
         self.totals.setTextFormat(Qt.TextFormat.PlainText)
         self.statusBar().addWidget(self.status, 1)
         self.statusBar().addPermanentWidget(self.totals)
+        self.job_button = QPushButton()
+        self.job_button.setFlat(True)
+        self.job_button.hide()
+        self.job_button.clicked.connect(lambda _=False: self.jobs.to_foreground())
+        self.statusBar().addPermanentWidget(self.job_button)
+        self.jobs.status_changed.connect(self._job_status)
         self.setAcceptDrops(True)
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(app_icon())
@@ -381,6 +468,7 @@ class MainWindow(QMainWindow):
         self._apply_mode()
         if start_folder is not None:
             self.open_path(start_folder)
+        self.refresh_license()
 
     @property
     def in_archive(self) -> bool:
@@ -443,14 +531,67 @@ class MainWindow(QMainWindow):
             self.show_info,
             "Alt+I",
         )
+        self.add_action = add(
+            self.tr("Add files to archive"), "list-add", sp.SP_FileIcon, self.add_files, "Alt+A"
+        )
+        self.extract_action = add(
+            self.tr("Extract to a specified folder"),
+            "archive-extract",
+            sp.SP_DirOpenIcon,
+            self.extract_to,
+            "Alt+E",
+        )
+        self.extract_now_action = add(
+            self.tr("Extract without confirmation"),
+            "archive-extract",
+            sp.SP_DirOpenIcon,
+            self.extract_now,
+            "Alt+W",
+        )
+        self.test_action = add(
+            self.tr("Test archived files"),
+            "dialog-ok-apply",
+            sp.SP_DialogApplyButton,
+            self.test_files,
+            "Alt+T",
+        )
+        for action, short, icon, theme, fallback in (
+            (self.add_action, self.tr("Add"), "add", "list-add", sp.SP_FileIcon),
+            (
+                self.extract_action,
+                self.tr("Extract To"),
+                "extract",
+                "archive-extract",
+                sp.SP_DirOpenIcon,
+            ),
+            (self.test_action, self.tr("Test"), "test", "dialog-ok-apply", sp.SP_DialogApplyButton),
+            (self.find_action, self.tr("Find"), "find", "edit-find", sp.SP_FileDialogContentsView),
+            (
+                self.info_action,
+                self.tr("Info"),
+                "info",
+                "dialog-information",
+                sp.SP_MessageBoxInformation,
+            ),
+        ):
+            action.setIconText(short)
+            action.setIcon(toolbar_icon(icon, theme, fallback))
+        self.commands = [
+            self.add_action,
+            self.extract_action,
+            self.extract_now_action,
+            self.test_action,
+        ]
+        self.import_action = QAction(self.tr("&Import WinRAR key…"), self)
+        self.import_action.triggered.connect(lambda _=False: self.choose_key())
+        self.import_action.setVisible(self._license is not None)
         self.hidden_action = QAction(self.tr("Show &hidden files"), self)
         self.hidden_action.setCheckable(True)
         self.hidden_action.toggled.connect(lambda _: self._toggle_hidden())
         about = QAction(self.tr("&About {name}").format(name=APP_NAME), self)
         about.triggered.connect(lambda _=False: self.show_about())
 
-        # "Commands" is left out until one of its commands works. The mnemonics
-        # avoid the letters that are Alt shortcuts in WinRAR.
+        # The mnemonics avoid the letters that are Alt shortcuts in WinRAR.
         menus = (
             (
                 self.tr("&File"),
@@ -463,16 +604,26 @@ class MainWindow(QMainWindow):
                     quit_action,
                 ],
             ),
+            (self.tr("&Commands"), self.commands),
             (self.tr("T&ools"), [self.find_action, self.info_action]),
             (self.tr("Option&s"), [self.hidden_action]),
-            (self.tr("&Help"), [about]),
+            (self.tr("&Help"), [self.import_action, about]),
         )
         for title, actions in menus:
             self.menuBar().addMenu(title).addActions(actions)
         toolbar = QToolBar(self.tr("Main toolbar"))
-        toolbar.setIconSize(QSize(32, 32))
+        toolbar.setIconSize(QSize(48, 48))
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-        toolbar.addActions([self.find_action, self.info_action])
+        self.toolbar = toolbar
+        toolbar.addActions(
+            [
+                self.add_action,
+                self.extract_action,
+                self.test_action,
+                self.find_action,
+                self.info_action,
+            ]
+        )
         self.addToolBar(toolbar)
 
     # Loading
@@ -509,6 +660,8 @@ class MainWindow(QMainWindow):
     def wait_for_jobs(self, timeout: float = 10.0) -> None:
         for thread in self._threads:
             thread.join(timeout)
+        self.jobs.wait(timeout)
+        self.background.wait(timeout)
 
     def _on_done(self, result: _Result) -> None:
         request = result.request
@@ -518,7 +671,7 @@ class MainWindow(QMainWindow):
         if result.entries is not None:
             self._show_disk(request, result.entries)
         elif result.listing is not None and result.tree is not None:
-            self._show_archive(request, result.listing, result.tree)
+            self._show_archive(request, result.listing, result.tree, result.password)
         elif result.error is not None:
             self._show_error(request, result.error)
         elif result.os_error:
@@ -558,6 +711,7 @@ class MainWindow(QMainWindow):
         elif request.path != self.cwd:
             self._record(request, self.cwd)
         self.archive, self.listing, self.tree = "", None, ArchiveTree()
+        self._password = None
         self.folder = self.tree.root
         self.cwd, self._disk = request.path, entries
         if not request.select:  # after "up" or closing, an old notice may stay
@@ -566,24 +720,32 @@ class MainWindow(QMainWindow):
         self._show_folder(request.select)
         self.view.setFocus()
 
-    def _show_archive(self, request: _Request, listing: ArchiveListing, tree: ArchiveTree) -> None:
+    def _show_archive(
+        self,
+        request: _Request,
+        listing: ArchiveListing,
+        tree: ArchiveTree,
+        password: str | None,
+    ) -> None:
         self.archive, self.listing, self.tree = request.path, listing, tree
         if not self.cwd:
             self.cwd = os.path.dirname(request.path)
         self.folder = tree.root
         self._back.clear()
         self._forward.clear()
-        warnings = [escape_text(w) for w in listing.warnings[:_MAX_WARNINGS_SHOWN]]
-        hidden = len(listing.warnings) - len(warnings)
+        self._password = password
+        warnings = plain_warnings(listing.warnings)
+        technical = [escape_text(w) for w in listing.warnings[:_MAX_WARNINGS_SHOWN]]
+        hidden = len(listing.warnings) - len(technical)
         if hidden > 0:
-            warnings.append(self.tr("…and {count} more warnings").format(count=hidden))
+            technical.append(self.tr("…and {count} more warnings").format(count=hidden))
         if request.inner:
             found = tree.find(request.inner)
             if found is None:
                 warnings.append(self._no_folder(request.inner))
             else:
                 self.folder = found
-        self._set_notice("\n".join(warnings))
+        self._set_notice("\n".join(warnings), "\n".join(technical))
         self._apply_mode()
         self._show_folder()
         self.view.setFocus()
@@ -592,26 +754,8 @@ class MainWindow(QMainWindow):
         if error.kind in (ErrorKind.PASSWORD_REQUIRED, ErrorKind.WRONG_PASSWORD):
             self._ask_password(request, error.kind is ErrorKind.WRONG_PASSWORD)
             return
-        messages = {
-            ErrorKind.ENGINE_MISSING: self.tr(
-                "The rar engine was not found. Install RARLAB's rar to open archives."
-            ),
-            ErrorKind.BAD_ARCHIVE: self.tr("The file is damaged or is not a supported archive."),
-            ErrorKind.OPEN: self.tr("The file could not be opened."),
-            ErrorKind.READ: self.tr("The file could not be read."),
-            ErrorKind.CHECKSUM: self.tr("A checksum did not match. The archive is damaged."),
-            ErrorKind.MEMORY: self.tr("There was not enough memory."),
-            ErrorKind.LIMIT: self.tr("The archive exceeds a safety limit."),
-            ErrorKind.CANCELLED: self.tr("The operation was cancelled."),
-        }
-        message = messages.get(
-            error.kind,
-            self.tr("The archive could not be listed ({kind}).").format(kind=error.kind.name),
-        )
-        text = f"{escape_text(os.path.basename(request.path))}: {message}"
-        if error.detail:
-            text += "\n" + escape_text(error.detail[:500])
-        self._set_notice(text)
+        name = escape_text(os.path.basename(request.path))
+        self._set_notice(f"{name}: {error_text(error.kind)}", escape_text(error.detail[:500]))
         self._fall_back(request)
 
     def _ask_password(self, request: _Request, wrong: bool) -> None:
@@ -633,8 +777,12 @@ class MainWindow(QMainWindow):
         dialog.finished.connect(finished)
         dialog.open()
 
-    def _set_notice(self, text: str) -> None:
+    def _set_notice(self, text: str, details: str = "") -> None:
         self.notice_label.setText(text)
+        self.details.setPlainText(details)
+        self.details_button.setChecked(False)
+        self.details_button.setVisible(bool(details))
+        self.details.hide()
         self.notice.setVisible(bool(text))
 
     def _no_folder(self, path: str) -> str:
@@ -749,8 +897,20 @@ class MainWindow(QMainWindow):
         self.find_action.setEnabled(inside)
         self.info_action.setEnabled(inside)
         self.search.setEnabled(inside)
-        title = f"{escape_text(os.path.basename(self.archive))} - {APP_NAME}"
-        self.setWindowTitle(title if inside else APP_NAME)
+        self._update_title()
+
+    def _update_title(self) -> None:
+        title = APP_NAME
+        if self.in_archive:
+            title = f"{escape_text(os.path.basename(self.archive))} - {APP_NAME}"
+        state = self.license_state
+        if state is not None and not state.registered and state.day is not None:
+            if state.may_write:
+                suffix = self.tr("(evaluation copy, day {day} of {days})")
+            else:
+                suffix = self.tr("(evaluation copy, evaluation period over)")
+            title += " " + suffix.format(day=state.day, days=EVALUATION_DAYS)
+        self.setWindowTitle(title)
 
     def _visible_disk(self) -> list[DiskEntry]:
         if self.hidden_action.isChecked():
@@ -812,6 +972,27 @@ class MainWindow(QMainWindow):
         self.back_action.setEnabled(bool(self._back))
         self.forward_action.setEnabled(bool(self._forward))
         self.up_action.setEnabled(self.in_archive or os.path.dirname(self.cwd) != self.cwd)
+        self._update_commands()
+
+    def _update_commands(self) -> None:
+        """No file is touched here: the worker finds out what is an archive."""
+        can = self._backend.capabilities
+        inside = self.in_archive
+        idle = not self.jobs.busy
+        nodes = self._selected()
+        files = any(not n.is_dir for n in nodes)
+        writing = Capability.UPDATE if inside else Capability.CREATE
+        add = bool(can & writing) and (inside or bool(nodes))
+        extract = bool(can & Capability.EXTRACT) and (inside or files)
+        test = bool(can & Capability.TEST) and (inside or files)
+        for action, needed, enabled in (
+            (self.add_action, Capability.CREATE | Capability.UPDATE, add),
+            (self.extract_action, Capability.EXTRACT, extract),
+            (self.extract_now_action, Capability.EXTRACT, extract),
+            (self.test_action, Capability.TEST, test),
+        ):
+            action.setVisible(bool(can & needed))
+            action.setEnabled(idle and enabled)
 
     def _update_status(self) -> None:
         nodes = self.model.rows
@@ -840,6 +1021,392 @@ class MainWindow(QMainWindow):
             if count
             else ""
         )
+        self._update_commands()
+
+    # Commands
+
+    def _selected(self) -> list[Node | DiskEntry]:
+        rows: set[int] = set()
+        selection = self.view.selectionModel().selection()
+        for part in (selection.at(i) for i in range(selection.count())):
+            rows.update(range(max(part.top(), self.model.offset), part.bottom() + 1))
+        nodes = (self.model.node(row) for row in sorted(rows))
+        return [n for n in nodes if n is not None]
+
+    def _context_menu(self, position: QPoint) -> None:
+        self.context_menu = QMenu(self)
+        self.context_menu.addActions(self.commands)
+        self.context_menu.popup(self.view.viewport().mapToGlobal(position))
+
+    def add_files(self) -> None:
+        if self.jobs.busy or self.add_dialog is not None:
+            return
+        self._with_license(self._add_allowed)
+
+    def _add_allowed(self) -> None:
+        if self.license_state is not None and not self.license_state.may_write:
+            self._offer_key()
+        elif self.in_archive:
+            dialog = QFileDialog(self, self.tr("Select files to add"), self.cwd)
+            dialog.setFileMode(QFileDialog.FileMode.ExistingFiles)
+            dialog.filesSelected.connect(lambda names: self.add_to_open_archive(names))
+            self.file_dialog = dialog
+            dialog.open()
+        else:
+            entries = [n for n in self._selected() if isinstance(n, DiskEntry)]
+            if not entries:
+                return
+            if len(entries) == 1:
+                only = entries[0]
+                stem = only.name if only.is_dir else Path(only.name).stem
+            else:
+                stem = os.path.basename(self.cwd) or "archive"
+            sources = [Path(e.path) for e in entries]
+            self._show_add(Path(self.cwd, f"{stem}.rar"), sources, existing=False)
+
+    def add_to_open_archive(self, names: list[str]) -> None:
+        if names and self.in_archive:
+            self._show_add(Path(self.archive), [Path(n) for n in names], existing=True)
+
+    def _show_add(self, archive: Path, sources: list[Path], existing: bool) -> None:
+        recovery = bool(self._backend.capabilities & Capability.RECOVERY_RECORD)
+        dialog = AddDialog(archive, sources, self.cwd, recovery, existing, self)
+        self.add_dialog = dialog
+        hidden_names = existing and self.listing is not None and self.listing.headers_encrypted
+        secret = self._password if hidden_names else None
+
+        def finished(result: int) -> None:
+            self.add_dialog = None
+            dialog.deleteLater()
+            if result != QDialog.DialogCode.Accepted:
+                return
+            options = dialog.options()
+            dialog.password.clear()
+            dialog.repeat.clear()
+            if existing:
+                if secret is not None and options.password is None:
+                    options.password, options.encrypt_names = secret, True
+                self._create(options)
+            else:  # the check may hang on a slow mount, so not here
+                self.background.run(options.archive.exists, lambda x: self._confirm(options, x))
+
+        dialog.finished.connect(finished)
+        dialog.open()
+
+    def _confirm(self, options: CreateOptions, exists: object) -> None:
+        if exists is not True:
+            self._create(options)
+            return
+        text = self.tr(
+            "{name} already exists. Your files will be added to it, and stored files "
+            "may be replaced. Continue?"
+        ).format(name=escape_text(options.archive.name))
+        self._ask(self.tr("Archive exists"), text, lambda: self._create(options))
+
+    def _create(self, options: CreateOptions) -> None:
+        def run(
+            password: str | None,
+            progress: ProgressCallback,
+            control: JobControl,
+            on_conflict: ConflictCallback,
+        ) -> Report:
+            options.password = password
+            return self._backend.create(options, progress, control)
+
+        name = options.archive.name
+        title = self.tr("Creating archive {name}").format(name=name)
+        self._start("create", [Task(title, name, run, options.password)])
+
+    def _archives(self) -> list[Path]:
+        if self.in_archive:
+            return [Path(self.archive)]
+        chosen = self._selected()
+        return [Path(n.path) for n in chosen if isinstance(n, DiskEntry) and not n.is_dir]
+
+    def _entries(self) -> list[str] | None:
+        if not self.in_archive:
+            return None
+        nodes = [n for n in self._selected() if isinstance(n, Node)]
+        return stored_paths(nodes) if nodes else None
+
+    def extract_to(self) -> None:
+        archives = self._archives()
+        if self.jobs.busy or not archives or self.extract_dialog is not None:
+            return
+        entries = self._entries()
+        several = len(archives) > 1
+        destination = archives[0].parent if several else default_destination(archives[0])
+        dialog = ExtractDialog(str(destination), self)
+        self.extract_dialog = dialog
+
+        def finished(result: int) -> None:
+            self.extract_dialog = None
+            dialog.deleteLater()
+            if result != QDialog.DialogCode.Accepted:
+                return
+            jobs = [dialog.options(a, entries) for a in archives]
+            self._extract(jobs, dialog.show_folder.isChecked())
+
+        dialog.finished.connect(finished)
+        dialog.open()
+
+    def extract_now(self) -> None:
+        entries = self._entries()
+        jobs = [ExtractOptions(a, default_destination(a), entries) for a in self._archives()]
+        self._extract(jobs, show_folder=False)
+
+    def _extract(self, jobs: list[ExtractOptions], show_folder: bool) -> None:
+        def task(options: ExtractOptions) -> Task:
+            def run(
+                password: str | None,
+                progress: ProgressCallback,
+                control: JobControl,
+                on_conflict: ConflictCallback,
+            ) -> Report:
+                self._require_archive(options.archive)
+                options.password = password
+                return self._backend.extract(options, progress, control, on_conflict)
+
+            name = options.archive.name
+            title = self.tr("Extracting from {name}").format(name=name)
+            return Task(title, name, run)
+
+        if not jobs:
+            return
+        self._show_when_done = jobs[0].destination if show_folder else None
+        self._start_reading("extract", [task(o) for o in jobs], jobs[0].entries)
+
+    def test_files(self) -> None:
+        def task(archive: Path) -> Task:
+            def run(
+                password: str | None,
+                progress: ProgressCallback,
+                control: JobControl,
+                on_conflict: ConflictCallback,
+            ) -> Report:
+                self._require_archive(archive)
+                return self._backend.test(archive, password, progress, control)
+
+            title = self.tr("Testing archive {name}").format(name=archive.name)
+            return Task(title, archive.name, run)
+
+        self._start_reading("test", [task(a) for a in self._archives()], self._entries())
+
+    def _require_archive(self, archive: Path) -> None:
+        """Runs in the worker."""
+        if not self._backend.can_open(archive):
+            raise ArchiveError(ErrorKind.BAD_ARCHIVE)
+
+    def _start_reading(self, kind: str, tasks: list[Task], entries: list[str] | None) -> None:
+        """Use the open archive's password, asking first if the files need one."""
+        if not tasks or self.jobs.busy:
+            return
+        if not self.in_archive or self.listing is None:
+            self._start(kind, tasks)
+            return
+        wanted = None if entries is None else set(entries)
+        locked = any(
+            e.encrypted and (wanted is None or kind == "test" or e.path in wanted)
+            for e in self.listing.entries
+        )
+        tasks[0].password = self._password
+        if self._password is None and locked:
+            archive = self.archive
+
+            def answer(password: str | None) -> None:
+                if password is not None and self.archive == archive:
+                    tasks[0].password = password
+                    self._start(kind, tasks)
+
+            self._ask_job_password(os.path.basename(archive), False, answer)
+        else:
+            self._start(kind, tasks)
+
+    def _start(self, kind: str, tasks: list[Task]) -> None:
+        self._job_archive = self.archive
+        self.jobs.start(kind, tasks)
+        self._update_commands()
+
+    def _ask_job_password(
+        self, name: str, wrong: bool, answer: Callable[[str | None], None]
+    ) -> QDialog:
+        dialog = PasswordDialog(name, wrong, self)
+        self.password_dialog = dialog
+
+        def finished(result: int) -> None:
+            password = dialog.take_password()
+            if self.password_dialog is dialog:
+                self.password_dialog = None
+            dialog.deleteLater()
+            answer(password if result == QDialog.DialogCode.Accepted else None)
+
+        dialog.finished.connect(finished)
+        dialog.open()
+        return dialog
+
+    def _job_status(self, text: str) -> None:
+        self.job_button.setText(text)
+        self.job_button.setVisible(bool(text))
+
+    def _job_finished(self, outcome: Outcome) -> None:
+        self._update_commands()
+        if self._quitting:
+            self.close()
+            return
+        if self.in_archive and self.archive == self._job_archive:
+            if outcome.password is not None:
+                self._password = outcome.password
+            if outcome.worst in PASSWORD_KINDS or any(
+                e.kind in PASSWORD_KINDS for _, e in outcome.errors
+            ):
+                self._password = None
+        # Show what changed, unless the user is already on the way somewhere else.
+        changed = outcome.kind == "create" or (outcome.kind == "extract" and not self.in_archive)
+        changed = changed and not outcome.cancelled
+        if changed and not any(t.is_alive() for t in self._threads):
+            if self.in_archive:
+                self.open_path(
+                    self.archive,
+                    inner=self.folder.path,
+                    password=self._password,
+                    history="none",
+                )
+            elif self.cwd:
+                self.open_path(self.cwd, history="none")
+        self._report(outcome)
+
+    def _report(self, outcome: Outcome) -> None:
+        if outcome.cancelled and not outcome.errors and not outcome.problems:
+            self.status.setText(self.tr("Cancelled"))
+            return
+        if outcome.ok:
+            if outcome.kind == "test":
+                self._tell(self.tr("Test"), self.tr("No errors found"))
+            elif outcome.kind == "extract" and self._show_when_done is not None:
+                path = self._show_when_done
+                self._opener(DiskEntry(path.name, str(path), True))
+            return
+        lines = [f"{escape_text(n)}: {error_text(e.kind)}" for n, e in outcome.errors]
+        if outcome.worst is not None:
+            lines.append(error_text(outcome.worst))
+        details = [escape_text(p) for p in outcome.problems]
+        details += [escape_text(e.detail[:500]) for _, e in outcome.errors if e.detail]
+        self._tell(self.tr("Problems"), "\n".join(lines), "\n".join(details))
+
+    def _tell(self, title: str, text: str, details: str = "") -> None:
+        box = QMessageBox(self)
+        box.setWindowTitle(title)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(text)
+        if details:
+            box.setDetailedText(details)
+        self.message = box
+        box.open()
+
+    def _ask(self, title: str, text: str, yes: Callable[[], object], label: str = "") -> None:
+        box = QMessageBox(self)
+        box.setWindowTitle(title)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(text)
+        accept = box.addButton(label or self.tr("&Yes"), QMessageBox.ButtonRole.YesRole)
+        box.setDefaultButton(box.addButton(self.tr("&No"), QMessageBox.ButtonRole.NoRole))
+
+        def finished(_: int) -> None:
+            if box.clickedButton() is accept:
+                yes()
+
+        box.finished.connect(finished)
+        self.message = box
+        box.open()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if not self.jobs.busy:
+            event.accept()
+            return
+        event.ignore()
+        if not self._quitting:
+            self._ask(
+                self.tr("A job is running"),
+                self.tr("Cancel the running job and quit?"),
+                self._quit,
+            )
+
+    def _quit(self) -> None:
+        self._quitting = True
+        if not self.jobs.busy:
+            self.close()
+            return
+        self.jobs.cancel()
+        # An engine that does not end must not keep the window open.
+        QTimer.singleShot(QUIT_WAIT_MS, self._give_up)
+
+    def _give_up(self) -> None:
+        if self.jobs.busy:
+            self.hide()
+            QApplication.quit()
+
+    # License
+
+    def refresh_license(self, then: Callable[[], object] | None = None) -> None:
+        service = self._license
+        if service is None:
+            if then is not None:
+                then()
+            return
+
+        def done(state: object) -> None:
+            if isinstance(state, LicenseState):
+                self.license_state = state
+                self._update_title()
+            if then is not None:
+                then()
+
+        self.background.run(service.state, done)
+
+    def _with_license(self, then: Callable[[], object]) -> None:
+        """Read the state again: the day changes while the program runs."""
+        self.refresh_license(then)
+
+    def _offer_key(self) -> None:
+        text = self.tr(
+            "The {days} days of evaluation are over, so creating and changing archives "
+            "needs a key. If you have a WinRAR key, you can import it now.\n\n"
+            "Opening, testing and extracting keep working as before."
+        ).format(days=EVALUATION_DAYS)
+        self._ask(self.tr("Evaluation period over"), text, self.choose_key, self.tr("&Import key…"))
+
+    def choose_key(self) -> None:
+        dialog = QFileDialog(self, self.tr("Import WinRAR key"))
+        dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
+        dialog.setNameFilters([self.tr("Key files (*.key)"), self.tr("All files (*)")])
+        dialog.fileSelected.connect(lambda name: self.import_key(Path(name)))
+        self.file_dialog = dialog
+        dialog.open()
+
+    def import_key(self, source: Path) -> None:
+        service = self._license
+        if service is None:
+            return
+
+        def done(state: object) -> None:
+            if isinstance(state, LicenseState) and state.registered:
+                self.license_state = state
+                self._update_title()
+                self._tell(
+                    self.tr("Key imported"),
+                    self.tr("Registered to {owner}").format(owner=escape_text(state.owner)),
+                )
+                return
+            details = ""
+            if isinstance(state, ArchiveError):
+                details = escape_text(state.detail[:500])
+            self._tell(
+                self.tr("Key not imported"),
+                self.tr("The engine did not accept this key. Nothing was changed."),
+                details,
+            )
+
+        self.background.run(lambda: service.import_key(source), done)
 
     # Dialogs
 
@@ -895,6 +1462,11 @@ class MainWindow(QMainWindow):
         text.setTextFormat(Qt.TextFormat.PlainText)
         text.setWordWrap(True)
         layout.addWidget(text)
+        state = self.license_state
+        if state is not None and state.registered:
+            owner = QLabel(self.tr("Registered to {owner}").format(owner=escape_text(state.owner)))
+            owner.setTextFormat(Qt.TextFormat.PlainText)
+            layout.addWidget(owner)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)

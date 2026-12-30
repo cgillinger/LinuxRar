@@ -17,7 +17,9 @@
 >
 > Now it's time again: this Linux version works with your WinRAR key. In fact, it even **requires** it!
 
-*Early development: there is nothing to download yet. See [Project status](#project-status).*
+*Early development: there is no packaged release yet. See [Project status](#project-status).*
+
+![Day 41 showing the contents of a RAR archive, with the buttons Add, Extract To, Test, Find and Info](docs/images/main-window.png)
 
 ## Why "Day 41"?
 
@@ -47,7 +49,27 @@ It is less mysterious than it sounds:
 
 ## Project status
 
-**Early development. There is no release yet.** The first building block works in the source code: browsing folders and looking inside RAR archives, with a layout WinRAR users will recognise. Everything else below is a goal, not working functionality. Watch the repository to follow progress.
+**Early development. There is no packaged release yet**, but it runs from the source code. Working today, tested against RARLAB's RAR 7.30 on Fedora:
+
+- browse folders and archives in one window, with a layout WinRAR users will recognise
+- create and update RAR archives: compression levels, dictionary, solid, volumes, recovery record, encryption
+- extract everything or selected files, with overwrite prompts, and test archives
+- progress with pause and cancel
+- import your WinRAR key, and the 40-day evaluation period
+
+Everything else below is a goal, not working functionality.
+
+### Run it from source
+
+You need Python 3.12 or later, PySide6, and RARLAB's `rar` and `unrar` in your `PATH` ([download](https://www.rarlab.com/download.htm)).
+
+```sh
+git clone https://github.com/cgillinger/day41.git
+cd day41
+python3 -m venv .venv
+.venv/bin/pip install .
+.venv/bin/day41
+```
 
 ## Planned features
 

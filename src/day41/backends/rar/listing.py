@@ -11,6 +11,7 @@ parsed name is empty. A block forged by a link target adds a name ``lb`` lacks.
 from __future__ import annotations
 
 import calendar
+import dataclasses
 import re
 import time
 from dataclasses import dataclass, field
@@ -59,6 +60,8 @@ class ParsedListing:
     volume: bool = False
     unknown_fields: bool = False
     warnings: list[str] = field(default_factory=list)
+    # Every name in stored order, once per volume part, to compare with "lb".
+    printed: list[str] = field(default_factory=list)
 
 
 class ListingParser:
@@ -70,6 +73,8 @@ class ListingParser:
         self._block: dict[str, str] | None = None
         self._expect_details = False
         self._separated = False
+        # Whether the last entry continues in the next volume.
+        self._split = False
         self._hours: dict[str, int] = {}
 
     @property
@@ -106,6 +111,11 @@ class ListingParser:
                 self._details(line[9:])
                 return
             self._warn("unexpected archive header")
+        # "lt -v" repeats the header for every volume.
+        if self._separated and line.startswith("Archive: "):
+            self._end_block()
+            self._expect_details = True
+            return
         if not line:
             self._end_block()
             self._separated = True
@@ -155,19 +165,27 @@ class ListingParser:
         packed = block.get("Packed size")
         mtime = block.get("mtime")
         crc = next((block[key] for key in _CHECKSUMS if key in block), None)
-        self._result.entries.append(
-            ArchiveEntry(
-                path=name,
-                is_dir=kind == "Directory",
-                size=self._number(block.get("Size", "0")),
-                packed_size=None if packed is None else self._number(packed),
-                mtime_ns=None if mtime is None else self._time(mtime),
-                crc=crc,
-                attributes=block.get("Attributes", ""),
-                encrypted="encrypted" in block.get("Flags", "").split(),
-                link_target=block.get("Target"),
-            )
+        ratio = block.get("Ratio", "")
+        continued, self._split = self._split, ratio.endswith(">")
+        entry = ArchiveEntry(
+            path=name,
+            is_dir=kind == "Directory",
+            size=self._number(block.get("Size", "0")),
+            packed_size=None if packed is None else self._number(packed),
+            mtime_ns=None if mtime is None else self._time(mtime),
+            crc=crc,
+            attributes=block.get("Attributes", ""),
+            encrypted="encrypted" in block.get("Flags", "").split(),
+            link_target=block.get("Target"),
         )
+        self._result.printed.append(name)
+        entries = self._result.entries
+        if continued and ratio.startswith("<") and entries and entries[-1].path == name:
+            # One file across volumes: the size is whole, the last part has its checksum.
+            parts = (entries[-1].packed_size or 0) + (entry.packed_size or 0)
+            entries[-1] = dataclasses.replace(entry, packed_size=parts)
+        else:
+            entries.append(entry)
 
     def _number(self, text: str) -> int:
         if text.isascii() and text.isdigit() and len(text) < 20:
