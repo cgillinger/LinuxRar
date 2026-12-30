@@ -9,27 +9,35 @@ reached through a symbolic link.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import stat
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
+from itertools import count
 from pathlib import Path
 
+from day41.backends.rar import linux
 from day41.backends.rar.common import check_password, failure, report
 from day41.backends.rar.engine import RarEngine
 from day41.backends.rar.files import remove_tree, rename_new
 from day41.backends.rar.job import run_engine
+from day41.core.metadata import MEMBER_NAME
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import (
     Conflict,
     ConflictCallback,
+    ExtractMode,
     ExtractOptions,
     JobControl,
     Overwrite,
+    PathMode,
     ProgressCallback,
     Report,
 )
+from day41.process.runner import run
 
 # Per-item trouble: what could be extracted is still delivered.
 _DELIVERED = frozenset({0, 1, 3, 9})
@@ -90,6 +98,9 @@ class _Planner:
             None if options.entries is None else {stored_name(entry) for entry in options.entries}
         )
         self.policy = options.overwrite
+        self.mode = options.mode
+        self.flat = options.path_mode is PathMode.NONE
+        self.placing = False
         self.on_conflict = on_conflict
         self.outcome = outcome
         self.taken: set[tuple[str, ...]] = set()
@@ -119,14 +130,61 @@ class _Planner:
             items.append(item)
         return items
 
+    def under(self, base: tuple[str, ...]) -> list[_Item]:
+        """What lies below the stored folder ``base``, without it."""
+        folder = self.stage
+        for part in base:
+            folder = folder / part
+            if folder.is_symlink() or not folder.is_dir():
+                return []
+            os.chmod(folder, stat.S_IMODE(os.lstat(folder).st_mode) | stat.S_IRWXU)
+        chosen = self.wanted is None or any(
+            "/".join(base[: n + 1]) in self.wanted for n in range(len(base))
+        )
+        return self.plan(base, (), False, chosen)
+
+    def flatten(self, items: list[_Item]) -> list[_Item]:
+        """Names only: every file directly in the destination."""
+        found: list[_Item] = []
+        for item in items:
+            if stat.S_ISDIR(item.info.st_mode):
+                found += self.flatten(item.children)
+                continue
+            item.target = item.target[-1:]
+            self.placing = True
+            placed = self._place(item, False, False)
+            if placed is not None:
+                found.append(placed)
+        return found
+
     def _place(self, item: _Item, is_dir: bool, fresh: bool) -> _Item | None:
-        if fresh:
+        # Flat targets are only known once the folders are gone: flatten() places them.
+        if self.flat and not self.placing:
             return item
         path = self.destination.joinpath(*item.target)
+        if self.flat:
+            # Two stored files of one name: the later one gets a number.
+            if item.target in self.taken:
+                item.target = (self._free_name(path, item.target),)
+                return item
+            self.taken.add(item.target)
+        if fresh:
+            if self.mode is ExtractMode.FRESHEN and not is_dir:
+                self.outcome.files_skipped += 1
+                return None
+            return item
         try:
             old = os.lstat(path)
         except FileNotFoundError:
+            if self.mode is ExtractMode.FRESHEN:
+                # A missing folder holds nothing to freshen either.
+                self.outcome.files_skipped += not is_dir
+                return None
             return item
+        if self.mode is not ExtractMode.ALL and not is_dir:
+            if old.st_mtime_ns >= item.info.st_mtime_ns:
+                self.outcome.files_skipped += 1
+                return None
         if is_dir and stat.S_ISDIR(old.st_mode):
             item.create = False
             return item
@@ -179,6 +237,7 @@ class _Mover:
         self.outcome = outcome
         self.links: list[_Item] = []
         self.folders: list[_Item] = []
+        self.written: list[_Item] = []
 
     def _open(self, target: tuple[str, ...]) -> int:
         """The destination folder, reached without following any link below the root."""
@@ -255,7 +314,33 @@ class _Mover:
         else:
             # Something that appeared since the plan is kept: this raises.
             rename_new(source, item.target[-1], dst_dir_fd=fd)
+        self.written.append(item)
         self.outcome.files_done += 1
+
+    def properties(self, records: dict[str, linux.Record]) -> None:
+        """Set the kept Linux properties on what this job wrote, and on nothing else."""
+        for item in [*self.written, *reversed(self.folders)]:
+            record = records.get("/".join(item.parts))
+            if record and not stat.S_ISLNK(item.info.st_mode):
+                self._guard(item, partial(self._apply, record=record))
+
+    def _apply(self, item: _Item, fd: int, record: linux.Record) -> None:
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        inner = os.open(item.target[-1], flags, dir_fd=fd)
+        try:
+            info = os.fstat(inner)
+            is_folder = stat.S_ISDIR(info.st_mode)
+            # A moved file keeps its inode; a folder was made by us.
+            if not is_folder and (info.st_dev, info.st_ino) != (
+                item.info.st_dev,
+                item.info.st_ino,
+            ):
+                return
+            for failed in linux.apply(inner, record):
+                self.outcome.problems.append(f"{failed}: {'/'.join(item.target)}")
+                self.outcome.worst = self.outcome.worst or ErrorKind.WARNING
+        finally:
+            os.close(inner)
 
     def _restore(self, item: _Item, fd: int) -> None:
         inner = os.open(item.target[-1], _DIR_FLAGS, dir_fd=fd)
@@ -293,6 +378,12 @@ def extract(
             argv.append("-kb")
         argv.append("-p" if secret else "-p-")
         names = [] if options.entries is None else _arguments(options.entries)
+        if names and options.restore_linux_metadata:
+            names.append(MEMBER_NAME)
+        if options.restore_owner:
+            argv.append("-ow")
+        if not options.restore_mtime:
+            argv.append("-tsm-")
         argv += ["-@", "--", str(archive), *names]
         result, _ = run_engine(argv, secret, stage, progress, control)
         if result.cancelled or result.exit_code not in _DELIVERED:
@@ -300,14 +391,80 @@ def extract(
         outcome = report(result, secret)
         planner = _Planner(stage, destination, options, on_conflict, outcome)
         try:
-            items = planner.plan((), (), False, False)
+            records: dict[str, linux.Record] = {}
+            member = stage / MEMBER_NAME
+            if options.restore_linux_metadata and os.path.lexists(member):
+                found = linux.read(member)
+                if found is None:
+                    outcome.problems.append(f"{MEMBER_NAME} is faulty and was not applied")
+                    outcome.worst = outcome.worst or ErrorKind.WARNING
+                else:
+                    records = found
+                    os.unlink(member)
+            base = stored_name(options.base).split("/") if options.base else []
+            if base:
+                # Plan from inside the base folder: its name leaves every target.
+                items = planner.under(tuple(base))
+            else:
+                items = planner.plan((), (), False, False)
+            if planner.flat:
+                items = planner.flatten(items)
             if control.cancel.is_set():
                 raise ArchiveError(ErrorKind.CANCELLED)
             mover = _Mover(stage, destination, outcome)
             mover.move(items)
             mover.finish()
+            mover.properties(records)
         except OSError as error:
             raise ArchiveError(ErrorKind.WRITE, f"{error.strerror}: {error.filename}") from error
+        if options.delete_archive:
+            _delete_archive(engine, archive, options, secret, outcome, control)
         return outcome
     finally:
         remove_tree(stage)
+
+
+def _delete_archive(
+    engine: RarEngine,
+    archive: Path,
+    options: ExtractOptions,
+    secret: bytes | None,
+    outcome: Report,
+    control: JobControl,
+) -> None:
+    """Only when everything in it has certainly been written out."""
+    argv = [str(engine.path), "lb", "-cfg-", "-v", "-p" if secret else "-p-", "--", str(archive)]
+    listed = run(argv, stdin=secret, cancel=control.cancel)
+    kinds = [
+        options.entries is None,
+        options.mode is ExtractMode.ALL,
+        not options.base,
+        outcome.ok,
+        not outcome.problems,
+        not outcome.files_skipped,
+        listed.exit_code == 0,
+    ]
+    names = set(listed.stdout.split(b"\n")) - {b"", MEMBER_NAME.encode()}
+    volumes = _volumes(archive)
+    if not all(kinds) or not volumes or len(names) < outcome.files_done:
+        outcome.problems.append("the archive was kept: not everything was certainly extracted")
+        outcome.worst = outcome.worst or ErrorKind.WARNING
+        return
+    for volume in volumes:
+        os.unlink(volume)
+
+
+def _volumes(archive: Path) -> list[Path]:
+    """The archive, or all volumes from the first one. Empty if this is a later one."""
+    found = re.fullmatch(r"(.+\.part)(\d+)(\.rar)", archive.name, re.IGNORECASE)
+    if found is None:
+        return [archive]
+    if int(found[2]) != 1:
+        return []
+    volumes: list[Path] = []
+    for number in count(1):
+        path = archive.with_name(f"{found[1]}{number:0{len(found[2])}}{found[3]}")
+        if not path.is_file():
+            break
+        volumes.append(path)
+    return volumes

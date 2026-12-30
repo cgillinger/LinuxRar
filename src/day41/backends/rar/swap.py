@@ -1,0 +1,64 @@
+"""Change an archive by working on a private copy beside it and swapping it in."""
+
+from __future__ import annotations
+
+import os
+import stat
+import tempfile
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+from day41.backends.rar.files import remove_tree
+from day41.core.models import ArchiveError, ErrorKind
+from day41.core.operations import JobControl
+
+_BLOCK = 1 << 20
+
+
+class PrivateCopy:
+    def __init__(self, original: Path, stage: Path) -> None:
+        self.original = original
+        self.stage = stage
+        self.path = stage / "copy.rar"
+        self._info = original.stat()
+
+    def commit(self, control: JobControl) -> None:
+        """Replace the original, unless someone else changed it or the job was cancelled."""
+        if control.cancel.is_set():
+            raise ArchiveError(ErrorKind.CANCELLED)
+        now = self.original.stat()
+        if (now.st_size, now.st_mtime_ns) != (self._info.st_size, self._info.st_mtime_ns):
+            raise ArchiveError(ErrorKind.WRITE, "the archive changed meanwhile")
+        os.chmod(self.path, stat.S_IMODE(self._info.st_mode))
+        for name in os.listxattr(self.original):
+            # The archive's own tags and access list.
+            if name.startswith("user.") or name == "system.posix_acl_access":
+                os.setxattr(self.path, name, os.getxattr(self.original, name))
+        os.replace(self.path, self.original)
+
+
+@contextmanager
+def private_copy(
+    archive: Path, control: JobControl, free: Callable[[Path], int], percent: int = 100
+) -> Iterator[PrivateCopy]:
+    """``percent`` is the free space needed, relative to the archive's size."""
+    real = Path(os.path.realpath(archive))
+    try:
+        stage = Path(tempfile.mkdtemp(prefix=".day41-", dir=real.parent))
+    except OSError as error:
+        raise ArchiveError(ErrorKind.CREATE, f"{error.strerror}: {real.parent}") from error
+    try:
+        work = PrivateCopy(real, stage)
+        if free(stage) < real.stat().st_size * percent // 100:
+            raise ArchiveError(ErrorKind.WRITE, "not enough space to work on a copy")
+        with real.open("rb") as source, work.path.open("xb") as target:
+            while block := source.read(_BLOCK):
+                if control.cancel.is_set():
+                    raise ArchiveError(ErrorKind.CANCELLED)
+                target.write(block)
+        yield work
+    except OSError as error:
+        raise ArchiveError(ErrorKind.WRITE, f"{error.strerror}: {error.filename}") from error
+    finally:
+        remove_tree(stage)

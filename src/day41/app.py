@@ -24,6 +24,8 @@ def main() -> int:
     license_service = importlib.import_module("day41.license.service").RarLicense()
     window = MainWindow(backend, license_service=license_service)
     app.aboutToQuit.connect(lambda: window.jobs.stop_and_wait(3.0))
+    app.aboutToQuit.connect(window.temp.close)
+    window.background.run(window.temp.sweep, lambda _: None)
     app.setWindowIcon(window.windowIcon())
     window.show()
     window.open_path(args.archive if args.archive is not None else Path.home())

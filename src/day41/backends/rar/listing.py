@@ -58,6 +58,7 @@ class ParsedListing:
     recovery_record: bool = False
     headers_encrypted: bool = False
     volume: bool = False
+    has_comment: bool = False
     unknown_fields: bool = False
     warnings: list[str] = field(default_factory=list)
     # Every name in stored order, once per volume part, to compare with "lb".
@@ -158,6 +159,7 @@ class ListingParser:
         if kind is None:
             self._warn("entry without a type")
         if kind == "Service":
+            self._result.has_comment |= block["Name"] == "CMT"
             return
         name = block["Name"]
         if not name:

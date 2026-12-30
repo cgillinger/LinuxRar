@@ -36,3 +36,7 @@ Status: accepted 2026-12-30. Observations are from RAR 7.30 (trial mode) on Fedo
 - A failed write makes the engine prompt and exit 12; reported as a write error.
 - A refused password exits 6 when listing with `-v`, 13 when updating.
 - `rc` and `r` exit 0 also when they failed or lost data (ADR 0006).
+- `-as` with a missing source empties the archive; we refuse unreadable sources.
+- `d` and `rn` treat `*` and `?` as wildcards; the result is compared with what
+  was asked for before the archive is replaced.
+- Deleting everything removes the archive file; refused.

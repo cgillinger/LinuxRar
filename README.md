@@ -55,6 +55,8 @@ It is less mysterious than it sounds:
 - create and update RAR archives: compression levels, dictionary, solid, volumes, recovery record, encryption
 - extract everything or selected files, with overwrite prompts, and test archives
 - repair damaged archives, add recovery records and rebuild missing volumes
+- view and open files inside archives, delete, rename, comment and lock
+- optionally keep Linux tags, extra permissions and sparse files, which plain RAR drops
 - progress with pause and cancel
 - import your WinRAR key, and the 40-day evaluation period
 
