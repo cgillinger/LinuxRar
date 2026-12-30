@@ -1,0 +1,17 @@
+# License keys must never be committed
+rarreg*
+RARREG*
+.rarreg*
+*.key
+
+# RARLAB binaries are proprietary and must not be redistributed here
+rarlinux-*.tar.gz
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+build/
+dist/
+*.egg-info/
