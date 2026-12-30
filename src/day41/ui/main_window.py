@@ -1302,7 +1302,12 @@ class MainWindow(QMainWindow):
     def extract_now(self) -> None:
         self.flows.extract_now()
 
-    def test_files(self) -> None:
+    def test_files(self, archives: list[Path] | None = None) -> None:
+        """``archives`` given: all of each. Else what is selected in the window."""
+        entries = None
+        if archives is None:
+            archives, entries = self._archives(), self._entries()
+
         def task(archive: Path) -> Task:
             def run(
                 password: str | None,
@@ -1316,7 +1321,7 @@ class MainWindow(QMainWindow):
             title = self.tr("Testing archive {name}").format(name=archive.name)
             return Task(title, archive.name, run)
 
-        self._start_reading("test", [task(a) for a in self._archives()], self._entries())
+        self._start_reading("test", [task(a) for a in archives], entries)
 
     def _require_archive(self, archive: Path) -> None:
         """Runs in the worker."""

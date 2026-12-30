@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.cgillinger.day41</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Day 41</name>
+  <summary>Graphical manager for RAR archives</summary>
+  <summary xml:lang="sv">Grafisk hanterare för RAR-arkiv</summary>
+  <description>
+    <p>Day 41 creates, opens, extracts, tests and repairs RAR archives, with a
+    layout that users of WinRAR will recognise.</p>
+    <p>It needs RARLAB's rar program, which is proprietary, is not included and
+    has its own license. Get "RAR for Linux" from the download page at
+    rarlab.com. After an evaluation period, creating and
+    changing archives requires your license key.</p>
+    <p>Day 41 is an independent project. It is not affiliated with, endorsed by or
+    sponsored by RARLAB or win.rar GmbH.</p>
+  </description>
+  <developer id="io.github.cgillinger">
+    <name>cgillinger</name>
+  </developer>
+  <launchable type="desktop-id">io.github.cgillinger.day41.desktop</launchable>
+  <url type="homepage">https://github.com/cgillinger/day41</url>
+  <url type="bugtracker">https://github.com/cgillinger/day41/issues</url>
+  <provides>
+    <binary>day41</binary>
+    <mediatype>application/vnd.rar</mediatype>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.0.1" date="2026-12-30" type="development"/>
+  </releases>
+</component>

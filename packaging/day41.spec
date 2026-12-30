@@ -1,0 +1,70 @@
+# The version is the package's own; packaging/build-rpm.sh passes it in.
+%{!?pkg_version:%{error:pkg_version is not defined; use packaging/build-rpm.sh}}
+%global app_id io.github.cgillinger.day41
+
+Name:           day41
+Version:        %{pkg_version}
+Release:        1%{?dist}
+Summary:        Graphical manager for RAR archives
+License:        MIT
+URL:            https://github.com/cgillinger/day41
+Source0:        %{name}-%{version}.tar.gz
+
+BuildArch:      noarch
+BuildRequires:  python3-devel
+BuildRequires:  pyproject-rpm-macros
+BuildRequires:  desktop-file-utils
+BuildRequires:  appstream
+
+Requires:       hicolor-icon-theme
+Requires:       shared-mime-info
+# The icons are SVG files.
+Requires:       qt6-qtsvg
+
+%description
+Day 41 is a graphical interface for creating, opening, extracting, testing and
+repairing RAR archives, with a layout that users of WinRAR will recognise. It
+adds a submenu to Dolphin's context menu.
+
+It needs RARLAB's rar program, which is proprietary software with its own
+license. rar is not part of this package and is not installed with it: download
+"RAR for Linux" from https://www.rarlab.com/download.htm.
+
+Day 41 is an independent project, not affiliated with RARLAB or win.rar GmbH.
+
+%prep
+%autosetup
+# Fedora ships all of PySide6 as one distribution named PySide6.
+sed -i 's/PySide6-Essentials/PySide6/' pyproject.toml
+
+%generate_buildrequires
+%pyproject_buildrequires
+
+%build
+%pyproject_wheel
+
+%install
+%pyproject_install
+%pyproject_save_files -l day41
+install -Dpm0644 data/%{app_id}.desktop -t %{buildroot}%{_datadir}/applications
+install -Dpm0644 data/%{app_id}.metainfo.xml -t %{buildroot}%{_metainfodir}
+install -Dpm0644 data/servicemenus/*.desktop -t %{buildroot}%{_datadir}/kio/servicemenus
+install -Dpm0644 src/day41/resources/day41.svg \
+    %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+
+%check
+desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
+%pyproject_check_import
+
+%files -f %{pyproject_files}
+%doc README.md
+%{_bindir}/day41
+%{_datadir}/applications/%{app_id}.desktop
+%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+%{_datadir}/kio/servicemenus/%{app_id}.*.desktop
+%{_metainfodir}/%{app_id}.metainfo.xml
+
+%changelog
+* Wed Dec 30 2026 cgillinger <https://github.com/cgillinger/day41> - 0.0.1-1
+- First package

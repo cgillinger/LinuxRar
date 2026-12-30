@@ -1,0 +1,23 @@
+name: RPM
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rpm:
+    runs-on: ubuntu-latest
+    container: fedora:44
+    steps:
+      # git first, so that the checkout is a real repository.
+      - run: >-
+          dnf install -y git rpm-build python3-devel pyproject-rpm-macros python3-setuptools
+          python3-pip python3-pyside6 qt6-qtsvg desktop-file-utils appstream
+      - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: packaging/build-rpm.sh rpms
+      - run: dnf install -y ./rpms/*.rpm && day41 --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: day41-rpm
+          path: rpms/*.rpm
