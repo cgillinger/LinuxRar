@@ -231,23 +231,16 @@ def test_protect_limits_and_recovery_volumes(qtbot, tmp_path) -> None:  # type: 
     assert add.options().recovery_volumes is None
 
 
-def test_day_41_asks_for_key_but_not_to_test(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+def test_nothing_is_blocked_on_day_41(qtbot, window) -> None:  # type: ignore[no-untyped-def]
     window.licence.now = LicenseState(False, day=41)
-    for name, action in (
-        ("a.rar", window.repair_action),
-        ("a.rar", window.protect_action),
-        ("v.part2.rar", window.reconstruct_action),
-    ):
-        window.message = None
-        select(window, name)
+    window.refresh_license()
+    for action, name in ((window.repair_action, "repair"), (window.protect_action, "protect")):
+        select(window, "a.rar")
         action.trigger()
-        qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
-        assert "key" in window.message.text()
-        window.message.reject()
-    assert window.repair_dialog is None and window.protect_dialog is None
-    assert not window.backend.calls
-    window.message = None
-    select(window, "a.rar")
-    window.test_action.trigger()
+        dialog = getattr(window, f"{name}_dialog")
+        assert dialog is not None
+        dialog.reject()
+    select(window, "v.part2.rar")
+    window.reconstruct_action.trigger()
     done(qtbot, window)
-    assert window.backend.calls[0][0] == "test"
+    assert window.backend.calls[0][0] == "reconstruct"

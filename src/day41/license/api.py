@@ -18,7 +18,8 @@ class LicenseState:
     day: int | None = None
 
     @property
-    def may_write(self) -> bool:
+    def licensed(self) -> bool:
+        """Registered or within the evaluation period. If not, we remind, not block."""
         return self.registered or self.day is None or self.day <= EVALUATION_DAYS
 
 

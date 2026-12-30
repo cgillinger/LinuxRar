@@ -169,13 +169,16 @@ def test_add_to_existing_asks(qtbot, launch, backend, folder, yes) -> None:  # t
     assert len(backend.calls) == yes
 
 
-def test_adding_needs_a_key_after_the_period(qtbot, launch, backend, folder) -> None:  # type: ignore[no-untyped-def]
-    window = launch(Action.ADD_TO_NAME, folder / "notes.txt", day=41)
+def test_reminder_after_the_period(qtbot, launch, backend, folder) -> None:  # type: ignore[no-untyped-def]
+    window = launch(None, folder, day=41)
     qtbot.waitUntil(lambda: window.message is not None)
-    assert window.message.windowTitle() == "Evaluation period over"
+    assert "license" in window.message.text()
     window.message.reject()
+    assert window.isVisible()
+    # A job from the file manager runs without it.
+    window = launch(Action.ADD_TO_NAME, folder / "notes.txt", day=41)
     closed(qtbot, window)
-    assert not backend.calls
+    assert window.message is None and backend.calls
 
 
 @pytest.mark.parametrize("action", [None, Action.ADD])

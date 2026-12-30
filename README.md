@@ -15,7 +15,7 @@
 >
 > But then we happened to switch to Linux, and there we stood.
 >
-> Now it's time again: this Linux version works with your WinRAR key. In fact, it even **requires** it!
+> Now it's time again: this Linux version works with your WinRAR key. In fact, it even **requires** it! (like old WinRAR did)
 
 *Early development: there is no packaged release yet. See [Project status](#project-status).*
 
@@ -25,11 +25,11 @@
 
 RARLAB lets you try RAR free for 40 days. Day 41 is the day the heroes buy a license.
 
-The app will follow the same rule:
+The app does what old WinRAR did:
 
 - **Days 1–40:** try everything without a key.
-- **From day 41:** creating, changing and repairing RAR archives requires your WinRAR key.
-- **Always:** open, test and extract archives, with or without a key. Nobody gets locked out of their own files.
+- **From day 41:** RARLAB's terms require a license. Without a key, Day 41 reminds you every time you start it. You can close the reminder and carry on, but you know what the heroes do.
+- **With your key:** no reminder. Ever.
 
 ## Wait, how on earth does that work?
 
@@ -97,7 +97,7 @@ python3 -m venv .venv
 - **Recovery and repair:** recovery records, recovery volumes, repair of damaged archives and reconstruction of missing volumes
 - **Compression control:** compression levels, large dictionaries, solid archives, multithreading, split volumes and saved profiles
 - **Encryption:** AES-256 with optional file name encryption, without exposing passwords in process lists or logs
-- **Your own license, required from day 41:** uses your existing WinRAR key (`rarreg.key`) through RARLAB's normal license mechanism
+- **Your own license:** uses your existing WinRAR key (`rarreg.key`) through RARLAB's normal license mechanism
 - **More formats:** ZIP, 7z, TAR (gz, bz2, xz, zst), GZIP, Zstandard and read-only ISO
 - **Desktop integration:** Wayland, KDE Plasma with Dolphin, and GNOME with Files (Nautilus)
 - **Private by design:** no telemetry, no ads and no required network connection
@@ -126,7 +126,8 @@ What it means in Day 41:
 | | With a key | No key, days 1–40 | No key, from day 41 |
 |---|---|---|---|
 | Open, test and extract | Yes | Yes | Yes |
-| Create, change and repair RAR | Yes | Yes | Asks for your key |
+| Create, change and repair RAR | Yes | Yes | Yes, but RARLAB's terms require a license |
+| Reminder at every start | No | No | Yes |
 | Title bar | Peace and quiet | "evaluation copy, day N of 40" | "evaluation copy, evaluation period over" |
 
 ### Is there a WinRAR for Linux?

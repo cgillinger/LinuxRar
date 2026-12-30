@@ -553,8 +553,7 @@ def test_after_the_evaluation_period(engine: RarEngine, tmp_path: Path) -> None:
     write(tmp_path, {"a": b"1"})
     pack(RarBackend(engine, Fixed(40)), tmp_path / "a.rar", tmp_path / "a")
     late = RarBackend(engine, Fixed(41))
-    error = fails(lambda: pack(late, tmp_path / "b.rar", tmp_path / "a"), ErrorKind.USAGE)
-    assert error.detail == "license required"
+    assert pack(late, tmp_path / "b.rar", tmp_path / "a").ok  # reminded, not blocked
     assert late._reader().path.name == "unrar"
     assert late.list_archive(tmp_path / "a.rar").entries[0].path == "a"
     assert late.test(tmp_path / "a.rar", None, ignore, JobControl()).ok
