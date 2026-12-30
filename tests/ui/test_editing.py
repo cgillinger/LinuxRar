@@ -1,0 +1,394 @@
+import fcntl
+import os
+import stat
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QFile, Qt
+from test_commands import Fake, done, load, select
+
+from day41.backends.base import Capability
+from day41.core.models import ArchiveEntry, ArchiveListing
+from day41.core.operations import (
+    AfterArchiving,
+    ExtractMode,
+    PathMode,
+    Report,
+    UpdateMode,
+)
+from day41.ui import add_dialog, editing
+from day41.ui.add_dialog import AddDialog, date_text
+from day41.ui.dialogs import ExtractDialog
+from day41.ui.flows import volume_set
+from day41.ui.main_window import MainWindow
+from day41.ui.tempstore import TempStore
+from day41.ui.viewer import VIEW_LIMIT, Content, ViewerDialog
+
+COMMENT = "<b>bold</b>\u202e\nsecond"
+STORED = ["a.txt", "run.sh", "sub/deep.txt"]
+
+
+class Editor(Fake):
+    capabilities = Fake.capabilities | Capability.EDIT
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.locked = False
+
+    def list_archive(self, archive, password=None):  # type: ignore[no-untyped-def]
+        entries = [ArchiveEntry(p, size=5) for p in STORED]
+        return ArchiveListing(archive, "RAR", entries, comment=COMMENT, locked=self.locked)
+
+    def create(self, options, progress, control):  # type: ignore[no-untyped-def]
+        files = [
+            str(p.relative_to(s.parent))
+            for s in options.sources
+            for p in ([s] if s.is_file() else s.rglob("*"))
+            if p.is_file()
+        ]
+        self.calls.append(("create", (options, files)))
+        return self.report
+
+    def extract(self, options, progress, control, on_conflict):  # type: ignore[no-untyped-def]
+        self.calls.append(("extract", options))
+        for stored in options.entries or []:
+            target = options.destination / stored
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("hello")
+        return self.report
+
+    def delete(self, archive, entries, password, progress, control):  # type: ignore[no-untyped-def]
+        self.calls.append(("delete", entries))
+        return Report()
+
+    def rename(self, archive, old, new, password, progress, control):  # type: ignore[no-untyped-def]
+        self.calls.append(("rename", (old, new)))
+        return Report()
+
+    def set_comment(self, archive, comment, password, progress, control):  # type: ignore[no-untyped-def]
+        self.calls.append(("comment", comment))
+        return Report()
+
+    def lock(self, archive, password, progress, control):  # type: ignore[no-untyped-def]
+        self.calls.append(("lock", archive.name))
+        return Report()
+
+
+@pytest.fixture
+def window(qtbot, tmp_path):  # type: ignore[no-untyped-def]
+    disk = tmp_path / "disk"
+    disk.mkdir()
+    (disk / "a.rar").write_bytes(b"rar")
+    (disk / "n.txt").write_text("note")
+    opened: list[object] = []
+    backend = Editor()
+    win = MainWindow(backend, opener=opened.append, temp_root=tmp_path / "temp")
+    win.backend, win.opened_files, win.disk = backend, opened, disk
+    qtbot.addWidget(win)
+    win.show()
+    load(qtbot, win, disk)
+    yield win
+    win.editing.opened.clear()
+    win.wait_for_jobs(5)
+    win.temp.close()
+
+
+def inside(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    load(qtbot, window, window.disk / "a.rar")
+
+
+def calls(window, kind):  # type: ignore[no-untyped-def]
+    return [value for name, value in window.backend.calls if name == kind]
+
+
+def settle(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    done(qtbot, window)
+    window.wait_for_jobs()
+    qtbot.wait(30)
+
+
+def yes(window) -> None:  # type: ignore[no-untyped-def]
+    window.message.buttons()
+    button = next(b for b in window.message.buttons() if "Yes" in b.text().replace("&", ""))
+    button.click()
+
+
+def test_toolbar_order_and_comment_pane(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    names = [a.iconText() for a in window.toolbar.actions() if not a.isSeparator()]
+    assert names == ["Add", "Extract To", "Test", "View", "Delete", "Find", "Info", "Repair"]
+    assert window.comment_pane.isHidden()
+    inside(qtbot, window)
+    assert window.comment_pane.toPlainText() == "<b>bold</b>\\u202e\nsecond"
+
+
+def test_open_archived_file_and_update(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    inside(qtbot, window)
+    window.navigate(window.tree.find("sub"))
+    window.view.setCurrentIndex(window.model.index(window.model.row_of("deep.txt"), 0))
+    qtbot.keyClick(window.view, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: bool(window.opened_files), timeout=5000)
+    path = Path(window.opened_files[0].path)
+    session = path.parents[2]
+    assert stat.S_IMODE(session.stat().st_mode) == 0o700
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert not window.editing.check_changes(settle=False)
+    path.write_text("changed text")
+    (path.parent / "deep.txt~").write_text("backup")
+    assert window.editing.check_changes(settle=False)
+    assert "changed" in window.message.text()
+    yes(window)
+    qtbot.waitUntil(lambda: bool(calls(window, "create")), timeout=5000)
+    settle(qtbot, window)
+    options, files = calls(window, "create")[0]
+    assert files == ["sub/deep.txt"] and options.update_mode is UpdateMode.ADD_REPLACE
+    window.editing.opened.clear()
+    window.close()
+    assert not session.exists()
+
+
+def test_update_keeps_password_after_leaving(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    inside(qtbot, window)
+    window._password = "s3cret"
+    window.view.setCurrentIndex(window.model.index(window.model.row_of("a.txt"), 0))
+    qtbot.keyClick(window.view, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: bool(window.opened_files), timeout=5000)
+    assert "s3cret" not in repr(window.editing.opened)
+    load(qtbot, window, window.disk)
+    Path(window.opened_files[0].path).write_text("changed text")
+    assert window.editing.check_changes(settle=False)
+    yes(window)
+    qtbot.waitUntil(lambda: bool(calls(window, "create")), timeout=5000)
+    settle(qtbot, window)
+    assert calls(window, "create")[0][0].password == "s3cret"
+
+
+def test_program_needs_confirmation(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    inside(qtbot, window)
+    window.view.setCurrentIndex(window.model.index(window.model.row_of("run.sh"), 0))
+    qtbot.keyClick(window.view, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
+    assert "program" in window.message.text() and not window.opened_files
+    window.message.reject()
+    assert not window.opened_files
+
+
+def test_view_on_disk_and_archive(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    select(window, "n.txt")
+    window.view_action.trigger()
+    qtbot.waitUntil(lambda: window.editing.viewer is not None, timeout=5000)
+    assert window.editing.viewer.text.toPlainText() == "note"
+    window.editing.viewer.close()
+    window.editing.viewer = None
+    inside(qtbot, window)
+    select(window, "a.txt")
+    window.view_action.trigger()
+    qtbot.waitUntil(lambda: window.editing.viewer is not None, timeout=5000)
+    assert window.editing.viewer.text.toPlainText() == "hello"
+
+
+def test_viewer_hex_and_limit(qtbot) -> None:  # type: ignore[no-untyped-def]
+    dialog = ViewerDialog("x", Content(b"\0<b>", VIEW_LIMIT * 3))
+    qtbot.addWidget(dialog)
+    assert dialog.as_hex.isChecked() and "00 3c 62 3e" in dialog.text.toPlainText()
+    assert "not shown" in dialog.note.text()
+    dialog.as_text.setChecked(True)
+    assert dialog.text.toPlainText() == "\\u0000<b>"
+
+
+def test_delete_rename_comment_lock(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    inside(qtbot, window)
+    select(window, "sub")
+    window.delete_action.trigger()
+    assert "sub/" in window.message.text()
+    yes(window)
+    qtbot.waitUntil(lambda: bool(calls(window, "delete")), timeout=5000)
+    settle(qtbot, window)
+    assert calls(window, "delete") == [["sub/deep.txt"]]
+    select(window, "a.txt")
+    window.rename_action.trigger()
+    dialog = window.editing.name_dialog
+    dialog.edit.setText("x/y")
+    dialog.accept()
+    assert dialog.error.text()
+    dialog.edit.setText("b.txt")
+    dialog.accept()
+    qtbot.waitUntil(lambda: bool(calls(window, "rename")), timeout=5000)
+    settle(qtbot, window)
+    assert calls(window, "rename") == [("a.txt", "b.txt")]
+    window.comment_action.trigger()
+    source = window.disk / "n.txt"
+    editor = window.editing.comment_dialog.editor
+    editor.load(str(source))
+    qtbot.waitUntil(lambda: editor.text() == "note", timeout=5000)
+    window.editing.comment_dialog.accept()
+    qtbot.waitUntil(lambda: bool(calls(window, "comment")), timeout=5000)
+    settle(qtbot, window)
+    window.lock_action.trigger()
+    assert "cannot be undone" in window.message.text() and not calls(window, "lock")
+    yes(window)
+    qtbot.waitUntil(lambda: bool(calls(window, "lock")), timeout=5000)
+    settle(qtbot, window)
+    window.backend.locked = True
+    inside(qtbot, window)
+    select(window, "a.txt")
+    assert window.view_action.isEnabled()
+    for action in (window.delete_action, window.rename_action, window.lock_action):
+        assert not action.isEnabled()
+    shortcuts = [a.shortcut().toString() for a in window.edit_actions]
+    assert shortcuts == ["Alt+V", "Del", "F2", "Alt+M", "Alt+L"]
+
+
+def test_disk_rename_and_trash(qtbot, window, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    select(window, "n.txt")
+    window.rename_action.trigger()
+    window.editing.name_dialog.edit.setText("a.rar")
+    window.editing.name_dialog.accept()
+    qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
+    assert (window.disk / "a.rar").read_bytes() == b"rar"
+    window.message.accept()
+    window.message = None
+    moved: list[str] = []
+    monkeypatch.setattr(QFile, "moveToTrash", lambda path: moved.append(path) or True)
+    settle(qtbot, window)
+    select(window, "n.txt")
+    window.delete_action.trigger()
+    yes(window)
+    qtbot.waitUntil(lambda: moved == [str(window.disk / "n.txt")], timeout=5000)
+    settle(qtbot, window)
+
+
+def test_save_copy(qtbot, window, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    inside(qtbot, window)
+    window.editing.copy_to(tmp_path / "copy.rar")
+    qtbot.waitUntil(lambda: (tmp_path / "copy.rar").exists(), timeout=5000)
+    assert (tmp_path / "copy.rar").read_bytes() == b"rar"
+    assert not list(tmp_path.glob(".*day41-part"))
+
+
+def test_sweep_spares_running_instances(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    live, stale = TempStore(tmp_path), tmp_path / "session-old"
+    inside_live = live.new_folder()
+    stale.mkdir()
+    (stale / ".lock").touch()
+    (tmp_path / "unrelated").mkdir()
+    TempStore(tmp_path).sweep()
+    assert inside_live.exists() and not stale.exists() and (tmp_path / "unrelated").exists()
+    lock = open(inside_live.parent / ".lock")
+    with pytest.raises(BlockingIOError):
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    live.close()
+
+
+def test_add_dialog_all_options(qtbot, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    sources = [tmp_path / "x.txt", tmp_path / "y.txt"]
+    dialog = AddDialog(tmp_path / "n.rar", sources, str(tmp_path), lockable=True)
+    qtbot.addWidget(dialog)
+    tabs = [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())]
+    assert tabs == ["General", "Advanced", "Options", "Files", "Backup", "Time", "Comment"]
+    plain = dialog.options()
+    assert plain.after is AfterArchiving.KEEP and plain.comment is None
+    assert not plain.follow_symlinks and plain.store_mtime and not plain.keep_linux_metadata
+    dialog.delete.setChecked(True)
+    assert dialog.trash_sources and dialog.options().after is AfterArchiving.KEEP
+    dialog.delete_mode.setCurrentIndex(2)
+    assert dialog.options().after is AfterArchiving.WIPE
+    dialog.exclude.setText("*.tmp; *.o")
+    assert not dialog.delete.isEnabled() and not dialog.delete.isChecked()
+    dialog.exclude.clear()
+    for index in range(1, 5):
+        dialog.mode.setCurrentIndex(index)
+        assert not dialog.delete.isEnabled()
+    dialog.store_only.setText("*.jpg")
+    dialog.paths.setCurrentIndex(2)
+    dialog.quick.setCurrentIndex(2)
+    dialog.threads.setValue(4)
+    for box in (dialog.blake2, dialog.identical, dialog.hard_links, dialog.owner):
+        box.setChecked(True)
+    for box in (dialog.ctime, dialog.atime, dialog.preserve, dialog.newer, dialog.older):
+        box.setChecked(True)
+    for box in (dialog.versions, dialog.metadata, dialog.each):
+        box.setChecked(True)
+    dialog.links.setChecked(False)
+    dialog.comment.edit.setPlainText("hi")
+    options = dialog.options()
+    assert options.exclude == [] and options.store_only == ["*.jpg"]
+    assert options.path_mode is PathMode.NONE and options.quick_open is False
+    assert (options.threads, options.keep_versions, options.comment) == (4, 0, "hi")
+    assert options.blake2 and options.identical_as_references and options.hard_links
+    assert options.store_owner and options.follow_symlinks and options.keep_linux_metadata
+    assert options.store_ctime and options.store_atime and options.preserve_atime
+    assert options.newer_than_ns == options.older_than_ns and options.newer_than_ns
+    assert options.update_mode is UpdateMode.SYNCHRONIZE
+    jobs = dialog.all_options()
+    assert [(j.archive.name, j.sources) for j in jobs] == [
+        ("x.rar", [sources[0]]),
+        ("y.rar", [sources[1]]),
+    ]
+    dialog.each.setChecked(False)
+    dialog.by_mask.setChecked(True)
+    dialog.mask_edit.setText("-YYYY")
+    name = f"n-{dialog.now.year}.rar"
+    assert dialog.options().archive.name == name and name in dialog.preview.text()
+    assert date_text("YYYYMMDD-HHMM{x}", datetime(2026, 3, 4, 5, 6)) == "20260304-0506x"
+
+
+@pytest.mark.parametrize("found", [True, False])
+def test_metadata_line(qtbot, tmp_path, monkeypatch, found) -> None:  # type: ignore[no-untyped-def]
+    finding = add_dialog.MetadataFinding(attributes=12 if found else 0)
+    seen: list[object] = []
+
+    def fake(sources, cancel):  # type: ignore[no-untyped-def]
+        seen.append(cancel)
+        return finding
+
+    monkeypatch.setattr(add_dialog, "find_metadata", fake)
+    dialog = AddDialog(tmp_path / "n.rar", [tmp_path], str(tmp_path))
+    qtbot.addWidget(dialog)
+    dialog.show()
+    qtbot.waitUntil(lambda: bool(seen), timeout=5000)
+    dialog._background.wait(5)
+    qtbot.wait(50)
+    assert dialog.found.isVisible() is found and not dialog.metadata.isChecked()
+    assert ("12 with tags" in dialog.found.text()) is found
+    dialog.reject()
+    assert seen[0].is_set()
+
+
+@pytest.mark.parametrize("excluded", [False, True])
+def test_trash_after_archiving(qtbot, window, monkeypatch, excluded) -> None:  # type: ignore[no-untyped-def]
+    moved: list[str] = []
+    monkeypatch.setattr(editing.QFile, "moveToTrash", lambda p: moved.append(p) or True)
+    if excluded:
+        window.backend.report = Report(problems=["skipped one"])
+    select(window, "n.txt")
+    window.add_action.trigger()
+    qtbot.waitUntil(lambda: window.add_dialog is not None, timeout=5000)
+    window.add_dialog.delete.setChecked(True)
+    window.add_dialog.accept()
+    qtbot.waitUntil(lambda: bool(calls(window, "create")), timeout=5000)
+    settle(qtbot, window)
+    assert moved == ([] if excluded else [str(window.disk / "n.txt")])
+
+
+def test_extract_options(qtbot, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    archive = tmp_path / "a.part1.rar"
+    dialog = ExtractDialog(str(tmp_path), several=True)
+    qtbot.addWidget(dialog)
+    plain = dialog.options(archive, None, "sub")
+    assert (plain.path_mode, plain.base, plain.mode) == (PathMode.RELATIVE, "sub", ExtractMode.ALL)
+    assert plain.restore_mtime and plain.restore_linux_metadata and not plain.delete_archive
+    dialog.paths.button(PathMode.NONE.value).setChecked(True)
+    dialog.subfolders.setChecked(True)
+    dialog.owner.setChecked(True)
+    dialog.delete.button(2).setChecked(True)
+    options = dialog.options(archive, None, "sub")
+    assert (options.base, options.destination) == ("", tmp_path / "a")
+    assert options.restore_owner and options.delete_archive
+    dialog.mode.button(ExtractMode.FRESHEN.value).setChecked(True)
+    assert not dialog.delete.button(2).isEnabled()
+    assert not dialog.options(archive, None).delete_archive
+    for name in ("a.part1.rar", "a.part2.rar", "ab.part1.rar"):
+        (tmp_path / name).touch()
+    assert [p.name for p in volume_set(archive)] == ["a.part1.rar", "a.part2.rar"]
+    assert os.path.exists(tmp_path / "ab.part1.rar")

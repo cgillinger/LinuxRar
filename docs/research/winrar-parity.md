@@ -25,23 +25,29 @@ may be missing here too.
 - [ ] Repair volumes one by one, and old `.r00` volume names
 
 ## Stage 4: archive editing and the full Add and Extract dialogs
-- [ ] View with an internal viewer (text, hex); open an archived file in its program
-- [ ] Delete, Rename, Comment (show, edit, from file), Lock, Print
-- [ ] Copy and paste through the clipboard, drag files out, copy full names
-- [ ] Save archive copy as
-- [ ] Update modes: ask before overwrite, skip existing, synchronize
-- [ ] Extract: update and freshen modes, subfolder per archive, delete archive
-- [ ] Extract: paths relative, full, none; file times; allow absolute links, with a warning
-- [ ] Delete files after archiving: delete, move to trash, wipe
-- [ ] Files tab: exclude masks, store without compression, path modes,
+Done:
+- [x] View with an internal viewer (text, hex); open an archived file in its program
+- [x] Update an archive when a file opened from it was changed
+- [x] Delete, Rename, Comment (show, edit, from file), Lock, Save archive copy as
+- [x] Update modes: skip existing, synchronize
+- [x] Extract: update and freshen modes, subfolder per archive, delete archive
+- [x] Extract: paths relative, full, none; modification time; owner (restoring needs root, not tested)
+- [x] Delete files after archiving: delete, move to trash, wipe
+- [x] Files tab: exclude masks, store without compression, path modes,
       separate archive for each file
-- [ ] Time tab: which times to store, precision, filter by age or date
-- [ ] Backup tab: name by date mask, keep previous versions, open shared files
-- [ ] Options tab: quick open information, BLAKE2 checksums, identical files as
-      references, hard links as links, threads, long-range search
-- [ ] When done: nothing, sleep, shut down; wait for other jobs; job queue
+- [x] Time tab: which times to store, filter by date
+- [x] Backup tab: name by date mask, keep previous versions
+- [x] Options tab: quick open information, BLAKE2, identical files as references,
+      hard links as links, threads (effect of quick open and threads not measured)
+
+Next round:
 - [ ] Profiles: built-in, save, organise, default
-- [ ] Update an archive when a file opened from it was changed
+- [ ] Copy and paste through the clipboard, drag files out, copy full names
+- [ ] Job queue: wait for other jobs. When done: nothing, sleep, shut down
+- [ ] Update mode "ask before overwrite"; allow absolute links, with a warning
+- [ ] Filter by age; time precision; archive time; long-range search; open shared files
+- [ ] Print; delete permanently on disk (Shift+Del); comment without opening the archive
+- [ ] Ask afterwards whether to delete an extracted archive
 
 ## Stage 5: tools, view and settings
 - [ ] Wizard
@@ -70,8 +76,8 @@ may be missing here too.
       (exact list to be checked against the current WinRAR)
 
 ## Better than WinRAR on Linux
-- [ ] Keep tags, comments, access lists and holes in sparse files (ADR 0007)
-- [ ] Report skipped pipes, sockets and devices instead of dropping them silently
+- [x] Keep tags, comments, access lists and holes in sparse files (ADR 0007)
+- [x] Report skipped pipes, sockets and devices instead of dropping them silently
 
 ## Cannot exist on Linux
 - NTFS streams, NTFS security data, the "Compressed" and "Archive" attributes.

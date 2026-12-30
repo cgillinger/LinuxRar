@@ -5,6 +5,9 @@
 - Browse folders and RAR archives in one window.
 - Create, update, extract and test RAR archives, with progress, pause and cancel.
 - Repair damaged archives, add recovery records, and rebuild missing volumes.
+- View and open files in archives; delete, rename, comment and lock.
+- All of WinRAR's archiving and extraction tabs that make sense on Linux.
+- Optionally keep Linux tags, access lists and sparse files, which RAR drops.
 - Import a WinRAR key; 40-day evaluation period.
 
 ### Fixed

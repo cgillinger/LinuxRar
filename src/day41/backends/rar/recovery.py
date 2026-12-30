@@ -27,6 +27,7 @@ from day41.backends.rar.extract import stored_name
 from day41.backends.rar.files import remove_tree, rename_new
 from day41.backends.rar.job import run_engine
 from day41.backends.rar.progress import ProgressParser
+from day41.backends.rar.swap import private_copy
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     JobControl,
@@ -378,31 +379,12 @@ def protect(
         raise ArchiveError(ErrorKind.LOCKED, "the archive is locked")
     if listing.warnings and any("damaged" in warning for warning in listing.warnings):
         raise ArchiveError(ErrorKind.BAD_ARCHIVE, "the archive is damaged; repair it first")
-    real = Path(os.path.realpath(archive))
-    stage = _stage(real.parent)
-    try:
-        original = real.stat()
-        copy = stage / "copy.rar"
-        if free(stage) < original.st_size * (100 + percent) // 100:
-            raise ArchiveError(ErrorKind.WRITE, "not enough space to work on a copy")
-        with real.open("rb") as source, copy.open("xb") as target:
-            while block := source.read(_BLOCK):
-                _check_cancel(control)
-                target.write(block)
+    with private_copy(archive, control, free, 100 + percent) as work:
         argv = [str(engine.path), f"rr{percent}p", *_SWITCHES, _password(secret)]
-        result, _ = run_engine([*argv, "--", str(copy)], secret, stage, progress, control)
+        result, _ = run_engine([*argv, "--", str(work.path)], secret, work.stage, progress, control)
         if result.cancelled or result.exit_code != 0:
             raise failure(result, secret)
-        if not lister(copy).recovery_record:
+        if not lister(work.path).recovery_record:
             raise ArchiveError(ErrorKind.BAD_ARCHIVE, "the engine added no recovery record")
-        _check_cancel(control)
-        now = real.stat()
-        if (now.st_size, now.st_mtime_ns) != (original.st_size, original.st_mtime_ns):
-            raise ArchiveError(ErrorKind.WRITE, "the archive changed meanwhile")
-        os.chmod(copy, stat.S_IMODE(original.st_mode))
-        os.replace(copy, real)
+        work.commit(control)
         return Report(files_done=1)
-    except OSError as error:
-        raise ArchiveError(ErrorKind.WRITE, f"{error.strerror}: {error.filename}") from error
-    finally:
-        remove_tree(stage)

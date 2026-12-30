@@ -54,6 +54,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSplitter,
     QStyle,
     QTableView,
     QToolBar,
@@ -68,8 +69,6 @@ from day41.core.disk import DiskEntry, list_folder
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     ConflictCallback,
-    CreateOptions,
-    ExtractOptions,
     JobControl,
     ProgressCallback,
     ReconstructReport,
@@ -79,7 +78,9 @@ from day41.core.operations import (
 )
 from day41.core.tree import ArchiveTree, Folder, Node
 from day41.license.api import EVALUATION_DAYS, LicenseService, LicenseState
-from day41.ui.dialogs import AddDialog, ExtractDialog
+from day41.ui.add_dialog import AddDialog
+from day41.ui.dialogs import ExtractDialog, default_name
+from day41.ui.editing import Editing
 from day41.ui.entry_model import (
     CHECKSUM,
     NAME,
@@ -89,6 +90,7 @@ from day41.ui.entry_model import (
     format_size,
     theme_icon,
 )
+from day41.ui.flows import Flows
 from day41.ui.jobs import Background, JobController, Outcome, Task
 from day41.ui.messages import PASSWORD_KINDS, error_text, plain_warnings
 from day41.ui.recovery import (
@@ -99,6 +101,8 @@ from day41.ui.recovery import (
     RepairDialog,
     RepairResultDialog,
 )
+from day41.ui.tempstore import TempStore
+from day41.ui.viewer import printable
 
 APP_NAME = "Day 41"
 SEARCH_DELAY_MS = 200
@@ -137,10 +141,7 @@ def toolbar_icon(name: str, theme: str, fallback: QStyle.StandardPixmap) -> QIco
 
 def default_destination(archive: Path) -> Path:
     """A folder named after the archive, beside it."""
-    stem = re.sub(r"(\.part\d+)?\.(rar|exe)$", "", archive.name, flags=re.IGNORECASE)
-    if stem in ("", ".", "..", archive.name):
-        stem = f"{archive.name}.extracted"
-    return archive.parent / stem
+    return archive.parent / default_name(archive)
 
 
 def stored_paths(nodes: list[Node]) -> list[str]:
@@ -357,6 +358,7 @@ class MainWindow(QMainWindow):
         lister: Lister = list_folder,
         opener: Opener = open_with_desktop,
         license_service: LicenseService | None = None,
+        temp_root: Path | None = None,
     ) -> None:
         super().__init__()
         self._backend = backend
@@ -396,6 +398,10 @@ class MainWindow(QMainWindow):
         self.background = Background(self)
         self.jobs = JobController(self._ask_job_password, self)
         self.jobs.finished.connect(self._job_finished)
+        self.flows = Flows(self)
+        self._then: Callable[[Outcome], None] | None = None
+        self.temp = TempStore(temp_root)
+        self.editing = Editing(self, self.temp)
         self._signals = _Signals()
         self._signals.done.connect(self._on_done, Qt.ConnectionType.QueuedConnection)
 
@@ -472,7 +478,15 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(central)
         layout.addLayout(address_row)
         layout.addWidget(self.notice)
-        layout.addWidget(self.view, 1)
+        self.comment_pane = QPlainTextEdit()
+        self.comment_pane.setReadOnly(True)
+        self.comment_pane.hide()
+        splitter = QSplitter()
+        splitter.addWidget(self.view)
+        splitter.addWidget(self.comment_pane)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 1)
+        layout.addWidget(splitter, 1)
         self.setCentralWidget(central)
 
         self.status = QLabel()
@@ -601,7 +615,49 @@ class MainWindow(QMainWindow):
             sp.SP_BrowserReload,
             self.reconstruct_volumes,
         )
+        self.view_action = add(
+            self.tr("View file"),
+            "document-preview",
+            sp.SP_FileDialogContentsView,
+            self.editing.view,
+            "Alt+V",
+        )
+        self.delete_action = add(
+            self.tr("Delete files"), "edit-delete", sp.SP_TrashIcon, self.editing.delete, "Del"
+        )
+        self.rename_action = add(
+            self.tr("Rename file"), "edit-rename", sp.SP_FileIcon, self.editing.rename, "F2"
+        )
+        # Only while the list has focus: text fields keep their own Del.
+        for action in (self.delete_action, self.rename_action):
+            action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
+            self.view.addAction(action)
+        self.comment_action = add(
+            self.tr("Add archive comment"),
+            "insert-text",
+            sp.SP_FileDialogDetailedView,
+            self.editing.comment,
+            "Alt+M",
+        )
+        self.lock_action = add(
+            self.tr("Lock archive"),
+            "object-locked",
+            sp.SP_MessageBoxWarning,
+            self.editing.lock,
+            "Alt+L",
+        )
+        self.copy_action = QAction(self.tr("Save archive copy as…"), self)
+        self.copy_action.triggered.connect(lambda _=False: self.editing.save_copy())
+        self.edit_actions = [
+            self.view_action,
+            self.delete_action,
+            self.rename_action,
+            self.comment_action,
+            self.lock_action,
+        ]
         for action, short, icon, theme, fallback in (
+            (self.view_action, self.tr("View"), "view", "document-preview", sp.SP_FileIcon),
+            (self.delete_action, self.tr("Delete"), "delete", "edit-delete", sp.SP_TrashIcon),
             (self.repair_action, self.tr("Repair"), "repair", "tools-wizard", sp.SP_BrowserReload),
             (self.add_action, self.tr("Add"), "add", "list-add", sp.SP_FileIcon),
             (
@@ -645,6 +701,7 @@ class MainWindow(QMainWindow):
                 self.tr("&File"),
                 [
                     self.open_action,
+                    self.copy_action,
                     self.select_all_action,
                     self.back_action,
                     self.forward_action,
@@ -652,7 +709,10 @@ class MainWindow(QMainWindow):
                     quit_action,
                 ],
             ),
-            (self.tr("&Commands"), self.commands),
+            (
+                self.tr("&Commands"),
+                [*self.commands[:4], *self.edit_actions, *self.commands[4:]],
+            ),
             (
                 self.tr("T&ools"),
                 [self.repair_action, self.reconstruct_action, self.find_action, self.info_action],
@@ -671,6 +731,8 @@ class MainWindow(QMainWindow):
                 self.add_action,
                 self.extract_action,
                 self.test_action,
+                self.view_action,
+                self.delete_action,
                 self.find_action,
                 self.info_action,
             ]
@@ -929,6 +991,8 @@ class MainWindow(QMainWindow):
             self.navigate(node)
         elif isinstance(node, DiskEntry):
             self.open_path(node.path, activated=None if node.is_dir else node)
+        elif self._backend.capabilities & Capability.EXTRACT:
+            self.editing.open_entry(node)
 
     def address_text(self) -> str:
         if not self.in_archive:
@@ -971,6 +1035,12 @@ class MainWindow(QMainWindow):
         self.info_action.setEnabled(inside)
         self.search.setEnabled(inside)
         self._update_title()
+        self._update_comment()
+
+    def _update_comment(self) -> None:
+        comment = self.listing.comment if self.listing is not None else ""
+        self.comment_pane.setPlainText(printable(comment))
+        self.comment_pane.setVisible(bool(comment))
 
     def _update_title(self) -> None:
         title = APP_NAME
@@ -1074,6 +1144,34 @@ class MainWindow(QMainWindow):
             action.setVisible(bool(can & needed))
             action.setEnabled(idle and self._target(pattern) is not None)
         self.repair_separator.setVisible(self.repair_action.isVisible())
+        self._update_editing(idle)
+
+    def _update_editing(self, idle: bool) -> None:
+        can = self._backend.capabilities
+        inside = self.in_archive
+        nodes = self._selected()
+        one_file = len(nodes) == 1 and not nodes[0].is_dir
+        locked = self.listing is not None and self.listing.locked
+        editable = bool(can & Capability.EDIT) and not locked
+        for action, visible, enabled in (
+            (self.view_action, not inside or bool(can & Capability.EXTRACT), one_file),
+            (
+                self.delete_action,
+                not inside or bool(can & Capability.EDIT),
+                bool(nodes) and (not inside or editable),
+            ),
+            (
+                self.rename_action,
+                not inside or bool(can & Capability.EDIT),
+                len(nodes) == 1 and (not inside or editable),
+            ),
+            (self.comment_action, bool(can & Capability.EDIT), inside and editable),
+            (self.lock_action, bool(can & Capability.EDIT), inside and editable),
+        ):
+            action.setVisible(visible)
+            action.setEnabled(idle and enabled)
+        volume = self.listing is not None and self.listing.volume
+        self.copy_action.setEnabled(inside and not volume)
 
     def _update_status(self) -> None:
         nodes = self.model.rows
@@ -1106,6 +1204,10 @@ class MainWindow(QMainWindow):
 
     # Commands
 
+    _update_capability = Capability.UPDATE
+    _warning_kind = ErrorKind.WARNING
+    _stored_paths = staticmethod(stored_paths)
+
     def _selected(self) -> list[Node | DiskEntry]:
         rows: set[int] = set()
         selection = self.view.selectionModel().selection()
@@ -1117,88 +1219,15 @@ class MainWindow(QMainWindow):
     def _context_menu(self, position: QPoint) -> None:
         self.context_menu = QMenu(self)
         self.context_menu.addActions(self.commands)
+        self.context_menu.addActions(self.edit_actions)
         self.context_menu.addActions([self.repair_action, self.reconstruct_action])
         self.context_menu.popup(self.view.viewport().mapToGlobal(position))
 
     def add_files(self) -> None:
-        if self.jobs.busy or self.add_dialog is not None:
-            return
-        self._with_license(self._add_allowed)
-
-    def _add_allowed(self) -> None:
-        if self.license_state is not None and not self.license_state.may_write:
-            self._offer_key()
-        elif self.in_archive:
-            dialog = QFileDialog(self, self.tr("Select files to add"), self.cwd)
-            dialog.setFileMode(QFileDialog.FileMode.ExistingFiles)
-            dialog.filesSelected.connect(lambda names: self.add_to_open_archive(names))
-            self.file_dialog = dialog
-            dialog.open()
-        else:
-            entries = [n for n in self._selected() if isinstance(n, DiskEntry)]
-            if not entries:
-                return
-            if len(entries) == 1:
-                only = entries[0]
-                stem = only.name if only.is_dir else Path(only.name).stem
-            else:
-                stem = os.path.basename(self.cwd) or "archive"
-            sources = [Path(e.path) for e in entries]
-            self._show_add(Path(self.cwd, f"{stem}.rar"), sources, existing=False)
+        self.flows.add_files()
 
     def add_to_open_archive(self, names: list[str]) -> None:
-        if names and self.in_archive:
-            self._show_add(Path(self.archive), [Path(n) for n in names], existing=True)
-
-    def _show_add(self, archive: Path, sources: list[Path], existing: bool) -> None:
-        recovery = bool(self._backend.capabilities & Capability.RECOVERY_RECORD)
-        volumes = bool(self._backend.capabilities & Capability.RECOVERY_VOLUMES)
-        dialog = AddDialog(archive, sources, self.cwd, recovery, existing, self, volumes)
-        self.add_dialog = dialog
-        hidden_names = existing and self.listing is not None and self.listing.headers_encrypted
-        secret = self._password if hidden_names else None
-
-        def finished(result: int) -> None:
-            self.add_dialog = None
-            dialog.deleteLater()
-            if result != QDialog.DialogCode.Accepted:
-                return
-            options = dialog.options()
-            dialog.password.clear()
-            dialog.repeat.clear()
-            if existing:
-                if secret is not None and options.password is None:
-                    options.password, options.encrypt_names = secret, True
-                self._create(options)
-            else:  # the check may hang on a slow mount, so not here
-                self.background.run(options.archive.exists, lambda x: self._confirm(options, x))
-
-        dialog.finished.connect(finished)
-        dialog.open()
-
-    def _confirm(self, options: CreateOptions, exists: object) -> None:
-        if exists is not True:
-            self._create(options)
-            return
-        text = self.tr(
-            "{name} already exists. Your files will be added to it, and stored files "
-            "may be replaced. Continue?"
-        ).format(name=escape_text(options.archive.name))
-        self._ask(self.tr("Archive exists"), text, lambda: self._create(options))
-
-    def _create(self, options: CreateOptions) -> None:
-        def run(
-            password: str | None,
-            progress: ProgressCallback,
-            control: JobControl,
-            on_conflict: ConflictCallback,
-        ) -> Report:
-            options.password = password
-            return self._backend.create(options, progress, control)
-
-        name = options.archive.name
-        title = self.tr("Creating archive {name}").format(name=name)
-        self._start("create", [Task(title, name, run, options.password)])
+        self.flows.add_to_open_archive(names)
 
     def _archives(self) -> list[Path]:
         if self.in_archive:
@@ -1213,51 +1242,10 @@ class MainWindow(QMainWindow):
         return stored_paths(nodes) if nodes else None
 
     def extract_to(self) -> None:
-        archives = self._archives()
-        if self.jobs.busy or not archives or self.extract_dialog is not None:
-            return
-        entries = self._entries()
-        several = len(archives) > 1
-        destination = archives[0].parent if several else default_destination(archives[0])
-        dialog = ExtractDialog(str(destination), self)
-        self.extract_dialog = dialog
-
-        def finished(result: int) -> None:
-            self.extract_dialog = None
-            dialog.deleteLater()
-            if result != QDialog.DialogCode.Accepted:
-                return
-            jobs = [dialog.options(a, entries) for a in archives]
-            self._extract(jobs, dialog.show_folder.isChecked())
-
-        dialog.finished.connect(finished)
-        dialog.open()
+        self.flows.extract_to()
 
     def extract_now(self) -> None:
-        entries = self._entries()
-        jobs = [ExtractOptions(a, default_destination(a), entries) for a in self._archives()]
-        self._extract(jobs, show_folder=False)
-
-    def _extract(self, jobs: list[ExtractOptions], show_folder: bool) -> None:
-        def task(options: ExtractOptions) -> Task:
-            def run(
-                password: str | None,
-                progress: ProgressCallback,
-                control: JobControl,
-                on_conflict: ConflictCallback,
-            ) -> Report:
-                self._require_archive(options.archive)
-                options.password = password
-                return self._backend.extract(options, progress, control, on_conflict)
-
-            name = options.archive.name
-            title = self.tr("Extracting from {name}").format(name=name)
-            return Task(title, name, run)
-
-        if not jobs:
-            return
-        self._show_when_done = jobs[0].destination if show_folder else None
-        self._start_reading("extract", [task(o) for o in jobs], jobs[0].entries)
+        self.flows.extract_now()
 
     def test_files(self) -> None:
         def task(archive: Path) -> Task:
@@ -1404,12 +1392,18 @@ class MainWindow(QMainWindow):
         else:
             self._start(kind, [task])
 
-    def _start_reading(self, kind: str, tasks: list[Task], entries: list[str] | None) -> None:
+    def _start_reading(
+        self,
+        kind: str,
+        tasks: list[Task],
+        entries: list[str] | None,
+        then: Callable[[Outcome], None] | None = None,
+    ) -> None:
         """Use the open archive's password, asking first if the files need one."""
         if not tasks or self.jobs.busy:
             return
         if not self.in_archive or self.listing is None:
-            self._start(kind, tasks)
+            self._start(kind, tasks, then)
             return
         wanted = None if entries is None else set(entries)
         locked = any(
@@ -1423,13 +1417,18 @@ class MainWindow(QMainWindow):
             def answer(password: str | None) -> None:
                 if password is not None and self.archive == archive:
                     tasks[0].password = password
-                    self._start(kind, tasks)
+                    self._start(kind, tasks, then)
 
             self._ask_job_password(os.path.basename(archive), False, answer)
         else:
-            self._start(kind, tasks)
+            self._start(kind, tasks, then)
 
-    def _start(self, kind: str, tasks: list[Task]) -> None:
+    def _start(
+        self, kind: str, tasks: list[Task], then: Callable[[Outcome], None] | None = None
+    ) -> None:
+        if self.jobs.busy:
+            return
+        self._then = then
         self._job_archive = self.archive
         self.jobs.start(kind, tasks)
         self._update_commands()
@@ -1468,21 +1467,27 @@ class MainWindow(QMainWindow):
             ):
                 self._password = None
         # Show what changed, unless the user is already on the way somewhere else.
-        changed = outcome.kind in ("create", "protect", "reconstruct") or (
+        edits = ("create", "protect", "reconstruct", "delete", "rename", "comment", "lock")
+        changed = outcome.kind in (*edits, "update") or (
             outcome.kind in ("extract", "repair") and not self.in_archive
         )
-        changed = changed and not outcome.cancelled
-        if changed and not any(t.is_alive() for t in self._threads):
-            if self.in_archive:
-                self.open_path(
-                    self.archive,
-                    inner=self.folder.path,
-                    password=self._password,
-                    history="none",
-                )
-            elif self.cwd:
-                self.open_path(self.cwd, history="none")
+        if changed and not outcome.cancelled:
+            self._relist()
+        then, self._then = self._then, None
         self._report(outcome)
+        if then is not None:
+            then(outcome)
+
+    def _relist(self) -> None:
+        """Show what changed, unless the user is already on the way somewhere else."""
+        if any(t.is_alive() for t in self._threads):
+            return
+        if self.in_archive:
+            self.open_path(
+                self.archive, inner=self.folder.path, password=self._password, history="none"
+            )
+        elif self.cwd:
+            self.open_path(self.cwd, history="none")
 
     def _report(self, outcome: Outcome) -> None:
         if outcome.cancelled and not outcome.errors and not outcome.problems:
@@ -1529,7 +1534,9 @@ class MainWindow(QMainWindow):
         self.message = box
         box.open()
 
-    def _ask(self, title: str, text: str, yes: Callable[[], object], label: str = "") -> None:
+    def _ask(
+        self, title: str, text: str, yes: Callable[[], object], label: str = ""
+    ) -> QMessageBox:
         box = QMessageBox(self)
         box.setWindowTitle(title)
         box.setTextFormat(Qt.TextFormat.PlainText)
@@ -1544,10 +1551,16 @@ class MainWindow(QMainWindow):
         box.finished.connect(finished)
         self.message = box
         box.open()
+        return box
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self.jobs.busy:
-            event.accept()
+            if self.editing.check_changes(settle=False):  # last chance to keep a change
+                event.ignore()
+            else:
+                self.editing.timer.stop()
+                self.temp.close()
+                event.accept()
             return
         event.ignore()
         if not self._quitting:

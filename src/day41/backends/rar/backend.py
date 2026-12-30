@@ -11,13 +11,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from day41.backends.base import Capability
-from day41.backends.rar import create, extract, recovery
+from day41.backends.rar import create, edit, extract, recovery
 from day41.backends.rar.common import check_password, failure, report
 from day41.backends.rar.common import error_kind as error_kind
 from day41.backends.rar.engine import RarEngine, locate, locate_unrar
 from day41.backends.rar.job import run_engine
 from day41.backends.rar.libarchive_names import NamedEntry, read_names
 from day41.backends.rar.listing import ESCAPE, ListingParser, ParsedListing
+from day41.backends.rar.member import COMMENT_LIMIT
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     ConflictCallback,
@@ -94,7 +95,7 @@ class RarBackend:
         if not writes:
             return reading
         writing = Capability.CREATE | Capability.UPDATE | Capability.RECOVERY_RECORD
-        return reading | writing | Capability.REPAIR | Capability.RECOVERY_VOLUMES
+        return reading | writing | Capability.REPAIR | Capability.RECOVERY_VOLUMES | Capability.EDIT
 
     def _reader(self) -> RarEngine:
         """rar while it may be used, else the free unrar (ADR 0004)."""
@@ -182,8 +183,28 @@ class RarBackend:
             recovery_record=parsed.recovery_record,
             headers_encrypted=parsed.headers_encrypted,
             volume=parsed.volume,
+            comment=self._comment(engine, path, secret, cancel) if parsed.has_comment else "",
             warnings=warnings,
         )
+
+    def _comment(
+        self,
+        engine: RarEngine,
+        path: Path,
+        secret: bytes | None,
+        cancel: threading.Event | None,
+    ) -> str:
+        """Raw and untrusted, cut at a limit."""
+        kept = bytearray()
+
+        def keep(data: bytes) -> None:
+            kept.extend(data[: COMMENT_LIMIT - len(kept)])
+
+        argv = [str(engine.path), "cw", "-cfg-", "-idq", "-p" if secret else "-p-", "--", str(path)]
+        result = run(argv, stdin=secret, cancel=cancel, on_stdout=keep)
+        if result.cancelled:
+            raise ArchiveError(ErrorKind.CANCELLED)
+        return kept.decode("utf-8", "replace")
 
     def _verify(
         self,
@@ -257,7 +278,77 @@ class RarBackend:
     def create(
         self, options: CreateOptions, progress: ProgressCallback, control: JobControl
     ) -> Report:
-        return create.create(self._writer(), options, progress, control)
+        secret = options.password
+        return create.create(
+            self._writer(),
+            options,
+            progress,
+            control,
+            lambda found: self.list_archive(found, secret, cancel=control.cancel),
+            self._free_space,
+        )
+
+    def _editing(
+        self, archive: Path, password: str | None, control: JobControl
+    ) -> tuple[RarEngine, Path, bytes | None, Callable[[Path], ArchiveListing]]:
+        secret = check_password(password)
+        path = self._existing(archive)
+        return (
+            self._writer(),
+            path,
+            secret,
+            lambda found: self.list_archive(found, password, cancel=control.cancel),
+        )
+
+    def delete(
+        self,
+        archive: Path,
+        entries: list[str],
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        engine, path, secret, lister = self._editing(archive, password, control)
+        return edit.delete(
+            engine, path, entries, secret, lister, self._free_space, progress, control
+        )
+
+    def rename(
+        self,
+        archive: Path,
+        old: str,
+        new: str,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        engine, path, secret, lister = self._editing(archive, password, control)
+        return edit.rename(
+            engine, path, old, new, secret, lister, self._free_space, progress, control
+        )
+
+    def set_comment(
+        self,
+        archive: Path,
+        comment: str,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        engine, path, secret, lister = self._editing(archive, password, control)
+        return edit.set_comment(
+            engine, path, comment, secret, lister, self._free_space, progress, control
+        )
+
+    def lock(
+        self,
+        archive: Path,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        engine, path, secret, lister = self._editing(archive, password, control)
+        return edit.lock(engine, path, secret, lister, self._free_space, progress, control)
 
     def repair(
         self, options: RepairOptions, progress: ProgressCallback, control: JobControl

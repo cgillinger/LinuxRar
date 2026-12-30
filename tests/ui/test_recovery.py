@@ -11,7 +11,7 @@ from day41.backends.base import Capability
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import ReconstructReport, RepairReport, RepairResult, Report
 from day41.license.api import LicenseState
-from day41.ui.dialogs import AddDialog
+from day41.ui.add_dialog import AddDialog
 from day41.ui.main_window import MainWindow
 from day41.ui.recovery import ProtectDialog, ReconstructResultDialog, RepairResultDialog
 

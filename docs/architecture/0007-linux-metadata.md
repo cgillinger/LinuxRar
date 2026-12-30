@@ -21,3 +21,10 @@ holes in sparse files (`docs/research/linux-metadata.md`).
   `user.*` and access lists are ever set, and never on anything but regular
   files and folders that this job created. A faulty one is reported and ignored.
 - Deleting, renaming and updating inside the archive keep it in step.
+
+## Limits
+
+- An archive in volumes keeps the properties only when all sources are in the
+  same folder. Otherwise the job says that they were not kept.
+- SELinux labels, file capabilities and Btrfs are not tested. Verified on ext4
+  and tmpfs.

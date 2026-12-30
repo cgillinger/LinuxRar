@@ -1,26 +1,23 @@
-"""The Add, Extract and overwrite dialogs."""
+"""The Extract and overwrite dialogs."""
 
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
-    QComboBox,
     QDialog,
     QDialogButtonBox,
-    QFileDialog,
-    QFormLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
     QRadioButton,
-    QSpinBox,
     QTabWidget,
     QTreeWidget,
     QTreeWidgetItem,
@@ -30,16 +27,14 @@ from PySide6.QtWidgets import (
 
 from day41.core.operations import (
     Conflict,
-    CreateOptions,
     Decision,
+    ExtractMode,
     ExtractOptions,
     Overwrite,
-    UpdateMode,
+    PathMode,
 )
 from day41.ui.entry_model import escape_text, format_size, format_time
 
-_KB, _MB, _GB = 1024, 1024**2, 1024**3
-DICTIONARIES = [128 * _KB << n for n in range(16)]  # 128 KB to 4 GB
 _FOLDER_LIMIT = 2000
 _PATH = Qt.ItemDataRole.UserRole
 
@@ -71,211 +66,10 @@ class _PathEdit(QLineEdit):
         return self._path if self.text() == self._shown else self.text()
 
 
-class AddDialog(QDialog):
-    def __init__(
-        self,
-        archive: Path,
-        sources: list[Path],
-        folder: str,
-        recovery: bool = True,
-        existing: bool = False,
-        parent: QWidget | None = None,
-        volumes: bool = True,
-    ) -> None:
-        super().__init__(parent)
-        self.sources = sources
-        self.folder = folder
-        self.setWindowTitle(self.tr("Archive name and parameters"))
-        self.tabs = QTabWidget()
-
-        general = QWidget()
-        form = QFormLayout(general)
-        self.name = _PathEdit()
-        self.name.set_path(str(archive))
-        self.name.setReadOnly(existing)
-        browse = QPushButton(self.tr("&Browse…"))
-        browse.setAutoDefault(False)
-        browse.setEnabled(not existing)
-        browse.clicked.connect(self._browse)
-        row = QHBoxLayout()
-        row.addWidget(self.name, 1)
-        row.addWidget(browse)
-        form.addRow(self.tr("Archive name:"), row)
-        self.level = QComboBox()
-        for level, text in enumerate(
-            (
-                self.tr("Store"),
-                self.tr("Fastest"),
-                self.tr("Fast"),
-                self.tr("Normal"),
-                self.tr("Good"),
-                self.tr("Best"),
-            )
-        ):
-            self.level.addItem(text, level)
-        self.level.setCurrentIndex(3)
-        form.addRow(self.tr("Compression method:"), self.level)
-        self.dictionary = QComboBox()
-        self.dictionary.addItem(self.tr("Default"), 0)
-        for size in DICTIONARIES:
-            unit, name = (_GB, "GB") if size >= _GB else (_MB, "MB") if size >= _MB else (_KB, "KB")
-            self.dictionary.addItem(f"{size // unit} {name}", size // _KB)
-        form.addRow(self.tr("Dictionary size:"), self.dictionary)
-        self.memory = _plain("")
-        form.addRow("", self.memory)
-        self.dictionary.currentIndexChanged.connect(self._estimate)
-        self.volume = QLineEdit()
-        self.unit = QComboBox()
-        for text, factor in (("B", 1), ("KB", _KB), ("MB", _MB), ("GB", _GB)):
-            self.unit.addItem(text, factor)
-        self.unit.setCurrentIndex(2)
-        row = QHBoxLayout()
-        row.addWidget(self.volume, 1)
-        row.addWidget(self.unit)
-        form.addRow(self.tr("Split to volumes, size:"), row)
-        self.recovery_volumes = QSpinBox()
-        self.recovery_volumes.setRange(0, 999)
-        self.recovery_volumes.setEnabled(False)
-        self.volume.textChanged.connect(lambda t: self.recovery_volumes.setEnabled(bool(t.strip())))
-        if volumes:
-            form.addRow(self.tr("Recovery volumes:"), self.recovery_volumes)
-        self.mode = QComboBox()
-        for text, mode in (
-            (self.tr("Add and replace files"), UpdateMode.ADD_REPLACE),
-            (self.tr("Add and update files"), UpdateMode.ADD_UPDATE),
-            (self.tr("Freshen existing files only"), UpdateMode.FRESHEN),
-        ):
-            self.mode.addItem(text, mode.value)
-        form.addRow(self.tr("Update mode:"), self.mode)
-        self.solid = QCheckBox(self.tr("Create &solid archive"))
-        self.recovery = QCheckBox(self.tr("Add &recovery record"))
-        self.percent = QSpinBox()
-        self.percent.setRange(1, 100)
-        self.percent.setValue(3)
-        self.percent.setSuffix(" %")
-        self.percent.setEnabled(False)
-        self.recovery.toggled.connect(self.percent.setEnabled)
-        self.test = QCheckBox(self.tr("&Test archived files"))
-        form.addRow(self.solid)
-        row = QHBoxLayout()
-        row.addWidget(self.recovery)
-        row.addWidget(self.percent)
-        row.addStretch()
-        form.addRow(row)
-        self.recovery.setVisible(recovery)
-        self.percent.setVisible(recovery)
-        form.addRow(self.test)
-        self.tabs.addTab(general, self.tr("General"))
-
-        advanced = QWidget()
-        form = QFormLayout(advanced)
-        group = QGroupBox(self.tr("Set password"))
-        inner = QFormLayout(group)
-        self.password = QLineEdit()
-        self.repeat = QLineEdit()
-        for edit in (self.password, self.repeat):
-            edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.show_password = QCheckBox(self.tr("S&how password"))
-        self.show_password.toggled.connect(self._toggle)
-        self.encrypt_names = QCheckBox(self.tr("Encrypt file &names"))
-        self.encrypt_names.setEnabled(False)
-        self.password.textChanged.connect(lambda t: self.encrypt_names.setEnabled(bool(t)))
-        inner.addRow(self.tr("Enter password:"), self.password)
-        inner.addRow(self.tr("Reenter password:"), self.repeat)
-        inner.addRow(self.show_password)
-        inner.addRow(self.encrypt_names)
-        form.addRow(group)
-        self.tabs.addTab(advanced, self.tr("Advanced"))
-
-        self.error = _plain("")
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.tabs)
-        layout.addWidget(self.error)
-        layout.addWidget(_ok_cancel(self))
-        self.setMinimumWidth(520)
-        self._estimate()
-
-    def _toggle(self, shown: bool) -> None:
-        mode = QLineEdit.EchoMode.Normal if shown else QLineEdit.EchoMode.Password
-        self.password.setEchoMode(mode)
-        self.repeat.setEchoMode(mode)
-
-    def _estimate(self) -> None:
-        """From RARLAB's manual: roughly 7 times the dictionary at 1 GB, less above."""
-        size = self.dictionary.currentData() * _KB
-        if not size:
-            text = ""
-        elif size <= _GB:
-            text = self.tr("Memory needed to compress, rough estimate: {size}").format(
-                size=format_size(7 * size)
-            )
-        else:
-            text = self.tr("Memory needed to compress, rough estimate: up to {size}").format(
-                size=format_size(7 * size)
-            )
-        self.memory.setText(text)
-
-    def _browse(self) -> None:
-        dialog = QFileDialog(self, self.tr("Archive name"))
-        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
-        dialog.setOption(QFileDialog.Option.DontConfirmOverwrite)
-        dialog.setNameFilters([self.tr("RAR archives (*.rar)")])
-        dialog.setDirectory(os.path.dirname(self.name.path()) or self.folder)
-        dialog.fileSelected.connect(self.name.set_path)
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.open()
-
-    def archive_path(self) -> Path:
-        text = os.path.expanduser(self.name.path())
-        if not text.lower().endswith(".rar"):
-            text += ".rar"
-        return Path(self.folder, text)
-
-    def _volume_bytes(self) -> int | None:
-        """None for no volumes. Raises ``ValueError`` on nonsense."""
-        text = self.volume.text().strip().replace(",", ".")
-        if not text:
-            return None
-        size = int(float(text) * self.unit.currentData())
-        if size <= 0:
-            raise ValueError(text)
-        return size
-
-    def problem(self) -> str:
-        if os.path.basename(self.name.path()).lower() in ("", ".rar"):
-            return self.tr("Enter an archive name.")
-        try:
-            self._volume_bytes()
-        except (ValueError, OverflowError):
-            return self.tr("The volume size is not a valid number.")
-        if self.password.text() != self.repeat.text():
-            return self.tr("The passwords do not match.")
-        return ""
-
-    def accept(self) -> None:
-        self.error.setText(self.problem())
-        if not self.error.text():
-            super().accept()
-
-    def options(self) -> CreateOptions:
-        size = self.dictionary.currentData() * _KB
-        password = self.password.text() or None
-        volume_bytes = self._volume_bytes()
-        count = self.recovery_volumes.value() if volume_bytes else 0
-        return CreateOptions(
-            archive=self.archive_path(),
-            sources=list(self.sources),
-            level=self.level.currentData(),
-            dictionary_bytes=size or None,
-            solid=self.solid.isChecked(),
-            volume_bytes=volume_bytes,
-            recovery_volumes=count or None,
-            recovery_percent=self.percent.value() if self.recovery.isChecked() else None,
-            update_mode=UpdateMode(self.mode.currentData()),
-            test_after=self.test.isChecked(),
-            encrypt_names=password is not None and self.encrypt_names.isChecked(),
-            password=password,
-        )
+def default_name(archive: Path) -> str:
+    """The folder name an archive suggests."""
+    stem = re.sub(r"(\.part\d+)?\.(rar|exe)$", "", archive.name, flags=re.IGNORECASE)
+    return f"{archive.name}.extracted" if stem in ("", ".", "..", archive.name) else stem
 
 
 def subfolders(path: str) -> list[str]:
@@ -294,7 +88,13 @@ def subfolders(path: str) -> list[str]:
 
 
 class ExtractDialog(QDialog):
-    def __init__(self, destination: str, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        destination: str,
+        parent: QWidget | None = None,
+        several: bool = False,
+        partial: bool = False,
+    ) -> None:
         # Imported here: jobs imports this module.
         from day41.ui.jobs import Background
 
@@ -329,20 +129,106 @@ class ExtractDialog(QDialog):
         self.keep_broken = QCheckBox(self.tr("Keep broken f&iles"))
         self.show_folder = QCheckBox(self.tr("Show the folder when &done"))
 
+        self.mode = QButtonGroup(self)
+        updates = QGroupBox(self.tr("Update mode"))
+        column = QVBoxLayout(updates)
+        for text, update in (
+            (self.tr("Extract and replace files"), ExtractMode.ALL),
+            (self.tr("Extract and &update files"), ExtractMode.UPDATE),
+            (self.tr("&Freshen existing files only"), ExtractMode.FRESHEN),
+        ):
+            button = QRadioButton(text)
+            self.mode.addButton(button, update.value)
+            column.addWidget(button)
+        self.mode.button(ExtractMode.ALL.value).setChecked(True)
+        self.subfolders = QCheckBox(self.tr("Extract archives to subfolders"))
+        self.subfolders.setVisible(several)
+
         options = QVBoxLayout()
+        options.addWidget(updates)
         options.addWidget(modes)
         options.addWidget(self.keep_broken)
+        options.addWidget(self.subfolders)
         options.addWidget(self.show_folder)
         options.addStretch()
         middle = QHBoxLayout()
         middle.addWidget(self.tree, 1)
         middle.addLayout(options)
+        general = QWidget()
+        page = QVBoxLayout(general)
+        page.addWidget(_plain(self.tr("Destination path:")))
+        page.addWidget(self.destination)
+        page.addLayout(middle, 1)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(general, self.tr("General"))
+        self.tabs.addTab(self._advanced(partial), self.tr("Advanced"))
         layout = QVBoxLayout(self)
-        layout.addWidget(_plain(self.tr("Destination path:")))
-        layout.addWidget(self.destination)
-        layout.addLayout(middle, 1)
+        layout.addWidget(self.tabs)
         layout.addWidget(_ok_cancel(self))
-        self.resize(640, 440)
+        self.resize(660, 520)
+
+    def _advanced(self, partial: bool) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.paths = QButtonGroup(self)
+        group = QGroupBox(self.tr("File paths"))
+        column = QVBoxLayout(group)
+        for text, mode in (
+            (self.tr("Extract &relative paths"), PathMode.RELATIVE),
+            (self.tr("Extract f&ull paths"), PathMode.FULL),
+            (self.tr("Do &not extract paths"), PathMode.NONE),
+        ):
+            button = QRadioButton(text)
+            self.paths.addButton(button, mode.value)
+            column.addWidget(button)
+        self.paths.button(PathMode.RELATIVE.value).setChecked(True)
+        layout.addWidget(group)
+        self.mtime = QCheckBox(self.tr("Set file &modification time"))
+        self.owner = QCheckBox(self.tr("Restore file o&wner and group"))
+        self.metadata = QCheckBox(self.tr("Restore Linux &tags and permissions"))
+        self.mtime.setChecked(True)
+        self.metadata.setChecked(True)
+        for box in (self.mtime, self.owner, self.metadata):
+            layout.addWidget(box)
+        self.delete = QButtonGroup(self)
+        group = QGroupBox(self.tr("Delete archive"))
+        column = QVBoxLayout(group)
+        for number, text in enumerate(
+            (
+                self.tr("Keep the archive"),
+                self.tr("Move it to the trash when everything was extracted"),
+                self.tr("Delete it permanently when everything was extracted"),
+            )
+        ):
+            button = QRadioButton(text)
+            self.delete.addButton(button, number)
+            column.addWidget(button)
+        self.delete.button(0).setChecked(True)
+        why = _plain(
+            self.tr(
+                "The archive can only be deleted when all of it is extracted: no selection "
+                "and no update mode."
+            )
+        )
+        column.addWidget(why)
+        layout.addWidget(group)
+        layout.addStretch()
+
+        def allowed() -> None:
+            whole = not partial and self.mode.checkedId() == ExtractMode.ALL.value
+            for number in (1, 2):
+                self.delete.button(number).setEnabled(whole)
+            if not whole:
+                self.delete.button(0).setChecked(True)
+            why.setVisible(not whole)
+
+        self.mode.idToggled.connect(lambda *_: allowed())
+        allowed()
+        return page
+
+    @property
+    def trash_archive(self) -> bool:
+        return self.delete.checkedId() == 1
 
     def _item(self, name: str, path: str) -> QTreeWidgetItem:
         item = QTreeWidgetItem([escape_text(name)])
@@ -379,14 +265,25 @@ class ExtractDialog(QDialog):
         if self.destination.path().strip():
             super().accept()
 
-    def options(self, archive: Path, entries: list[str] | None) -> ExtractOptions:
+    def options(self, archive: Path, entries: list[str] | None, base: str = "") -> ExtractOptions:
         text = os.path.expanduser(self.destination.path())
+        destination = archive.parent / text
+        if self.subfolders.isChecked():
+            destination /= default_name(archive)
+        paths = PathMode(self.paths.checkedId())
         return ExtractOptions(
             archive=archive,
-            destination=archive.parent / text,
+            destination=destination,
             entries=entries,
             overwrite=Overwrite(self.overwrite.checkedId()),
             keep_broken=self.keep_broken.isChecked(),
+            mode=ExtractMode(self.mode.checkedId()),
+            path_mode=paths,
+            base=base if paths is PathMode.RELATIVE else "",
+            delete_archive=self.delete.checkedId() == 2,
+            restore_mtime=self.mtime.isChecked(),
+            restore_owner=self.owner.isChecked(),
+            restore_linux_metadata=self.metadata.isChecked(),
         )
 
 
