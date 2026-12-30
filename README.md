@@ -130,12 +130,6 @@ What it means in Day 41:
 
 No. Day 41 is free and we don't sell licenses. You buy yours from [RARLAB](https://www.rarlab.com/). Questions about payment, lost keys and what your license covers go to them too.
 
-### Does it have AI-era encryption?
-
-Absolutely. It is the same AES-256 as before. In 2026 an AI did find [a faster attack on AES](https://www.anthropic.com/research/discovering-cryptographic-weaknesses), but on a deliberately weakened research version. The real one still stands.
-
-Your password, on the other hand… "summer" will not survive the AI era. It barely survived the last one. Use several random words instead, as [xkcd explained in 2011](https://xkcd.com/936/). Just not *correct horse battery staple*. That one is taken.
-
 ### Is there a WinRAR for Linux?
 
 RARLAB publishes RAR for Linux as a command-line program, not as a graphical application. Day 41 is an independent graphical interface on top of it.
