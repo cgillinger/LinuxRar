@@ -1,6 +1,6 @@
 # ADR 0004: Evaluation period and license key
 
-Status: accepted 2026-12-30 (product owner). Planned for stage 2, not implemented.
+Status: accepted 2026-12-30 (product owner). Implemented in stage 2.
 
 ## Decision
 RARLAB lets anyone test RAR for at most 40 days; after that a license is
