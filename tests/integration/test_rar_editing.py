@@ -209,19 +209,13 @@ def test_edit_encrypted_solid(backend: RarBackend, tmp_path: Path, hide: bool) -
     assert (tmp_path / "out/d").read_text() == "content of b"
 
 
-def test_edit_refuses_volumes_and_late_license(
-    backend: RarBackend, engine: RarEngine, tmp_path: Path
-) -> None:
+def test_edit_refuses_volumes(backend: RarBackend, tmp_path: Path) -> None:
     (tmp_path / "big").write_bytes(os.urandom(250_000))
     pack(backend, tmp_path / "v.rar", [tmp_path / "big"], volume_bytes=100_000)
     first = tmp_path / "v.part1.rar"
     refused(
         lambda: backend.set_comment(first, "x", None, ignore, JobControl()), ErrorKind.USAGE, first
     )
-    late = RarBackend(engine, Fixed(41))
-    with pytest.raises(ArchiveError) as caught:
-        late.lock(first, None, ignore, JobControl())
-    assert caught.value.detail == "license required"
     assert Capability.EDIT in backend.capabilities
 
 

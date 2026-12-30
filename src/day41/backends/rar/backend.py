@@ -98,16 +98,19 @@ class RarBackend:
         return reading | writing | Capability.REPAIR | Capability.RECOVERY_VOLUMES | Capability.EDIT
 
     def _reader(self) -> RarEngine:
-        """rar while it may be used, else the free unrar (ADR 0004)."""
+        """rar while licensed, else the free unrar if there is one (ADR 0004)."""
         engine = self.engine
         if not engine.can_write:
             return engine
         # During the period the key does not matter, so do not spend a process on it.
         if isinstance(self._license, RarLicense) and self._license.period_open():
             return engine
-        if self._license.state().may_write:
+        if self._license.state().licensed:
             return engine
-        return locate_unrar(engine)
+        try:
+            return locate_unrar(engine)
+        except ArchiveError:
+            return engine
 
     def can_open(self, archive: Path) -> bool:
         try:
@@ -267,12 +270,10 @@ class RarBackend:
         return result
 
     def _writer(self) -> RarEngine:
-        """rar, for what needs a key from day 41."""
+        """rar, for what unrar cannot do."""
         engine = self.engine
         if not engine.can_write:
             raise ArchiveError(ErrorKind.ENGINE_MISSING, "this needs rar")
-        if not self._license.state().may_write:
-            raise ArchiveError(ErrorKind.USAGE, "license required")
         return engine
 
     def create(

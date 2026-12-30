@@ -364,14 +364,7 @@ def test_license_and_capabilities(engine: RarEngine, tmp_path: Path) -> None:
     assert Capability.REPAIR | Capability.RECOVERY_VOLUMES in good.capabilities
     late = RarBackend(engine, Fixed(41))
     archive = archive_of(good, tmp_path)
-    for action in (
-        lambda: late.repair(RepairOptions(archive, tmp_path / "o"), ignore, JobControl()),
-        lambda: late.reconstruct(archive, None, ignore, JobControl()),
-        lambda: late.protect(archive, 5, None, ignore, JobControl()),
-    ):
-        with pytest.raises(ArchiveError) as caught:
-            action()
-        assert caught.value.detail == "license required"
+    assert late.protect(archive, 5, None, ignore, JobControl()).ok  # reminded, not blocked
     with pytest.raises(ArchiveError) as caught:
         good.create(
             CreateOptions(tmp_path / "y.rar", [archive], recovery_volumes=1), ignore, JobControl()

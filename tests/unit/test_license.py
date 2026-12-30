@@ -41,9 +41,9 @@ def key(tmp_path: Path, data: bytes) -> Path:
 def test_days_are_counted(fake: RarEngine) -> None:
     assert service(fake).state().day == 1
     assert service(fake, 39).state().day == 40
-    assert service(fake, 39).state().may_write
+    assert service(fake, 39).state().licensed
     assert service(fake, 40).state().day == 41
-    assert not service(fake, 40).state().may_write
+    assert not service(fake, 40).state().licensed
 
 
 def test_clock_set_back_and_unreadable_date(fake: RarEngine) -> None:
@@ -57,7 +57,7 @@ def test_clock_set_back_and_unreadable_date(fake: RarEngine) -> None:
 def test_registered_state_with_fake_engine_only(fake: RarEngine, tmp_path: Path) -> None:
     state = service(fake).import_key(key(tmp_path, b"FAKE key"))
     assert (state.registered, state.owner, state.day) == (True, "Fake Owner", None)
-    assert state.may_write
+    assert state.licensed
     assert key_path().read_bytes() == b"FAKE key"
     assert stat.S_IMODE(key_path().stat().st_mode) == 0o600
     assert os.listdir(key_path().parent) == ["rarreg.key"]

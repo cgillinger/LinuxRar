@@ -315,7 +315,7 @@ class Editing(QObject):
 
         title = w.tr("Updating {name}").format(name=item.archive.name)
         task = Task(title, item.archive.name, run, item.password)
-        w._with_key(lambda: w._start("update", [task]))
+        w._start("update", [task])
 
     # Delete, rename, comment, lock
 
@@ -332,7 +332,7 @@ class Editing(QObject):
             return work(password, progress, control)
 
         task = Task(f"{title} {archive.name}", archive.name, run, w._password)
-        w._with_key(lambda: w._start(kind, [task]))
+        w._start(kind, [task])
 
     def delete(self) -> None:
         w = self.w

@@ -390,16 +390,15 @@ def test_evaluation_days(qtbot, window, backend, licence, tmp_path, day, suffix)
     licence.now = LicenseState(False, day=day)
     select(window, "notes.txt")
     window.add_action.trigger()
-    qtbot.waitUntil(lambda: window.add_dialog is not None or window.message is not None)
-    assert window.windowTitle().endswith(suffix)
-    assert (window.add_dialog is None) == (day > 40)
+    qtbot.waitUntil(lambda: window.add_dialog is not None)  # never blocked
+    window.add_dialog.reject()
+    window.refresh_license(window.remind)
+    qtbot.waitUntil(lambda: window.windowTitle().endswith(suffix))
+    qtbot.wait(50)
+    assert (window.message is not None) == (day > 40)
     if day > 40:
-        assert "import" in window.message.text()
+        assert "license" in window.message.text()
         window.message.reject()
-        select(window, "a.rar")
-        assert window.extract_action.isEnabled() and window.test_action.isEnabled()
-    else:
-        window.add_dialog.reject()
 
 
 def test_key_import(qtbot, window, licence, tmp_path) -> None:  # type: ignore[no-untyped-def]

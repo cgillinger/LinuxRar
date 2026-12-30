@@ -262,6 +262,9 @@ def _run_job(backend: ArchiveBackend, lister: Lister, request: _Request, signals
         pass
 
 
+BUY_URL = "https://www.win-rar.com/"
+
+
 class PasswordDialog(QDialog):
     def __init__(self, archive_name: str, wrong: bool, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -1102,7 +1105,7 @@ class MainWindow(QMainWindow):
             title = f"{escape_text(os.path.basename(self.archive))} - {APP_NAME}"
         state = self.license_state
         if state is not None and not state.registered and state.day is not None:
-            if state.may_write:
+            if state.licensed:
                 suffix = self.tr("(evaluation copy, day {day} of {days})")
             else:
                 suffix = self.tr("(evaluation copy, evaluation period over)")
@@ -1345,27 +1348,15 @@ class MainWindow(QMainWindow):
             return None
         return Path(node.path)
 
-    def _with_key(self, then: Callable[[], object]) -> None:
-        """For jobs that write: ask for a key once the evaluation is over."""
-
-        def checked() -> None:
-            if self.license_state is not None and not self.license_state.may_write:
-                self._offer_key()
-            elif not self.jobs.busy:
-                then()
-
-        if not self.jobs.busy:
-            self._with_license(checked)
-
     def repair_archive(self) -> None:
         target = self._target(ARCHIVE_NAME)
         if target is not None:
-            self._with_key(lambda: self._show_repair(target))
+            self._show_repair(target)
 
     def _repair_offered(self) -> None:
         target = self._repair_target
         if target is not None:
-            self._with_key(lambda: self._show_repair(target))
+            self._show_repair(target)
 
     def _show_repair(self, target: Path) -> None:
         if self.repair_dialog is not None:
@@ -1398,7 +1389,7 @@ class MainWindow(QMainWindow):
     def protect_archive(self) -> None:
         target = self._target(ARCHIVE_NAME)
         if target is not None:
-            self._with_key(lambda: self._show_protect(target))
+            self._show_protect(target)
 
     def _show_protect(self, target: Path) -> None:
         if self.protect_dialog is not None:
@@ -1443,7 +1434,7 @@ class MainWindow(QMainWindow):
 
         title = self.tr("Reconstructing volumes of {name}").format(name=target.name)
         task = Task(title, target.name, run)
-        self._with_key(lambda: self._start_on("reconstruct", task, target))
+        self._start_on("reconstruct", task, target)
 
     def _start_on(self, kind: str, task: Task, target: Path) -> None:
         """The open archive's password is only ever used on that archive."""
@@ -1720,17 +1711,35 @@ class MainWindow(QMainWindow):
 
         self.background.run(service.state, done)
 
-    def _with_license(self, then: Callable[[], object]) -> None:
-        """Read the state again: the day changes while the program runs."""
-        self.refresh_license(then)
+    def remind(self) -> None:
+        """At every ordinary start once the evaluation is over, as WinRAR does."""
+        if self.license_state is None or self.license_state.licensed:
+            return
+        box = QMessageBox(self)
+        box.setWindowTitle(self.tr("Please buy a WinRAR license"))
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(
+            self.tr(
+                "The {days} days of evaluation are over. RARLAB's terms require a license to "
+                "keep using RAR.\n\nIf you have a WinRAR key, you can import it now."
+            ).format(days=EVALUATION_DAYS)
+        )
+        role = QMessageBox.ButtonRole.ActionRole
+        import_button = box.addButton(self.tr("&Import key…"), role)
+        buy_button = box.addButton(self.tr("&Buy a license"), role)
+        close = box.addButton(QMessageBox.StandardButton.Close)
+        box.setDefaultButton(close)
+        box.setEscapeButton(close)
 
-    def _offer_key(self) -> None:
-        text = self.tr(
-            "The {days} days of evaluation are over, so creating, changing and repairing "
-            "archives needs a key. If you have a WinRAR key, you can import it now.\n\n"
-            "Opening, testing and extracting keep working as before."
-        ).format(days=EVALUATION_DAYS)
-        self._ask(self.tr("Evaluation period over"), text, self.choose_key, self.tr("&Import key…"))
+        def finished(_: int) -> None:
+            if box.clickedButton() is import_button:
+                self.choose_key()
+            elif box.clickedButton() is buy_button:
+                QDesktopServices.openUrl(QUrl(BUY_URL))
+
+        box.finished.connect(finished)
+        self.message = box
+        box.open()
 
     def choose_key(self) -> None:
         dialog = QFileDialog(self, self.tr("Import WinRAR key"))

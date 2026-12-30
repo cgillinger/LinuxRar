@@ -71,7 +71,7 @@ def locate_unrar(rar: RarEngine) -> RarEngine:
         fallbacks = (Path(folder).expanduser() / "unrar" for folder in _FALLBACK_DIRS)
         found = next((str(path) for path in fallbacks if _is_program(path)), None)
     if found is None:
-        raise ArchiveError(ErrorKind.ENGINE_MISSING, "license required: unrar was not found")
+        raise ArchiveError(ErrorKind.ENGINE_MISSING, "unrar was not found")
     engine = locate(Path(found))
     if engine.can_write:
         raise ArchiveError(ErrorKind.ENGINE_MISSING, f"not unrar: {found}")

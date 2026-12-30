@@ -68,13 +68,7 @@ class Flows:
         w = self.w
         if w.add_dialog is not None:
             return
-        w._with_license(self._add_allowed)
-
-    def _add_allowed(self) -> None:
-        w = self.w
-        if w.license_state is not None and not w.license_state.may_write:
-            w._offer_key()
-        elif w.in_archive:
+        if w.in_archive:
             dialog = QFileDialog(w, w.tr("Select files to add"), w.cwd)
             dialog.setFileMode(QFileDialog.FileMode.ExistingFiles)
             dialog.filesSelected.connect(lambda names: self.add_to_open_archive(names))
@@ -91,15 +85,8 @@ class Flows:
     def paste_into_archive(self, sources: list[Path], folder: str) -> None:
         """Into the folder of the open archive that the list shows."""
         w = self.w
-
-        def show() -> None:
-            if w.license_state is not None and not w.license_state.may_write:
-                w._offer_key()
-            elif w.in_archive and w.add_dialog is None:
-                self._show_add(Path(w.archive), sources, existing=True, into=folder)
-
-        if w.add_dialog is None:
-            w._with_license(show)
+        if w.in_archive and w.add_dialog is None:
+            self._show_add(Path(w.archive), sources, existing=True, into=folder)
 
     def add_to_open_archive(self, names: list[str]) -> None:
         w = self.w

@@ -9,9 +9,14 @@ required. Day 41 follows that:
 - With a key the engine accepts: no counter, no reminder, all functions.
 - Without a key, days 1 to 40: all functions. The title bar shows
   "evaluation copy, day N of 40".
-- Without a key, from day 41: creating, changing and repairing RAR archives
-  asks for a key. Opening, testing and extracting always keep working, so
-  nobody is locked out of their own files.
+- Without a key, from day 41: a reminder at every ordinary start that RARLAB's
+  terms require a license, with buttons to import a key or buy one. It can be
+  closed, and every function keeps working. This is what WinRAR does.
+
+Changed 2026-12-30 by the product owner. Until then creating, changing and
+repairing was blocked from day 41. Keeping to RARLAB's terms is the user's own
+responsibility, as with WinRAR; the texts must never suggest that no license is
+needed. Jobs started from a file manager's menu show no reminder.
 
 ## Rules
 - The engine alone decides whether a key is valid. We only read its answer.
@@ -21,7 +26,7 @@ required. Day 41 follows that:
 - A clock set back never gives a negative day. A missing or unreadable date
   starts a new period rather than blocking.
 - Other formats never need a key.
-- From day 41 without a key, reading runs RARLAB's `unrar`, never `rar`: the
+- From day 41 without a key, reading runs RARLAB's `unrar` if it is installed: the
   UnRAR license is free of charge without a time limit, and `unrar` comes in the
   same download. UnRAR's source may not be used to build a RAR archiver, so we
   only run the finished program.

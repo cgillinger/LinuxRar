@@ -14,7 +14,6 @@ from enum import Enum
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer
-from PySide6.QtWidgets import QMessageBox
 
 from day41.backends.base import Capability
 from day41.core.models import ErrorKind
@@ -108,6 +107,7 @@ class ShellJob(QObject):
             return
         self._started = True
         if self.action is None:
+            self.w.refresh_license(self.w.remind)
             # Without rar most buttons are grey; say why.
             if self.w.notice.isHidden() and not self._can_create():
                 self.w._set_notice(error_text(ErrorKind.ENGINE_MISSING))
@@ -135,7 +135,7 @@ class ShellJob(QObject):
         w = self.w
         w.jobs.finished.connect(self._finished)
         if action in (Action.ADD, Action.ADD_TO_NAME):
-            w._with_license(lambda: self._add(action, found))
+            self._add(action, found)
             return
         archives = one_per_set([path for path, _ in found])
         if action is Action.EXTRACT:
@@ -151,10 +151,6 @@ class ShellJob(QObject):
         w = self.w
         if not self._can_create():
             w._tell(w.tr("Problems"), error_text(ErrorKind.ENGINE_MISSING))
-            return
-        if w.license_state is not None and not w.license_state.may_write:
-            w._offer_key()
-            self._close_if_declined(w.message)
             return
         sources = [path for path, _ in found]
         folder = sources[0].parent
@@ -175,17 +171,6 @@ class ShellJob(QObject):
                 create()
 
         w.background.run(target.exists, looked)
-
-    def _close_if_declined(self, box: QMessageBox | None) -> None:
-        if box is None:
-            return
-
-        def finished(_: int) -> None:
-            clicked = box.clickedButton()
-            if clicked is None or box.buttonRole(clicked) != QMessageBox.ButtonRole.YesRole:
-                self._close()
-
-        box.finished.connect(finished)
 
     def _finished(self, outcome: Outcome) -> None:
         """Connected after the window's own handler, so the report is already up."""
