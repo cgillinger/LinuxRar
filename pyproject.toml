@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "linuxrar"
+description = "Native Linux GUI for RAR archives on top of RARLAB's rar engine"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+dynamic = ["version"]
+dependencies = ["PySide6-Essentials>=6.7"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-qt>=4.4", "ruff", "mypy"]
+
+[project.gui-scripts]
+linuxrar = "linuxrar.app:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "linuxrar.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+qt_api = "pyside6"
+markers = ["engine: needs the real RARLAB rar binary (set LINUXRAR_RAR or have rar in PATH)"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+"benchmarks/**" = ["S"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
