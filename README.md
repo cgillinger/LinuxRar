@@ -41,7 +41,9 @@ It is less mysterious than it sounds:
 
 **Tested with a real WinRAR key (obviously).** A key bought for Windows in 2017 registers RAR 7.30 for Linux without any tricks.
 
-**And no, this project does not steal WinRAR keys.** Your key stays on your computer: it is only put where RARLAB's program looks for it, and is never sent to us or anyone else. The source code is public, so you can check. Day 41 does not contain, share or generate keys, and it does not bypass the license check. No key? [Buy one from RARLAB](https://www.rarlab.com/).
+**And no, this project does not steal WinRAR keys.** Your key stays on your computer: it is only put where RARLAB's program looks for it, and is never sent to us or anyone else. The source code is public, so you can check. Day 41 does not contain, share or generate keys, and it does not bypass the license check.
+
+**We don't sell WinRAR licenses.** Not here, not anywhere, and we earn nothing if you buy one. Licenses are sold by [RARLAB](https://www.rarlab.com/) through its official publisher, win.rar GmbH. If anyone offers you a WinRAR key in the name of Day 41, it isn't us.
 
 ## What is Day 41?
 
@@ -123,6 +125,16 @@ What it means in Day 41:
 | Create, change and repair RAR | Yes | Yes | Yes, but RARLAB's terms require a license |
 | Reminder at every start | No | No | Yes |
 | Title bar | Peace and quiet | "evaluation copy, day N of 40" | "evaluation copy, evaluation period over" |
+
+### Can I buy a license from you?
+
+No. Day 41 is free and we don't sell licenses. You buy yours from [RARLAB](https://www.rarlab.com/). Questions about payment, lost keys and what your license covers go to them too.
+
+### Does it have AI-era encryption?
+
+Absolutely. It is the same AES-256 as before. The AI can't break it either.
+
+Your password, on the other hand… "summer" will not survive the AI era. It barely survived the last one. Use a long one that nobody would guess.
 
 ### Is there a WinRAR for Linux?
 
