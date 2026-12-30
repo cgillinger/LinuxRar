@@ -3,6 +3,7 @@
 [![Status: planning](https://img.shields.io/badge/status-planning-orange)](#project-status)
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux%20x86--64-blue?logo=linux&logoColor=white)](#planned-features)
 [![Primary target: Fedora](https://img.shields.io/badge/primary%20target-Fedora-51A2DA?logo=fedora&logoColor=white)](#planned-features)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/cgillinger/LinuxRar)](https://github.com/cgillinger/LinuxRar/commits/main)
 [![Open issues](https://img.shields.io/github/issues/cgillinger/LinuxRar)](https://github.com/cgillinger/LinuxRar/issues)
 [![Stars](https://img.shields.io/github/stars/cgillinger/LinuxRar)](https://github.com/cgillinger/LinuxRar/stargazers)
@@ -62,6 +63,10 @@ No. LinuxRar will not reimplement, modify or circumvent RAR's compression or lic
 ## Contributing
 
 Ideas and use cases are welcome as [issues](https://github.com/cgillinger/LinuxRar/issues). Never attach a `rarreg.key` file, a password or a private archive to an issue.
+
+## License
+
+LinuxRar's own code is released under the [MIT License](LICENSE). RARLAB's `rar` program is separate, proprietary software with its own license.
 
 ## Disclaimer
 
