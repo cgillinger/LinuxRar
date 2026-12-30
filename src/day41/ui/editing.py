@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QFile, QObject, Qt, QTimer
+from PySide6.QtCore import QCoreApplication, QFile, QObject, Qt, QTimer
 from PySide6.QtWidgets import QDialog, QFileDialog, QLineEdit, QVBoxLayout
 
 from day41.core.disk import DiskEntry
@@ -69,7 +69,8 @@ def trash(paths: list[Path]) -> list[str]:
     for path in paths:
         moved = QFile.moveToTrash(str(path))
         if not (moved[0] if isinstance(moved, tuple) else moved):
-            failed.append(f"could not move to the trash: {path}")
+            text = QCoreApplication.translate("editing", "could not move to the trash: {path}")
+            failed.append(text.format(path=path))
     return failed
 
 
