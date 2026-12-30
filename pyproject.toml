@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "linuxrar"
+name = "day41"
 description = "Native Linux GUI for RAR archives on top of RARLAB's rar engine"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -16,18 +16,21 @@ dependencies = ["PySide6-Essentials>=6.7"]
 dev = ["pytest>=8", "pytest-qt>=4.4", "ruff", "mypy"]
 
 [project.gui-scripts]
-linuxrar = "linuxrar.app:main"
+day41 = "day41.app:main"
 
 [tool.setuptools.dynamic]
-version = { attr = "linuxrar.__version__" }
+version = { attr = "day41.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+day41 = ["resources/*.svg"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 qt_api = "pyside6"
-markers = ["engine: needs the real RARLAB rar binary (set LINUXRAR_RAR or have rar in PATH)"]
+markers = ["engine: needs the real RARLAB rar binary (set DAY41_RAR or have rar in PATH)"]
 
 [tool.ruff]
 line-length = 100
@@ -43,3 +46,7 @@ select = ["E", "F", "I", "B", "UP", "S", "RUF"]
 [tool.mypy]
 strict = true
 files = ["src"]
+
+[[tool.mypy.overrides]]
+module = "PySide6.*"
+follow_untyped_imports = true

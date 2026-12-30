@@ -1,0 +1,32 @@
+"""Application entry point."""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import sys
+from pathlib import Path
+
+from PySide6.QtWidgets import QApplication
+
+from day41.ui.main_window import MainWindow
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName("day41")
+    app.setApplicationDisplayName("Day 41")
+    app.setDesktopFileName("day41")
+    parser = argparse.ArgumentParser(prog="day41")
+    parser.add_argument("archive", nargs="?", type=Path, help="archive or folder to open")
+    args = parser.parse_args(app.arguments()[1:])
+    backend = importlib.import_module("day41.backends.rar.backend").RarBackend()
+    window = MainWindow(backend)
+    app.setWindowIcon(window.windowIcon())
+    window.show()
+    window.open_path(args.archive if args.archive is not None else Path.home())
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

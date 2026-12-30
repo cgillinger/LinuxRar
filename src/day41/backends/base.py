@@ -6,7 +6,7 @@ from enum import Flag, auto
 from pathlib import Path
 from typing import Protocol
 
-from linuxrar.core.models import ArchiveListing
+from day41.core.models import ArchiveListing
 
 
 class Capability(Flag):
