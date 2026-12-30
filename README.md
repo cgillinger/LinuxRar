@@ -18,7 +18,13 @@
 
 ## Why "Day 41"?
 
-WinRAR's free trial lasts 40 days. Day 41 is the day the heroes buy a license.
+RARLAB lets you try RAR free for 40 days. Day 41 is the day the heroes buy a license.
+
+The app will follow the same rule:
+
+- **Days 1–40:** try everything without a key.
+- **From day 41:** creating, changing and repairing RAR archives requires your WinRAR key.
+- **Always:** open, test and extract archives, with or without a key. Nobody gets locked out of their own files.
 
 ## Wait, how on earth does that work?
 
@@ -44,7 +50,7 @@ It is less mysterious than it sounds:
 - **Recovery and repair:** recovery records, recovery volumes, repair of damaged archives and reconstruction of missing volumes
 - **Compression control:** compression levels, large dictionaries, solid archives, multithreading, split volumes and saved profiles
 - **Encryption:** AES-256 with optional file name encryption, without exposing passwords in process lists or logs
-- **Your own license, required:** uses your existing WinRAR key (`rarreg.key`) through RARLAB's normal license mechanism
+- **Your own license, required from day 41:** uses your existing WinRAR key (`rarreg.key`) through RARLAB's normal license mechanism
 - **More formats:** ZIP, 7z, TAR (gz, bz2, xz, zst), GZIP, Zstandard and read-only ISO
 - **Desktop integration:** Wayland, KDE Plasma with Dolphin, and GNOME with Files (Nautilus)
 - **Private by design:** no telemetry, no ads and no required network connection
