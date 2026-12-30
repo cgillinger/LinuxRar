@@ -12,9 +12,16 @@ The product goal is full WinRAR parity. The complete checklist, item by item, is
 7. Other formats: ZIP, 7z, TAR variants, ISO
 
 Right after the first beta (decided by the product owner)
-- Password help in the Add dialog: a button that makes a strong password of random
-  words, and a warning, never a block, when a password is easy to guess. Say next
-  to the button that a lost password cannot be recovered.
+- Password help in the Add dialog: a button that makes a memorable password of
+  random words (the idea in https://xkcd.com/936/), and a warning, never a block,
+  when a password is easy to guess. Say next to the button that a lost password
+  cannot be recovered.
+  - Six words from a list of 7,776, chosen with Python's `secrets`: about 77 bits.
+    The comic's four words (44 bits) assume slow guessing against a web service;
+    an archive can be attacked offline, as fast as the attacker's hardware allows.
+  - Word list: EFF's long list (CC BY 4.0, needs attribution). A Swedish list needs
+    a clear free license; none has been found yet.
+  - Only the word count is adjustable. RAR uses at most 127 characters.
 
 Open questions
 - Extracting into a folder the user has replaced with a link; today it is left alone and reported
