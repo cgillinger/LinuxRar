@@ -1,12 +1,12 @@
-# LinuxRar – native RAR archive manager GUI for Linux
+# Day 41 – native RAR archive manager GUI for Linux
 
 [![Status: planning](https://img.shields.io/badge/status-planning-orange)](#project-status)
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux%20x86--64-blue?logo=linux&logoColor=white)](#planned-features)
 [![Primary target: Fedora](https://img.shields.io/badge/primary%20target-Fedora-51A2DA?logo=fedora&logoColor=white)](#planned-features)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Last commit](https://img.shields.io/github/last-commit/cgillinger/LinuxRar)](https://github.com/cgillinger/LinuxRar/commits/main)
-[![Open issues](https://img.shields.io/github/issues/cgillinger/LinuxRar)](https://github.com/cgillinger/LinuxRar/issues)
-[![Stars](https://img.shields.io/github/stars/cgillinger/LinuxRar)](https://github.com/cgillinger/LinuxRar/stargazers)
+[![Last commit](https://img.shields.io/github/last-commit/cgillinger/day41)](https://github.com/cgillinger/day41/commits/main)
+[![Open issues](https://img.shields.io/github/issues/cgillinger/day41)](https://github.com/cgillinger/day41/issues)
+[![Stars](https://img.shields.io/github/stars/cgillinger/day41)](https://github.com/cgillinger/day41/stargazers)
 
 > **We bought WinRAR! We are the heroes!**
 >
@@ -16,19 +16,23 @@
 
 *Still in planning: there is nothing to download yet. See [Project status](#project-status).*
 
+## Why "Day 41"?
+
+WinRAR's free trial lasts 40 days. Day 41 is the day the heroes buy a license.
+
 ## Wait, how on earth does that work?
 
 It is less mysterious than it sounds:
 
 1. **RAR already exists for Linux.** RARLAB, the makers of WinRAR, publish an official `rar` program for Linux. It just has no windows or buttons.
 2. **It is the same license.** RARLAB's license agreement covers RAR "and its Windows version - WinRAR". Home users may use their license on all computers they own; business users need one license per computer.
-3. **LinuxRar adds the missing part.** It will be the graphical interface, while RARLAB's own program does the compression and checks your key.
+3. **Day 41 adds the missing part.** It will be the graphical interface, while RARLAB's own program does the compression and checks your key.
 
-**And no, this project does not steal WinRAR keys.** LinuxRar is designed so that your key stays on your computer: it is only put where RARLAB's program looks for it, and is never sent to us or anyone else. The source code is public, so you will be able to check. LinuxRar does not contain, share or generate keys, and it does not bypass the license check. No key? [Buy one from RARLAB](https://www.rarlab.com/).
+**And no, this project does not steal WinRAR keys.** Day 41 is designed so that your key stays on your computer: it is only put where RARLAB's program looks for it, and is never sent to us or anyone else. The source code is public, so you will be able to check. Day 41 does not contain, share or generate keys, and it does not bypass the license check. No key? [Buy one from RARLAB](https://www.rarlab.com/).
 
-## What is LinuxRar?
+## What is Day 41?
 
-**LinuxRar aims to be a native graphical archive manager for Linux that creates, extracts, encrypts and repairs RAR archives using RARLAB's official `rar` command-line engine.** It is meant for people who own a WinRAR license, have moved to Linux, and want a desktop application without Wine or Windows binaries.
+**Day 41 aims to be a native graphical archive manager for Linux that creates, extracts, encrypts and repairs RAR archives using RARLAB's official `rar` command-line engine.** It is meant for people who own a WinRAR license, have moved to Linux, and want a desktop application without Wine or Windows binaries.
 
 ## Project status
 
@@ -50,24 +54,24 @@ It is less mysterious than it sounds:
 
 ### Is there a WinRAR for Linux?
 
-RARLAB publishes RAR for Linux as a command-line program, not as a graphical application. LinuxRar is intended to provide an independent graphical interface on top of it.
+RARLAB publishes RAR for Linux as a command-line program, not as a graphical application. Day 41 is intended to provide an independent graphical interface on top of it.
 
-### Will LinuxRar include the RAR engine?
+### Will Day 41 include the RAR engine?
 
 No. RAR is proprietary software. You will install it yourself from the [official RARLAB download page](https://www.rarlab.com/download.htm), and its own license terms apply.
 
 ### Will it bypass the RAR license?
 
-No. LinuxRar will not reimplement, modify or circumvent RAR's compression or license validation.
+No. Day 41 will not reimplement, modify or circumvent RAR's compression or license validation.
 
 ## Contributing
 
-Ideas and use cases are welcome as [issues](https://github.com/cgillinger/LinuxRar/issues). Never attach a `rarreg.key` file, a password or a private archive to an issue.
+Ideas and use cases are welcome as [issues](https://github.com/cgillinger/day41/issues). Never attach a `rarreg.key` file, a password or a private archive to an issue.
 
 ## License
 
-LinuxRar's own code is released under the [MIT License](LICENSE). RARLAB's `rar` program is separate, proprietary software with its own license.
+Day 41's own code is released under the [MIT License](LICENSE). RARLAB's `rar` program is separate, proprietary software with its own license.
 
 ## Disclaimer
 
-LinuxRar is an independent project. It is not affiliated with, endorsed by or sponsored by RARLAB or win.rar GmbH. RAR and WinRAR are names belonging to their respective owners.
+Day 41 is an independent project. It is not affiliated with, endorsed by or sponsored by RARLAB or win.rar GmbH. RAR and WinRAR are names belonging to their respective owners.
