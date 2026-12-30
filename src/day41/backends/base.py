@@ -32,6 +32,7 @@ class Capability(Flag):
     REPAIR = auto()
     RECOVERY_RECORD = auto()
     RECOVERY_VOLUMES = auto()
+    EDIT = auto()  # delete, rename, comment and lock
 
 
 class ArchiveBackend(Protocol):
@@ -96,4 +97,51 @@ class ArchiveBackend(Protocol):
         control: JobControl,
     ) -> Report:
         """Add a recovery record to an existing archive."""
+        ...
+
+    # Editing works on the archive itself. It is left as it was if the job fails or
+    # is cancelled. Locked archives raise LOCKED.
+
+    def delete(
+        self,
+        archive: Path,
+        entries: list[str],
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        """Stored paths exactly as listed; a folder means everything below it."""
+        ...
+
+    def rename(
+        self,
+        archive: Path,
+        old: str,
+        new: str,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        """Rename one item; a folder takes everything below it along."""
+        ...
+
+    def set_comment(
+        self,
+        archive: Path,
+        comment: str,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        """An empty comment removes it."""
+        ...
+
+    def lock(
+        self,
+        archive: Path,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        """Prevent all further changes. Cannot be undone."""
         ...

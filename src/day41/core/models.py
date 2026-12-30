@@ -32,6 +32,7 @@ class ArchiveListing:
     recovery_record: bool = False
     headers_encrypted: bool = False
     volume: bool = False
+    comment: str = ""  # untrusted
     # Human-readable reasons why the listing may not be trustworthy.
     warnings: list[str] = field(default_factory=list)
 
