@@ -148,7 +148,8 @@ def test_enter_archive_and_leave_it(qtbot, window, folder) -> None:  # type: ign
     assert shown(window) == INSIDE
     assert not window.view.isColumnHidden(PACKED)
     assert window.model.index(window.model.row_of("Alpha.txt"), TYPE).data()
-    assert window.notice_label.text() == "<b>odd\\u001b</b>"
+    assert "could not be understood" in window.notice_label.text()
+    assert window.details.toPlainText() == "<b>odd\\u001b</b>"
     assert window.notice_label.textFormat() == Qt.TextFormat.PlainText
     wait(qtbot, window, lambda: enter_parent(qtbot, window))
     assert not window.in_archive
@@ -328,12 +329,12 @@ def test_password_cancel(qtbot, window, backend) -> None:  # type: ignore[no-unt
 
 
 @pytest.mark.parametrize(
-    ("name", "expected"), [("noengine.rar", "rar engine"), ("crash.rar", "RuntimeError")]
+    ("name", "expected"), [("noengine.rar", "rar engine"), ("crash.rar", "unexpected")]
 )
 def test_errors_are_reported(qtbot, window, name, expected) -> None:  # type: ignore[no-untyped-def]
     load(qtbot, window, name)
     assert expected in window.notice_label.text()
-    assert "secret" not in window.notice_label.text()
+    assert "secret" not in window.notice_label.text() + window.details.toPlainText()
 
 
 def test_drop_opens_archive(qtbot, window, folder) -> None:  # type: ignore[no-untyped-def]

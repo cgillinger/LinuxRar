@@ -2,4 +2,6 @@
 
 ## Unreleased
 
-- Project foundation. No usable release yet.
+- Browse folders and RAR archives in one window.
+- Create, update, extract and test RAR archives, with progress, pause and cancel.
+- Import a WinRAR key; 40-day evaluation period.

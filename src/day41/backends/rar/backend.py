@@ -1,4 +1,4 @@
-"""Read-only RAR backend (stage 1: listing)."""
+"""The RAR backend: RARLAB's engine behind the ``ArchiveBackend`` contract."""
 
 from __future__ import annotations
 
@@ -11,62 +11,32 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from day41.backends.base import Capability
-from day41.backends.rar.engine import RarEngine, locate
+from day41.backends.rar import create, extract
+from day41.backends.rar.common import check_password, failure, report
+from day41.backends.rar.common import error_kind as error_kind
+from day41.backends.rar.engine import RarEngine, locate, locate_unrar
+from day41.backends.rar.job import run_engine
 from day41.backends.rar.libarchive_names import NamedEntry, read_names
 from day41.backends.rar.listing import ESCAPE, ListingParser, ParsedListing
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
+from day41.core.operations import (
+    ConflictCallback,
+    CreateOptions,
+    ExtractOptions,
+    JobControl,
+    ProgressCallback,
+    Report,
+)
+from day41.license.api import LicenseService
+from day41.license.service import RarLicense
 from day41.process.runner import RunResult, run
 
 _SIGNATURES = (b"Rar!\x1a\x07\x00", b"Rar!\x1a\x07\x01\x00")
 _SFX_PREFIXES = (b"\x7fELF", b"MZ", b"#!")
 _SFX_LIMIT = 4 * 1024 * 1024
-# rar silently truncates longer passwords.
-_PASSWORD_LIMIT = 127
-_DETAIL_LIMIT = 2000
 # Damage the engine can list around: show what is readable, with a warning.
-_READABLE_DAMAGE = frozenset({1, 3})
-_EXIT_KINDS = {
-    1: ErrorKind.WARNING,
-    2: ErrorKind.FATAL,
-    3: ErrorKind.CHECKSUM,
-    4: ErrorKind.LOCKED,
-    5: ErrorKind.WRITE,
-    6: ErrorKind.OPEN,
-    7: ErrorKind.USAGE,
-    8: ErrorKind.MEMORY,
-    9: ErrorKind.CREATE,
-    10: ErrorKind.NO_FILES,
-    11: ErrorKind.WRONG_PASSWORD,
-    12: ErrorKind.READ,
-    13: ErrorKind.BAD_ARCHIVE,
-    14: ErrorKind.DELETE,
-    15: ErrorKind.LIMIT,
-    255: ErrorKind.CANCELLED,
-}
-
-
-def error_kind(exit_code: int, stderr: str, has_password: bool) -> ErrorKind:
-    kind = _EXIT_KINDS.get(exit_code, ErrorKind.UNKNOWN)
-    # A rejected stdin password can end as a read error on stdin after a new prompt.
-    if kind is ErrorKind.READ and has_password and "Read error in the file stdin" in stderr:
-        kind = ErrorKind.WRONG_PASSWORD
-    if kind is ErrorKind.WRONG_PASSWORD and not has_password:
-        kind = ErrorKind.PASSWORD_REQUIRED
-    return kind
-
-
-def _check_password(password: str | None) -> bytes | None:
-    if not password:
-        return None
-    if any(char in password for char in "\n\r\0"):
-        raise ArchiveError(ErrorKind.USAGE, "the password contains a newline or NUL")
-    if len(password) > _PASSWORD_LIMIT:
-        raise ArchiveError(ErrorKind.USAGE, f"the password exceeds {_PASSWORD_LIMIT} characters")
-    try:
-        return password.encode() + b"\n"
-    except UnicodeEncodeError:
-        # "from None": the original exception carries the password.
-        raise ArchiveError(ErrorKind.USAGE, "the password is not valid text") from None
+# 6 is a missing volume.
+_READABLE_DAMAGE = frozenset({1, 3, 6})
 
 
 def _explains(rar: ArchiveEntry, other: NamedEntry) -> bool:
@@ -93,8 +63,15 @@ def reconcile(entries: list[ArchiveEntry], names: list[NamedEntry]) -> list[Arch
 
 
 class RarBackend:
-    def __init__(self, engine: RarEngine | None = None) -> None:
+    def __init__(
+        self,
+        engine: RarEngine | None = None,
+        license: LicenseService | None = None,
+        free_space: Callable[[Path], int] = extract.free_space,
+    ) -> None:
         self._engine = engine
+        self._license = license or RarLicense(lambda: self.engine)
+        self._free_space = free_space
 
     @property
     def engine(self) -> RarEngine:
@@ -105,7 +82,27 @@ class RarBackend:
 
     @property
     def capabilities(self) -> Capability:
-        return Capability.LIST
+        """What the engine can do. The license is asked when a job starts."""
+        reading = Capability.LIST | Capability.TEST | Capability.EXTRACT
+        try:
+            writes = self.engine.can_write
+        except ArchiveError:
+            writes = False
+        if not writes:
+            return reading
+        return reading | Capability.CREATE | Capability.UPDATE | Capability.RECOVERY_RECORD
+
+    def _reader(self) -> RarEngine:
+        """rar while it may be used, else the free unrar (ADR 0004)."""
+        engine = self.engine
+        if not engine.can_write:
+            return engine
+        # During the period the key does not matter, so do not spend a process on it.
+        if isinstance(self._license, RarLicense) and self._license.period_open():
+            return engine
+        if self._license.state().may_write:
+            return engine
+        return locate_unrar(engine)
 
     def can_open(self, archive: Path) -> bool:
         try:
@@ -131,7 +128,7 @@ class RarBackend:
         cancel: threading.Event | None = None,
     ) -> ArchiveListing:
         """Blocking. A volume set is listed one volume at a time."""
-        secret = _check_password(password)
+        secret = check_password(password)
         path = archive.absolute()
         try:
             with path.open("rb"):
@@ -142,7 +139,7 @@ class RarBackend:
 
         parser = ListingParser()
         decoder = codecs.getincrementaldecoder("utf-8")("surrogateescape")
-        engine = self.engine  # locate once, before two threads need it
+        engine = self._reader()  # once, before two threads need it
         with ThreadPoolExecutor(max_workers=1) as pool:
             # Both passes read the whole archive, so they run side by side. If the
             # first fails, the second meets the same problem and ends as well.
@@ -168,7 +165,9 @@ class RarBackend:
 
         printed = bare.decode("utf-8", "surrogateescape").split("\n")[:-1]
         entries, warnings = self._verify(path, parsed, printed, cancel)
-        if listed.exit_code != 0:
+        if listed.exit_code == 6:
+            warnings.insert(0, "a volume is missing; the list is incomplete")
+        elif listed.exit_code != 0:
             warnings.insert(0, "the archive is damaged; the list may be incomplete")
         return ArchiveListing(
             archive=archive,
@@ -191,7 +190,7 @@ class RarBackend:
     ) -> tuple[list[ArchiveEntry], list[str]]:
         entries = parsed.entries
         warnings = list(parsed.warnings)
-        if printed != [entry.path for entry in entries]:
+        if printed != parsed.printed:
             warnings.append("the engine's two listings disagree; names may be forged")
         escaped = any(
             ESCAPE.search(e.path) or (e.link_target and ESCAPE.search(e.link_target))
@@ -231,33 +230,69 @@ class RarBackend:
         on_stdout: Callable[[bytes], None] | None = None,
         accept: frozenset[int] = frozenset(),
     ) -> RunResult:
-        argv = [
-            str(engine.path),
-            command,
-            "-cfg-",
-            "-idc",
-            "-c-",
-            "-p" if secret else "-p-",
-            "--",
-            str(path),
-        ]
+        argv = [str(engine.path), command, "-cfg-", "-idc", "-c-", "-v"]
+        argv += ["-p" if secret else "-p-", "--", str(path)]
         try:
-            result = run(
-                argv,
-                stdin=secret,
-                cancel=cancel,
-                on_stdout=on_stdout,
-                env={"TZ": "UTC"},
-            )
+            result = run(argv, stdin=secret, cancel=cancel, on_stdout=on_stdout, env={"TZ": "UTC"})
         except OSError as error:
             raise ArchiveError(ErrorKind.ENGINE_MISSING, str(error.strerror)) from error
-        if result.cancelled:
-            raise ArchiveError(ErrorKind.CANCELLED)
-        if result.exit_code != 0 and result.exit_code not in accept:
-            stderr = result.stderr.decode("utf-8", "replace")
-            kind = error_kind(result.exit_code, stderr, secret is not None)
-            detail = stderr.replace("Enter password (will not be echoed):", "").strip()
-            if secret:
-                detail = detail.replace(secret[:-1].decode(), "***")
-            raise ArchiveError(kind, detail[-_DETAIL_LIMIT:], result.exit_code)
+        refused = result.exit_code != 0 and b"Incorrect password" in result.stderr
+        if result.cancelled or refused or result.exit_code not in {0, *accept}:
+            raise failure(result, secret)
         return result
+
+    def create(
+        self, options: CreateOptions, progress: ProgressCallback, control: JobControl
+    ) -> Report:
+        engine = self.engine
+        if not engine.can_write:
+            raise ArchiveError(ErrorKind.ENGINE_MISSING, "creating archives needs rar")
+        if not self._license.state().may_write:
+            raise ArchiveError(ErrorKind.USAGE, "license required")
+        return create.create(engine, options, progress, control)
+
+    def _existing(self, archive: Path) -> Path:
+        path = archive.absolute()
+        try:
+            with path.open("rb"):
+                pass
+        except OSError as error:
+            raise ArchiveError(ErrorKind.OPEN, f"{error.strerror}: {path}") from error
+        self._reject_wildcard(path)
+        return path
+
+    def extract(
+        self,
+        options: ExtractOptions,
+        progress: ProgressCallback,
+        control: JobControl,
+        on_conflict: ConflictCallback,
+    ) -> Report:
+        path = self._existing(options.archive)
+        return extract.extract(
+            self._reader(),
+            path,
+            options,
+            progress,
+            control,
+            on_conflict,
+            self._free_space,
+        )
+
+    def test(
+        self,
+        archive: Path,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        secret = check_password(password)
+        path = self._existing(archive)
+        argv = [str(self._reader().path), "t", "-cfg-", "-idc", "-c-"]
+        argv += ["-p" if secret else "-p-", "--", str(path)]
+        result, done = run_engine(argv, secret, None, progress, control)
+        if result.cancelled or result.exit_code not in (0, 1, 3):
+            raise failure(result, secret)
+        outcome = report(result, secret)
+        outcome.files_done = done
+        return outcome

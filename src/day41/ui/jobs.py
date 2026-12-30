@@ -1,0 +1,428 @@
+"""Runs create, extract and test jobs in worker threads and shows their progress."""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtWidgets import (
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from day41.core.models import ArchiveError, ErrorKind
+from day41.core.operations import (
+    Conflict,
+    ConflictCallback,
+    Decision,
+    JobControl,
+    Progress,
+    ProgressCallback,
+    Report,
+)
+from day41.ui.dialogs import OverwriteDialog
+from day41.ui.entry_model import escape_text
+from day41.ui.messages import PASSWORD_KINDS
+
+UPDATE_MS = 50  # at most 20 progress updates a second
+
+Run = Callable[[str | None, ProgressCallback, JobControl, ConflictCallback], Report]
+# (archive name, was wrong, answer) -> the open dialog
+AskPassword = Callable[[str, bool, Callable[[str | None], None]], QDialog]
+
+
+class Background(QObject):
+    """Run a blocking call in a thread and hand its outcome to the UI thread."""
+
+    _done = Signal(object, object)
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self.threads: list[threading.Thread] = []
+        self._done.connect(lambda then, value: then(value), Qt.ConnectionType.QueuedConnection)
+
+    def run(self, function: Callable[[], Any], then: Callable[[Any], None]) -> None:
+        """``then`` gets the result, or the exception that was raised."""
+
+        def work() -> None:
+            try:
+                value = function()
+            except Exception as error:  # a worker must always answer
+                value = error
+            try:
+                self._done.emit(then, value)
+            except RuntimeError:  # application is shutting down
+                pass
+
+        thread = threading.Thread(target=work, daemon=True)
+        self.threads = [t for t in self.threads if t.is_alive()]
+        self.threads.append(thread)
+        thread.start()
+
+    def wait(self, timeout: float) -> None:
+        for thread in self.threads:
+            thread.join(timeout)
+
+
+@dataclass
+class Task:
+    """One archive's share of a job."""
+
+    title: str
+    archive_name: str
+    run: Run
+    password: str | None = field(default=None, repr=False)
+
+
+@dataclass
+class Outcome:
+    kind: str  # "create", "extract" or "test"
+    files_done: int = 0
+    files_skipped: int = 0
+    problems: list[str] = field(default_factory=list)
+    # (archive name, error) for jobs that did not finish
+    errors: list[tuple[str, ArchiveError]] = field(default_factory=list)
+    worst: ErrorKind | None = None
+    cancelled: bool = False
+    password: str | None = field(default=None, repr=False)  # the last one that worked
+
+    @property
+    def ok(self) -> bool:
+        return not (self.errors or self.worst or self.cancelled)
+
+
+@dataclass
+class _Question:
+    conflict: Conflict
+    control: JobControl
+    answered: threading.Event = field(default_factory=threading.Event)
+    decision: Decision | None = None
+
+
+class ProgressWindow(QDialog):
+    cancel_requested = Signal()
+    background_requested = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.action = self._label()
+        self.current = self._label()
+        self.file_bar = QProgressBar()
+        self.elapsed = self._label()
+        self.left_title = self._label(self.tr("Time left (estimate):"))
+        self.left = self._label()
+        self.total_bar = QProgressBar()
+        self.background_button = QPushButton(self.tr("&Background"))
+        self.pause_button = QPushButton(self.tr("&Pause"))
+        self.cancel_button = QPushButton(self.tr("Cancel"))
+        self.background_button.clicked.connect(self.background_requested)
+        self.cancel_button.clicked.connect(self.cancel_requested)
+        layout = QVBoxLayout(self)
+        for widget in (self.action, self.current, self.file_bar):
+            layout.addWidget(widget)
+        for title, value in (
+            (self._label(self.tr("Elapsed time:")), self.elapsed),
+            (self.left_title, self.left),
+        ):
+            row = QHBoxLayout()
+            row.addWidget(title)
+            row.addStretch()
+            row.addWidget(value)
+            layout.addLayout(row)
+        layout.addWidget(self.total_bar)
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        for button in (self.background_button, self.pause_button, self.cancel_button):
+            button.setAutoDefault(False)
+            buttons.addWidget(button)
+        layout.addLayout(buttons)
+        self.setMinimumWidth(460)
+
+    def _label(self, text: str = "") -> QLabel:
+        label = QLabel(text)
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setMinimumWidth(1)  # a long file name must not widen the window
+        return label
+
+    def reject(self) -> None:  # Esc and the close button
+        self.cancel_requested.emit()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        event.ignore()
+        self.cancel_requested.emit()
+
+
+def _clock(seconds: float) -> str:
+    whole = int(seconds)
+    return f"{whole // 3600:02}:{whole // 60 % 60:02}:{whole % 60:02}"
+
+
+class JobController(QObject):
+    """One job at a time: a queue of tasks, progress, conflicts and passwords."""
+
+    finished = Signal(object)  # Outcome
+    status_changed = Signal(str)  # text for the status bar while in the background
+    _asked = Signal(object)
+    _task_done = Signal(object)
+
+    def __init__(self, ask_password: AskPassword, parent: QWidget) -> None:
+        super().__init__(parent)
+        self._ask_password = ask_password
+        self._widget = parent
+        self.window: ProgressWindow | None = None
+        self.overwrite_dialog: OverwriteDialog | None = None
+        self._password_dialog: QDialog | None = None
+        self.control = JobControl()
+        self.updates = 0
+        self.in_background = False
+        self._queue: list[Task] = []
+        self._outcome: Outcome | None = None
+        self._thread: threading.Thread | None = None
+        self._latest: Progress | None = None
+        self._lock = threading.Lock()
+        self._sticky: Decision | None = None
+        self._spent = 0.0
+        self._since: float | None = None
+        self._timer = QTimer(self)
+        self._timer.setInterval(UPDATE_MS)
+        self._timer.timeout.connect(self._refresh)
+        self._asked.connect(self._on_asked, Qt.ConnectionType.QueuedConnection)
+        self._task_done.connect(self._on_task_done, Qt.ConnectionType.QueuedConnection)
+
+    @property
+    def busy(self) -> bool:
+        return self._outcome is not None
+
+    def start(self, kind: str, tasks: list[Task]) -> bool:
+        if self.busy or not tasks:
+            return False
+        self._outcome = Outcome(kind)
+        self._queue = list(tasks)
+        self.control = JobControl()
+        self._sticky = None
+        self._spent, self._since = 0.0, time.monotonic()
+        self.in_background = False
+        self.window = ProgressWindow(self._widget)
+        self.window.cancel_requested.connect(self.cancel)
+        self.window.background_requested.connect(self.to_background)
+        self.window.pause_button.clicked.connect(lambda _=False: self.toggle_pause())
+        self.window.show()
+        self._timer.start()
+        self._next()
+        return True
+
+    def wait(self, timeout: float = 10.0) -> None:
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    def stop_and_wait(self, timeout: float) -> None:
+        """For quitting: cancel and give the engine a moment to end."""
+        if self.busy:
+            self.control.stop()
+            self.wait(timeout)
+
+    def _next(self) -> None:
+        task = self._queue[0]
+        window = self.window
+        if window is None:
+            return
+        window.setWindowTitle(escape_text(task.title))
+        window.action.setText(escape_text(task.title))
+        window.current.clear()
+        window.file_bar.setValue(0)
+        window.total_bar.setValue(0)
+        window.left.clear()
+        window.left.hide()
+        window.left_title.hide()
+        with self._lock:
+            self._latest = None
+        control = self.control
+
+        def progress(value: Progress) -> None:
+            with self._lock:
+                self._latest = value
+
+        def on_conflict(conflict: Conflict) -> Decision | None:
+            if self._sticky is not None:
+                return self._sticky
+            question = _Question(conflict, control)
+            self._asked.emit(question)
+            while not question.answered.wait(0.05):
+                if control.cancel.is_set():
+                    return None
+            if question.decision is not None and question.decision.apply_to_all:
+                self._sticky = question.decision
+            return question.decision
+
+        password = task.password
+
+        def work() -> None:
+            result: object
+            try:
+                result = task.run(password, progress, control, on_conflict)
+            except ArchiveError as error:
+                result = error
+            except Exception as error:  # only the type: the text could quote arguments
+                result = ArchiveError(ErrorKind.UNKNOWN, type(error).__name__)
+            try:
+                self._task_done.emit(result)
+            except RuntimeError:  # application is shutting down
+                pass
+
+        self._thread = threading.Thread(target=work, daemon=True)
+        self._thread.start()
+
+    def _refresh(self) -> None:
+        window = self.window
+        if window is None:
+            return
+        spent = self._spent
+        if self._since is not None:
+            spent += time.monotonic() - self._since
+        window.elapsed.setText(_clock(spent))
+        with self._lock:
+            value, self._latest = self._latest, None
+        if value is None:
+            return
+        self.updates += 1
+        window.current.setText(escape_text(value.current))
+        window.current.setToolTip("")
+        if value.file_percent is not None:
+            window.file_bar.setValue(value.file_percent)
+        window.file_bar.setVisible(value.file_percent is not None)
+        total = value.total_percent
+        if total is None:
+            return
+        window.total_bar.setValue(total)
+        if total > 0 and spent >= 1:
+            window.left.setText(_clock(spent * (100 - total) / total))
+            window.left.show()
+            window.left_title.show()
+        if self.in_background:
+            self.status_changed.emit(f"{window.windowTitle()}: {total} %")
+
+    def toggle_pause(self) -> None:
+        window = self.window
+        if window is None:
+            return
+        if self.control.paused:
+            self.control.resume()
+            self._since = time.monotonic()
+            window.pause_button.setText(window.tr("&Pause"))
+        else:
+            self.control.pause()
+            if self._since is not None:
+                self._spent += time.monotonic() - self._since
+                self._since = None
+            window.pause_button.setText(window.tr("&Continue"))
+
+    def to_background(self) -> None:
+        if self.window is not None:
+            self.in_background = True
+            self.window.hide()
+            self.status_changed.emit(self.window.windowTitle())
+
+    def to_foreground(self) -> None:
+        if self.window is not None:
+            self.in_background = False
+            self.status_changed.emit("")
+            self.window.show()
+            self.window.raise_()
+
+    def cancel(self) -> None:
+        if not self.busy:
+            return
+        self.control.stop()
+        if self.overwrite_dialog is not None:
+            self.overwrite_dialog.reject()
+        if self._password_dialog is not None:
+            self._password_dialog.reject()
+        if self.window is not None:
+            self.window.cancel_button.setEnabled(False)
+            self.window.pause_button.setEnabled(False)
+
+    def _on_asked(self, question: _Question) -> None:
+        if question.control.cancel.is_set():
+            return
+        if self.in_background:
+            self.to_foreground()
+        dialog = OverwriteDialog(question.conflict, self.window)
+        self.overwrite_dialog = dialog
+
+        def finished(_: int) -> None:
+            self.overwrite_dialog = None
+            question.decision = dialog.decision
+            if dialog.decision is None:
+                self.control.stop()
+            question.answered.set()
+            dialog.deleteLater()
+
+        dialog.finished.connect(finished)
+        dialog.open()
+
+    def _on_task_done(self, result: object) -> None:
+        outcome = self._outcome
+        if outcome is None:
+            return
+        task = self._queue[0]
+        cancelled = self.control.cancel.is_set()
+        if isinstance(result, ArchiveError):
+            if result.kind in PASSWORD_KINDS and not cancelled:
+                self._retry_with_password(task, result)
+                return
+            if result.kind is ErrorKind.CANCELLED:
+                cancelled = True
+            else:
+                outcome.errors.append((task.archive_name, result))
+        elif isinstance(result, Report):
+            outcome.files_done += result.files_done
+            outcome.files_skipped += result.files_skipped
+            prefix = f"{task.archive_name}: " if len(self._queue) > 1 else ""
+            outcome.problems += [prefix + p for p in result.problems]
+            outcome.worst = result.worst or outcome.worst
+            if result.worst not in PASSWORD_KINDS:
+                outcome.password = task.password
+        self._queue.pop(0)
+        if cancelled:
+            outcome.cancelled = True
+            self._finish()
+        elif self._queue:
+            self._next()
+        else:
+            self._finish()
+
+    def _retry_with_password(self, task: Task, error: ArchiveError) -> None:
+        def answer(password: str | None) -> None:
+            self._password_dialog = None
+            if password is None or self.control.cancel.is_set():
+                if self._outcome is not None:
+                    self._outcome.cancelled = True
+                    self._finish()
+            else:
+                task.password = password
+                self._next()
+
+        wrong = error.kind is ErrorKind.WRONG_PASSWORD
+        self._password_dialog = self._ask_password(task.archive_name, wrong, answer)
+
+    def _finish(self) -> None:
+        outcome, self._outcome = self._outcome, None
+        self._timer.stop()
+        self._queue = []
+        self.in_background = False
+        self.status_changed.emit("")
+        if self.window is not None:
+            self.window.hide()
+            self.window.deleteLater()
+            self.window = None
+        self.finished.emit(outcome)

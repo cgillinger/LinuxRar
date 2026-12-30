@@ -61,3 +61,18 @@ def locate(explicit: Path | None = None) -> RarEngine:
         raise ArchiveError(ErrorKind.ENGINE_MISSING, f"{path} did not report a version")
     version = (int(match[1]), int(match[2]))
     return RarEngine(path, version, can_write=not path.resolve().name.startswith("unrar"))
+
+
+def locate_unrar(rar: RarEngine) -> RarEngine:
+    """The unrar beside ``rar``, else the one in the search path."""
+    beside = rar.path.with_name("unrar")
+    found = str(beside) if _is_program(beside) else shutil.which("unrar")
+    if found is None:
+        fallbacks = (Path(folder).expanduser() / "unrar" for folder in _FALLBACK_DIRS)
+        found = next((str(path) for path in fallbacks if _is_program(path)), None)
+    if found is None:
+        raise ArchiveError(ErrorKind.ENGINE_MISSING, "license required: unrar was not found")
+    engine = locate(Path(found))
+    if engine.can_write:
+        raise ArchiveError(ErrorKind.ENGINE_MISSING, f"not unrar: {found}")
+    return engine

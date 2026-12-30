@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import os
 import selectors
 import signal
@@ -11,6 +12,8 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import IO
+
+from day41.core.operations import JobControl
 
 _CHUNK = 65536
 _POLL = 0.05
@@ -35,6 +38,35 @@ def _signal_group(proc: subprocess.Popen[bytes], sig: signal.Signals) -> None:
         pass
 
 
+# Children stopped by a pause. A stopped child must never outlive us.
+_paused: set[subprocess.Popen[bytes]] = set()
+
+
+@atexit.register
+def _end_paused() -> None:
+    for proc in list(_paused):
+        _signal_group(proc, signal.SIGKILL)
+
+
+def _follow_pause(proc: subprocess.Popen[bytes], control: JobControl | None) -> None:
+    if control is None or proc.poll() is not None:
+        return
+    want = control.paused and not control.cancel.is_set()
+    if want and proc not in _paused:
+        _paused.add(proc)
+        _signal_group(proc, signal.SIGSTOP)
+    elif not want and proc in _paused:
+        _signal_group(proc, signal.SIGCONT)
+        _paused.discard(proc)
+
+
+def _terminate(proc: subprocess.Popen[bytes]) -> None:
+    _signal_group(proc, signal.SIGTERM)
+    # A stopped process cannot act on SIGTERM before it is continued.
+    _signal_group(proc, signal.SIGCONT)
+    _paused.discard(proc)
+
+
 def run(
     argv: Sequence[str],
     *,
@@ -43,8 +75,15 @@ def run(
     on_stdout: Callable[[bytes], None] | None = None,
     env: Mapping[str, str] | None = None,
     grace: float = 3.0,
+    cwd: str | os.PathLike[str] | None = None,
+    control: JobControl | None = None,
 ) -> RunResult:
-    """Run ``argv`` to completion. ``env`` adds to the inherited environment."""
+    """Run ``argv`` to completion. ``env`` adds to the inherited environment.
+
+    ``control`` cancels and pauses the whole process group; it replaces ``cancel``.
+    """
+    if control is not None:
+        cancel = control.cancel
     if cancel is not None and cancel.is_set():
         return RunResult(-signal.SIGTERM, b"", b"", True)
     proc = subprocess.Popen(  # noqa: S603 - argument list, no shell
@@ -53,6 +92,7 @@ def run(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         start_new_session=True,
+        cwd=cwd,
         env={**os.environ, **(env or {}), "LC_ALL": "C.UTF-8"},
     )
     out: list[bytes] = []
@@ -74,8 +114,9 @@ def run(
                 if not cancelled and cancel is not None and cancel.is_set():
                     if proc.poll() is None:
                         cancelled = True
-                        _signal_group(proc, signal.SIGTERM)
+                        _terminate(proc)
                         kill_at = now + grace
+                _follow_pause(proc, control)
                 if kill_at is not None and now >= kill_at:
                     _signal_group(proc, signal.SIGKILL)
                     kill_at = None
@@ -105,8 +146,9 @@ def run(
             # Pipes are closed but the child lives on; cancellation must still work.
             if not cancelled and cancel is not None and cancel.is_set():
                 cancelled = True
-                _signal_group(proc, signal.SIGTERM)
+                _terminate(proc)
                 kill_at = time.monotonic() + grace
+            _follow_pause(proc, control)
             if kill_at is not None and time.monotonic() >= kill_at:
                 _signal_group(proc, signal.SIGKILL)
                 kill_at = None
@@ -115,6 +157,7 @@ def run(
         if proc.poll() is None:
             _signal_group(proc, signal.SIGKILL)
             proc.wait()
+        _paused.discard(proc)
         for stream in (proc.stdin, proc.stdout, proc.stderr):
             if stream is not None:
                 stream.close()

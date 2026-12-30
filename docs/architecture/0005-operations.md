@@ -21,4 +21,5 @@ Status: accepted 2026-12-30.
   and no error. The engine contains the search folders `~/.config/rar`,
   `/etc/rar`, `/usr/lib`, `/usr/local/lib` and `/usr/local/etc`, and the names
   `rarreg.*` and `.rarreg*key`. Imported keys go to `~/.config/rar/rarreg.key`.
-  That an accepted key is found there is not verified without a real key.
+  Verified with a genuine key from 2017 and RAR 7.30: the engine finds it both
+  there and as `~/.rarreg.key`, and prints "Registered to <name>".
