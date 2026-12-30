@@ -8,8 +8,8 @@ Status: accepted 2026-12-30.
   Reconstruction works in a private folder beside the volumes. A damaged volume
   is only renamed to `<name>.bad`, never deleted, once its replacement is ready.
 - **Test, do not trust.** The verdict comes from testing the result file by file.
-  The engine exits 0 after a repair that lost data in some cases, so its exit
-  code and text are only details.
+  The engine's exit code and text are only details. How it exits after a repair
+  that lost data is to be measured in this stage.
 - With a recovery record the engine writes `fixed.<name>`; without one, or when
   the damage is too large, `rebuilt.<name>`. The names are kept, as in WinRAR,
   with a number added rather than overwriting a file.
