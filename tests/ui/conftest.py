@@ -1,0 +1,23 @@
+import pytest
+from PySide6.QtWidgets import QApplication
+
+
+@pytest.fixture(autouse=True)
+def private_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The UI tests never see the user's settings, profiles or cache, nor the power switch."""
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    for name in ("CONFIG", "STATE", "CACHE"):
+        monkeypatch.setenv(f"XDG_{name}_HOME", str(home / f".{name.lower()}"))
+
+    def refuse(action: str) -> None:
+        raise AssertionError(f"a test tried to run the real power command: {action}")
+
+    monkeypatch.setattr("day41.ui.power.run_power", refuse)
+
+
+@pytest.fixture(autouse=True)
+def released_clipboard(qapp):  # type: ignore[no-untyped-def]
+    yield
+    # The offscreen clipboard is this process's own; left filled, PySide crashes on exit.
+    QApplication.clipboard().clear()

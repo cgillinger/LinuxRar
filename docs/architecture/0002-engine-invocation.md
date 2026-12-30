@@ -40,3 +40,5 @@ Status: accepted 2026-12-30. Observations are from RAR 7.30 (trial mode) on Fedo
 - `d` and `rn` treat `*` and `?` as wildcards; the result is compared with what
   was asked for before the archive is replaced.
 - Deleting everything removes the archive file; refused.
+- **Never pass `-ola`.** With it, an archive that holds a link `d` and a file
+  `d/x` writes `x` outside the destination. Without it the link is refused.

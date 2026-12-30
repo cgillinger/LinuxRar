@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
+from day41.ui.clipboard import release
 from day41.ui.main_window import MainWindow
 
 
@@ -29,7 +30,9 @@ def main() -> int:
     app.setWindowIcon(window.windowIcon())
     window.show()
     window.open_path(args.archive if args.archive is not None else Path.home())
-    return app.exec()
+    code = app.exec()
+    release()
+    return code
 
 
 if __name__ == "__main__":

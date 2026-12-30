@@ -41,9 +41,9 @@ Done:
       hard links as links, threads (effect of quick open and threads not measured)
 
 Next round:
-- [ ] Profiles: built-in, save, organise, default
-- [ ] Copy and paste through the clipboard, drag files out, copy full names
-- [ ] Job queue: wait for other jobs. When done: nothing, sleep, shut down
+- [x] Profiles: built-in, save, organise, default (built-in names not confirmed against WinRAR; no passwords)
+- [ ] Copy and paste through the clipboard and copy full names: done. Dragging out of an archive: not done, Qt gives no reliable way to extract on the drop (files on disk can be dragged)
+- [x] Job queue: further jobs wait, never run in parallel. When done: nothing, sleep, shut down
 - [ ] Update mode "ask before overwrite"; allow absolute links, with a warning
 - [ ] Filter by age; time precision; archive time; long-range search; open shared files
 - [ ] Print; delete permanently on disk (Shift+Del); comment without opening the archive

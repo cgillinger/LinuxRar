@@ -129,6 +129,7 @@ class ProgressWindow(QDialog):
         self.background_button.clicked.connect(self.background_requested)
         self.cancel_button.clicked.connect(self.cancel_requested)
         layout = QVBoxLayout(self)
+        self.extra = QVBoxLayout()
         for widget in (self.action, self.current, self.file_bar):
             layout.addWidget(widget)
         for title, value in (
@@ -141,6 +142,7 @@ class ProgressWindow(QDialog):
             row.addWidget(value)
             layout.addLayout(row)
         layout.addWidget(self.total_bar)
+        layout.addLayout(self.extra)
         buttons = QHBoxLayout()
         buttons.addStretch()
         for button in (self.background_button, self.pause_button, self.cancel_button):
@@ -186,6 +188,7 @@ class JobController(QObject):
         self.control = JobControl()
         self.updates = 0
         self.in_background = False
+        self.window_opened: Callable[[ProgressWindow], None] = lambda _: None
         self._queue: list[Task] = []
         self._outcome: Outcome | None = None
         self._thread: threading.Thread | None = None
@@ -217,6 +220,7 @@ class JobController(QObject):
         self.window.cancel_requested.connect(self.cancel)
         self.window.background_requested.connect(self.to_background)
         self.window.pause_button.clicked.connect(lambda _=False: self.toggle_pause())
+        self.window_opened(self.window)
         self.window.show()
         self._timer.start()
         self._next()

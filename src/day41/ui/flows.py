@@ -55,7 +55,7 @@ class Flows:
 
     def add_files(self) -> None:
         w = self.w
-        if w.jobs.busy or w.add_dialog is not None:
+        if w.add_dialog is not None:
             return
         w._with_license(self._add_allowed)
 
@@ -81,12 +81,25 @@ class Flows:
             sources = [Path(e.path) for e in entries]
             self._show_add(Path(w.cwd, f"{stem}.rar"), sources, existing=False)
 
+    def paste_into_archive(self, sources: list[Path], folder: str) -> None:
+        """Into the folder of the open archive that the list shows."""
+        w = self.w
+
+        def show() -> None:
+            if w.license_state is not None and not w.license_state.may_write:
+                w._offer_key()
+            elif w.in_archive and w.add_dialog is None:
+                self._show_add(Path(w.archive), sources, existing=True, into=folder)
+
+        if w.add_dialog is None:
+            w._with_license(show)
+
     def add_to_open_archive(self, names: list[str]) -> None:
         w = self.w
         if names and w.in_archive:
             self._show_add(Path(w.archive), [Path(n) for n in names], existing=True)
 
-    def _show_add(self, archive: Path, sources: list[Path], existing: bool) -> None:
+    def _show_add(self, archive: Path, sources: list[Path], existing: bool, into: str = "") -> None:
         w = self.w
         can = w._backend.capabilities
         dialog = AddDialog(
@@ -117,6 +130,8 @@ class Flows:
 
             # Looking at the sources may hang on a slow mount, so not here.
             dialog_jobs = dialog.all_options()
+            for job in dialog_jobs:
+                job.into = into
             dialog.password.clear()
             dialog.repeat.clear()
             if existing and secret is not None and dialog_jobs[0].password is None:
@@ -187,7 +202,7 @@ class Flows:
     def extract_to(self) -> None:
         w = self.w
         archives = w._archives()
-        if w.jobs.busy or not archives or w.extract_dialog is not None:
+        if not archives or w.extract_dialog is not None:
             return
         entries, base = w._entries(), self._base()
         several = len(archives) > 1
@@ -254,5 +269,5 @@ class Flows:
 
         if not jobs:
             return
-        w._show_when_done = jobs[0].destination if show_folder else None
-        w._start_reading("extract", [task(o) for o in jobs], jobs[0].entries)
+        show = jobs[0].destination if show_folder else None
+        w._start_reading("extract", [task(o) for o in jobs], jobs[0].entries, show=show)
