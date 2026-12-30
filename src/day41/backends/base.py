@@ -13,6 +13,9 @@ from day41.core.operations import (
     ExtractOptions,
     JobControl,
     ProgressCallback,
+    ReconstructReport,
+    RepairOptions,
+    RepairReport,
     Report,
 )
 
@@ -67,3 +70,30 @@ class ArchiveBackend(Protocol):
         progress: ProgressCallback,
         control: JobControl,
     ) -> Report: ...
+
+    def repair(
+        self, options: RepairOptions, progress: ProgressCallback, control: JobControl
+    ) -> RepairReport:
+        """Write a repaired copy. The original is never changed."""
+        ...
+
+    def reconstruct(
+        self,
+        volume: Path,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> ReconstructReport:
+        """Rebuild missing and damaged volumes from recovery volumes."""
+        ...
+
+    def protect(
+        self,
+        archive: Path,
+        percent: int,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        """Add a recovery record to an existing archive."""
+        ...

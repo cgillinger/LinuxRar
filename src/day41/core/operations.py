@@ -35,6 +35,7 @@ class CreateOptions:
     solid: bool = False
     volume_bytes: int | None = None
     recovery_percent: int | None = None
+    recovery_volumes: int | None = None  # only together with volume_bytes
     update_mode: UpdateMode = UpdateMode.ADD_REPLACE
     test_after: bool = False
     encrypt_names: bool = False
@@ -92,6 +93,42 @@ class Report:
     @property
     def ok(self) -> bool:
         return self.worst is None
+
+
+class RepairResult(Enum):
+    """What the repaired archive is worth. Decided by testing it, not by engine text."""
+
+    COMPLETE = auto()  # every file in it tests fine and nothing is known to be missing
+    PARTIAL = auto()  # some files are damaged or lost
+    NOTHING = auto()  # nothing usable came out; no archive is left behind
+
+
+@dataclass(slots=True)
+class RepairOptions:
+    archive: Path
+    destination: Path  # folder for the repaired copy; the original is never changed
+    password: str | None = field(default=None, repr=False)
+
+
+@dataclass(slots=True)
+class RepairReport(Report):
+    result: RepairResult = RepairResult.NOTHING
+    output: Path | None = None
+    had_recovery_record: bool = False
+    blocks_recovered: int = 0
+    # Stored names, for display. ``lost`` were listed before the repair and are gone.
+    intact: list[str] = field(default_factory=list)
+    damaged: list[str] = field(default_factory=list)
+    lost: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class ReconstructReport(Report):
+    """``restored`` are new or replaced volumes; ``set_aside`` the damaged originals."""
+
+    restored: list[Path] = field(default_factory=list)
+    set_aside: list[Path] = field(default_factory=list)
+    complete: bool = False  # the whole set tests fine afterwards
 
 
 class JobControl:
