@@ -7,6 +7,14 @@ from pathlib import Path
 from typing import Protocol
 
 from day41.core.models import ArchiveListing
+from day41.core.operations import (
+    ConflictCallback,
+    CreateOptions,
+    ExtractOptions,
+    JobControl,
+    ProgressCallback,
+    Report,
+)
 
 
 class Capability(Flag):
@@ -34,3 +42,28 @@ class ArchiveBackend(Protocol):
     def list_archive(self, archive: Path, password: str | None = None) -> ArchiveListing:
         """Blocking. Call from a worker thread. Raises ``ArchiveError``."""
         ...
+
+    # The operations below block too. They raise ``ArchiveError`` when the job as a
+    # whole fails or is cancelled, and report trouble with single files in ``Report``.
+
+    def create(
+        self, options: CreateOptions, progress: ProgressCallback, control: JobControl
+    ) -> Report:
+        """Create an archive or add to an existing one."""
+        ...
+
+    def extract(
+        self,
+        options: ExtractOptions,
+        progress: ProgressCallback,
+        control: JobControl,
+        on_conflict: ConflictCallback,
+    ) -> Report: ...
+
+    def test(
+        self,
+        archive: Path,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report: ...
