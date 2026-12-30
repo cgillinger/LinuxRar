@@ -15,7 +15,7 @@
 >
 > But then we happened to switch to Linux, and there we stood.
 >
-> Now it's time again: this Linux version works with your WinRAR key. In fact, it even **REQUIRES** it!
+> Now it's time again: this Linux version works with your WinRAR key. In fact, it even **requires** it!
 
 *Early development: there is nothing to download yet. See [Project status](#project-status).*
 
