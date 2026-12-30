@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtWidgets import QDialog, QFileDialog
+from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from day41.backends.base import Capability
 from day41.core.disk import DiskEntry
@@ -47,6 +48,16 @@ def clean(report: Report) -> bool:
     return report.ok and not report.problems
 
 
+def suggested_archive(sources: Sequence[tuple[Path, bool]], folder: str) -> Path:
+    """Where WinRAR would put (path, is a folder) sources: named after one, else the folder."""
+    if len(sources) == 1:
+        only, is_dir = sources[0]
+        stem = only.name if is_dir else only.stem
+    else:
+        stem = os.path.basename(folder) or "archive"
+    return Path(folder, f"{stem}.rar")
+
+
 class Flows:
     def __init__(self, window: MainWindow) -> None:
         self.w = window
@@ -73,13 +84,9 @@ class Flows:
             entries = [n for n in w._selected() if isinstance(n, DiskEntry)]
             if not entries:
                 return
-            if len(entries) == 1:
-                only = entries[0]
-                stem = only.name if only.is_dir else Path(only.name).stem
-            else:
-                stem = os.path.basename(w.cwd) or "archive"
-            sources = [Path(e.path) for e in entries]
-            self._show_add(Path(w.cwd, f"{stem}.rar"), sources, existing=False)
+            found = [(Path(e.path), e.is_dir) for e in entries]
+            sources = [path for path, _ in found]
+            self._show_add(suggested_archive(found, w.cwd), sources, existing=False)
 
     def paste_into_archive(self, sources: list[Path], folder: str) -> None:
         """Into the folder of the open archive that the list shows."""
@@ -99,7 +106,33 @@ class Flows:
         if names and w.in_archive:
             self._show_add(Path(w.archive), [Path(n) for n in names], existing=True)
 
-    def _show_add(self, archive: Path, sources: list[Path], existing: bool, into: str = "") -> None:
+    def confirm_existing(
+        self, name: str, go: Callable[[], object], abandoned: Callable[[], object] | None = None
+    ) -> None:
+        """Ask before adding to an archive that is already there."""
+        w = self.w
+        text = w.tr(
+            "{name} already exists. Your files will be added to it, and stored files "
+            "may be replaced. Continue?"
+        ).format(name=escape_text(name))
+        box = w._ask(w.tr("Archive exists"), text, go)
+        if abandoned is not None:
+
+            def finished(_: int) -> None:
+                clicked = box.clickedButton()
+                if clicked is None or box.buttonRole(clicked) != QMessageBox.ButtonRole.YesRole:
+                    abandoned()
+
+            box.finished.connect(finished)
+
+    def _show_add(
+        self,
+        archive: Path,
+        sources: list[Path],
+        existing: bool,
+        into: str = "",
+        abandoned: Callable[[], object] | None = None,
+    ) -> None:
         w = self.w
         can = w._backend.capabilities
         dialog = AddDialog(
@@ -120,6 +153,8 @@ class Flows:
             w.add_dialog = None
             dialog.deleteLater()
             if result != QDialog.DialogCode.Accepted:
+                if abandoned is not None:
+                    abandoned()
                 return
             lock, to_trash = dialog.lock.isChecked(), dialog.trash_sources
 
@@ -148,11 +183,7 @@ class Flows:
                 if not taken:
                     go()
                     return
-                text = w.tr(
-                    "{name} already exists. Your files will be added to it, and stored files "
-                    "may be replaced. Continue?"
-                ).format(name=escape_text(taken))
-                w._ask(w.tr("Archive exists"), text, go)
+                self.confirm_existing(taken, go, abandoned)
 
             w.background.run(prepare, ready)
 
@@ -199,12 +230,19 @@ class Flows:
         w = self.w
         return w.folder.path if w.in_archive else ""
 
-    def extract_to(self) -> None:
+    def extract_to(
+        self,
+        archives: list[Path] | None = None,
+        abandoned: Callable[[], object] | None = None,
+    ) -> None:
+        """``archives`` given: all of each. Else what is selected in the window."""
         w = self.w
-        archives = w._archives()
+        entries, base = None, ""
+        if archives is None:
+            archives = w._archives()
+            entries, base = w._entries(), self._base()
         if not archives or w.extract_dialog is not None:
             return
-        entries, base = w._entries(), self._base()
         several = len(archives) > 1
         destination = archives[0].parent
         if not several:
@@ -216,6 +254,8 @@ class Flows:
             w.extract_dialog = None
             dialog.deleteLater()
             if result != QDialog.DialogCode.Accepted:
+                if abandoned is not None:
+                    abandoned()
                 return
             jobs = [dialog.options(a, entries, base) for a in archives]
             self._extract(jobs, dialog.show_folder.isChecked(), dialog.trash_archive)
@@ -223,18 +263,22 @@ class Flows:
         dialog.finished.connect(finished)
         dialog.open()
 
-    def extract_now(self) -> None:
+    def extract_now(self, archives: list[Path] | None = None, here: bool = False) -> None:
+        """Without questions: beside each archive (``here``), or in a folder named after it."""
         w = self.w
-        entries, base = w._entries(), self._base()
+        entries, base = None, ""
+        if archives is None:
+            archives = w._archives()
+            entries, base = w._entries(), self._base()
         jobs = [
             ExtractOptions(
                 a,
-                a.parent / default_name(a),
+                a.parent if here else a.parent / default_name(a),
                 entries,
                 path_mode=PathMode.RELATIVE,
                 base=base,
             )
-            for a in w._archives()
+            for a in archives
         ]
         self._extract(jobs, show_folder=False, to_trash=False)
 

@@ -34,7 +34,12 @@ def error_text(kind: ErrorKind) -> str:
         ErrorKind.DELETE: "A file could not be deleted.",
         ErrorKind.LIMIT: "The archive exceeds a safety limit.",
         ErrorKind.CANCELLED: "The operation was cancelled.",
-        ErrorKind.ENGINE_MISSING: "The rar engine was not found. Install RARLAB's rar.",
+        ErrorKind.ENGINE_MISSING: (
+            "The rar engine was not found: Day 41 needs RARLAB's rar program. Download “RAR "
+            "for Linux” from https://www.rarlab.com/download.htm, unpack it, and copy the "
+            "files rar and unrar to /usr/local/bin or to .local/bin in your home folder. Then "
+            "start Day 41 again."
+        ),
         ErrorKind.UNKNOWN: "Something unexpected went wrong.",
     }
     return _tr(texts[kind])

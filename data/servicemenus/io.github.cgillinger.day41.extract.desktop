@@ -1,0 +1,30 @@
+[Desktop Entry]
+Type=Service
+MimeType=application/vnd.rar;application/x-rar;application/x-rar-compressed;
+Actions=extract;extractHere;extractToFolder;test;
+X-KDE-Submenu=Day 41
+X-KDE-Protocols=file
+
+[Desktop Action extract]
+Name=Extract files…
+Name[sv]=Extrahera filer…
+Icon=io.github.cgillinger.day41
+Exec=day41 --extract -- %F
+
+[Desktop Action extractHere]
+Name=Extract Here
+Name[sv]=Extrahera här
+Icon=io.github.cgillinger.day41
+Exec=day41 --extract-here -- %F
+
+[Desktop Action extractToFolder]
+Name=Extract to a folder named after the archive
+Name[sv]=Extrahera till en mapp med arkivets namn
+Icon=io.github.cgillinger.day41
+Exec=day41 --extract-to-folder -- %F
+
+[Desktop Action test]
+Name=Test archive
+Name[sv]=Testa arkivet
+Icon=io.github.cgillinger.day41
+Exec=day41 --test -- %F

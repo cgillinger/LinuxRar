@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Day 41
+GenericName=Archive Manager
+GenericName[sv]=Arkivhanterare
+Comment=Create, open, extract and repair RAR archives
+Comment[sv]=Skapa, öppna, extrahera och reparera RAR-arkiv
+Exec=day41 -- %f
+Icon=io.github.cgillinger.day41
+Terminal=false
+Categories=Utility;Archiving;Compression;Qt;
+Keywords=rar;archive;compress;extract;unpack;
+Keywords[sv]=rar;arkiv;komprimera;extrahera;packa;packa upp;
+MimeType=application/vnd.rar;application/x-rar;application/x-rar-compressed;
+StartupNotify=true

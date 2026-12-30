@@ -65,10 +65,17 @@ Next round:
 - [ ] Name encoding for old archives, error log, Help topics
 
 ## Stage 6: desktop integration
-- [ ] File associations, menu entry, icon in the menu, notifications
-- [ ] Dolphin and Nautilus menus with WinRAR's choices: Extract files, Extract
-      Here, Extract to folder, Add to archive, Add to "name.rar", Test archive
-- [ ] Swedish translation, RPM
+- [ ] File associations, menu entry, icon in the menu (in the RPM; not yet tried
+      on an installed system)
+- [ ] Notifications
+- [ ] Dolphin menu with WinRAR's choices: Extract files, Extract Here, Extract to
+      folder, Add to archive, Add to "name.rar", Test archive (the commands are
+      tested; the menu has not been tried in Dolphin, and a static menu cannot
+      show the archive's name in its labels)
+- [ ] The same menu for Nautilus
+- [ ] Swedish translation (the desktop entry and the Dolphin menu have Swedish
+      names)
+- [x] RPM for Fedora (built locally; installation not yet tried)
 
 ## Stage 7: other formats
 - [ ] Create, update and extract ZIP

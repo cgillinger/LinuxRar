@@ -62,6 +62,22 @@ It is less mysterious than it sounds:
 
 Everything else below is a goal, not working functionality.
 
+### Install the RPM (Fedora)
+
+*Coming with the first beta: there is no download yet.*
+
+```sh
+sudo dnf install ./day41-*.noarch.rpm
+```
+
+The package adds Day 41 to the application menu and a "Day 41" submenu to Dolphin's right-click menu. It does not include RARLAB's `rar`: download "RAR for Linux" from [rarlab.com](https://www.rarlab.com/download.htm) and copy `rar` and `unrar` to `/usr/local/bin` or `~/.local/bin`.
+
+To build the package from a checkout (needs `rpm-build`, `python3-devel`, `pyproject-rpm-macros`, `python3-setuptools`, `python3-pyside6`, `desktop-file-utils`, `appstream`):
+
+```sh
+packaging/build-rpm.sh ~/rpms
+```
+
 ### Run it from source
 
 You need Python 3.12 or later, PySide6, and RARLAB's `rar` and `unrar` in your `PATH` ([download](https://www.rarlab.com/download.htm)).
