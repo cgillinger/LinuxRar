@@ -136,7 +136,9 @@ def _sources(options: CreateOptions) -> _Sources:
     return _Sources(base, names, items, special)
 
 
-def stored_as(path: str, base: str, mode: PathMode) -> str:
+def stored_as(path: str, base: str, mode: PathMode, into: str = "") -> str:
+    if into:
+        return f"{into.strip('/')}/{stored_as(path, base, mode)}"
     if mode is PathMode.FULL:
         return path.lstrip(os.sep)
     if mode is PathMode.NONE:
@@ -160,6 +162,10 @@ def _extra_switches(options: CreateOptions) -> list[str]:
     switches = [f"-x{mask}" for mask in _masks(options.exclude)]
     if options.store_only:
         switches.append("-ms" + ";".join(_masks(options.store_only)))
+    if options.into:
+        if "\0" in options.into or ".." in options.into.split("/"):
+            raise ArchiveError(ErrorKind.USAGE, "not a folder inside an archive")
+        switches.append(f"-ap{options.into.strip('/')}")
     if options.path_mode is PathMode.FULL:
         switches.append("-ep2")
     elif options.path_mode is PathMode.NONE:
@@ -255,7 +261,7 @@ def create(
     if options.keep_linux_metadata:
         for item in sources.items:
             if record := linux.collect(item):
-                records[stored_as(item, base, options.path_mode)] = record
+                records[stored_as(item, base, options.path_mode, options.into)] = record
 
     # Before the engine reads anything, so that later changes show.
     before: Snapshot = {}
@@ -305,7 +311,9 @@ def create(
                 # The engine works on a temporary copy of an existing archive.
                 outcome = call(real, [], base, names)
             else:
-                walked = {stored_as(item, base, options.path_mode) for item in sources.items}
+                walked = {
+                    stored_as(item, base, options.path_mode, options.into) for item in sources.items
+                }
                 with private_copy(real, control, free, 200) as work:
                     old = (
                         read_extra(engine, work.path, work.stage, secret, control)
@@ -376,7 +384,9 @@ def _remove(
     if result.cancelled or result.exit_code != 0:
         raise failure(result, secret)
     listing = lister(first)
-    stored = {item: stored_as(item, sources.base, options.path_mode) for item in before}
+    stored = {
+        item: stored_as(item, sources.base, options.path_mode, options.into) for item in before
+    }
     kept = remove_sources(
         before,
         stored,

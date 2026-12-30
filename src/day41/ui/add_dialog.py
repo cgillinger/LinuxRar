@@ -30,9 +30,11 @@ from PySide6.QtWidgets import (
 
 from day41.core.metadata import MetadataFinding, find_metadata
 from day41.core.operations import AfterArchiving, CreateOptions, PathMode, UpdateMode
+from day41.core.profiles import ProfileStore
 from day41.ui.dialogs import _ok_cancel, _PathEdit, _plain
 from day41.ui.entry_model import escape_text, format_size
 from day41.ui.jobs import Background
+from day41.ui.profiles import Profiles
 
 _KB, _MB, _GB = 1024, 1024**2, 1024**3
 DICTIONARIES = [128 * _KB << n for n in range(16)]  # 128 KB to 4 GB
@@ -152,6 +154,9 @@ class AddDialog(QDialog):
         self.comment = CommentEdit()
         self.tabs.addTab(self.comment, self.tr("Comment"))
         self.error = _plain("")
+        self.profiles = Profiles(self, ProfileStore())
+        self.profile_row.addWidget(self.profiles.button)
+        self.profile_row.addStretch()
         layout = QVBoxLayout(self)
         layout.addWidget(self.tabs)
         layout.addWidget(self.error)
@@ -160,6 +165,7 @@ class AddDialog(QDialog):
         self.finished.connect(lambda _: self.cancel_search.set())
         self._estimate()
         self._allow_delete()
+        self.profiles.apply_default()
         self._preview()
         if sources:
             cancel = self.cancel_search
@@ -178,6 +184,8 @@ class AddDialog(QDialog):
         row.addWidget(self.name, 1)
         row.addWidget(browse)
         form.addRow(self.tr("Archive name:"), row)
+        self.profile_row = QHBoxLayout()
+        form.addRow(self.profile_row)
         self.level = QComboBox()
         names = (
             self.tr("Store"),

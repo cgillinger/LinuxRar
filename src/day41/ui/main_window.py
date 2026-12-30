@@ -30,6 +30,7 @@ from PySide6.QtGui import (
     QAction,
     QCloseEvent,
     QDesktopServices,
+    QDrag,
     QDragEnterEvent,
     QDropEvent,
     QIcon,
@@ -79,6 +80,7 @@ from day41.core.operations import (
 from day41.core.tree import ArchiveTree, Folder, Node
 from day41.license.api import EVALUATION_DAYS, LicenseService, LicenseState
 from day41.ui.add_dialog import AddDialog
+from day41.ui.clipboard import Clipboard, file_data
 from day41.ui.dialogs import ExtractDialog, default_name
 from day41.ui.editing import Editing
 from day41.ui.entry_model import (
@@ -91,8 +93,10 @@ from day41.ui.entry_model import (
     theme_icon,
 )
 from day41.ui.flows import Flows
-from day41.ui.jobs import Background, JobController, Outcome, Task
+from day41.ui.jobs import Background, JobController, Outcome, ProgressWindow, Task
 from day41.ui.messages import PASSWORD_KINDS, error_text, plain_warnings
+from day41.ui.power import run_power
+from day41.ui.queue import QUEUEABLE, CountdownDialog, Pending, QueuePanel, when_done_box
 from day41.ui.recovery import (
     ARCHIVE_NAME,
     VOLUME_NAME,
@@ -303,6 +307,10 @@ class PasswordDialog(QDialog):
 
 class _EntryView(QTableView):
     up_requested = Signal()
+    drag_requested = Signal()
+
+    def startDrag(self, actions: Qt.DropAction) -> None:
+        self.drag_requested.emit()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         key = event.key()
@@ -359,6 +367,7 @@ class MainWindow(QMainWindow):
         opener: Opener = open_with_desktop,
         license_service: LicenseService | None = None,
         temp_root: Path | None = None,
+        power: Callable[[str], None] | None = None,
     ) -> None:
         super().__init__()
         self._backend = backend
@@ -399,7 +408,14 @@ class MainWindow(QMainWindow):
         self.jobs = JobController(self._ask_job_password, self)
         self.jobs.finished.connect(self._job_finished)
         self.flows = Flows(self)
+        self.clipboard = Clipboard(self)
         self._then: Callable[[Outcome], None] | None = None
+        self.queue = QueuePanel()
+        self._power = power
+        self.when_done = ""
+        self._all_ok = True  # since the queue was last empty
+        self.countdown: CountdownDialog | None = None
+        self.jobs.window_opened = self._add_when_done
         self.temp = TempStore(temp_root)
         self.editing = Editing(self, self.temp)
         self._signals = _Signals()
@@ -423,6 +439,8 @@ class MainWindow(QMainWindow):
         header.setStretchLastSection(True)
         self.view.activated.connect(self._activate)
         self.view.up_requested.connect(self.go_up)
+        self.view.setDragEnabled(True)
+        self.view.drag_requested.connect(self._drag_out)
         self.view.selectionModel().selectionChanged.connect(lambda *_: self._update_selection())
         self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.view.customContextMenuRequested.connect(self._context_menu)
@@ -487,6 +505,7 @@ class MainWindow(QMainWindow):
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 1)
         layout.addWidget(splitter, 1)
+        layout.addWidget(self.queue)
         self.setCentralWidget(central)
 
         self.status = QLabel()
@@ -679,6 +698,25 @@ class MainWindow(QMainWindow):
         ):
             action.setIconText(short)
             action.setIcon(toolbar_icon(icon, theme, fallback))
+        self.copy_files_action = QAction(self.tr("Copy files to clipboard"), self)
+        self.copy_files_action.setShortcut(QKeySequence("Ctrl+C"))
+        self.paste_action = QAction(self.tr("Paste files from clipboard"), self)
+        self.paste_action.setShortcut(QKeySequence("Ctrl+V"))
+        self.copy_names_action = QAction(self.tr("Copy full names to clipboard"), self)
+        self.clipboard_actions = [
+            self.copy_files_action,
+            self.paste_action,
+            self.copy_names_action,
+        ]
+        for action, slot in zip(
+            self.clipboard_actions,
+            (self.clipboard.copy, self.clipboard.paste, self.clipboard.copy_names),
+            strict=True,
+        ):
+            action.triggered.connect(lambda _=False, s=slot: s())
+            # Only while the list has focus: text fields keep their own Ctrl+C and Ctrl+V.
+            action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
+            self.view.addAction(action)
         self.commands = [
             self.add_action,
             self.extract_action,
@@ -702,6 +740,7 @@ class MainWindow(QMainWindow):
                 [
                     self.open_action,
                     self.copy_action,
+                    *self.clipboard_actions,
                     self.select_all_action,
                     self.back_action,
                     self.forward_action,
@@ -931,11 +970,26 @@ class MainWindow(QMainWindow):
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.open()
 
+    def _drag_out(self) -> None:
+        """Disk files can be dragged. Qt offers no way to extract on the drop."""
+        if self.in_archive:
+            self.status.setText(self.tr("To take files out, press Ctrl+C and paste them."))
+            return
+        paths = [Path(n.path) for n in self._selected() if isinstance(n, DiskEntry)]
+        if paths:
+            drag = QDrag(self)
+            drag.setMimeData(file_data(paths))
+            drag.exec(Qt.DropAction.CopyAction)
+
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if event.source() is self.view:
+            return
         if any(url.isLocalFile() for url in event.mimeData().urls()):
             event.acceptProposedAction()
 
     def dropEvent(self, event: QDropEvent) -> None:
+        if event.source() is self.view:
+            return
         for url in event.mimeData().urls():
             if url.isLocalFile():
                 event.acceptProposedAction()
@@ -1135,7 +1189,7 @@ class MainWindow(QMainWindow):
             (self.test_action, Capability.TEST, test),
         ):
             action.setVisible(bool(can & needed))
-            action.setEnabled(idle and enabled)
+            action.setEnabled(enabled)  # these wait for a running job
         for action, needed, pattern in (
             (self.repair_action, Capability.REPAIR, ARCHIVE_NAME),
             (self.protect_action, Capability.RECOVERY_RECORD, ARCHIVE_NAME),
@@ -1220,6 +1274,7 @@ class MainWindow(QMainWindow):
         self.context_menu = QMenu(self)
         self.context_menu.addActions(self.commands)
         self.context_menu.addActions(self.edit_actions)
+        self.context_menu.addActions(self.clipboard_actions)
         self.context_menu.addActions([self.repair_action, self.reconstruct_action])
         self.context_menu.popup(self.view.viewport().mapToGlobal(position))
 
@@ -1398,12 +1453,13 @@ class MainWindow(QMainWindow):
         tasks: list[Task],
         entries: list[str] | None,
         then: Callable[[Outcome], None] | None = None,
+        show: Path | None = None,
     ) -> None:
         """Use the open archive's password, asking first if the files need one."""
-        if not tasks or self.jobs.busy:
+        if not tasks or (self.jobs.busy and kind not in QUEUEABLE):
             return
         if not self.in_archive or self.listing is None:
-            self._start(kind, tasks, then)
+            self._start(kind, tasks, then, show)
             return
         wanted = None if entries is None else set(entries)
         locked = any(
@@ -1417,21 +1473,76 @@ class MainWindow(QMainWindow):
             def answer(password: str | None) -> None:
                 if password is not None and self.archive == archive:
                     tasks[0].password = password
-                    self._start(kind, tasks, then)
+                    self._start(kind, tasks, then, show)
 
             self._ask_job_password(os.path.basename(archive), False, answer)
         else:
-            self._start(kind, tasks, then)
+            self._start(kind, tasks, then, show)
 
     def _start(
-        self, kind: str, tasks: list[Task], then: Callable[[Outcome], None] | None = None
+        self,
+        kind: str,
+        tasks: list[Task],
+        then: Callable[[Outcome], None] | None = None,
+        show: Path | None = None,
     ) -> None:
+        job = Pending(kind, tasks, then, self.archive, show)
+        if not self.jobs.busy:
+            self._run(job)
+        elif kind in QUEUEABLE:
+            self.queue.add(job)
+            self.status.setText(self.tr("The job waits for the running one."))
+
+    def _run(self, job: Pending) -> None:
+        if self.countdown is not None:
+            self.countdown.reject()
+        self._then = job.then
+        self._job_archive = job.archive
+        self._show_when_done = job.show
+        self.jobs.start(job.kind, job.tasks)
+        self._update_commands()
+
+    def _add_when_done(self, window: ProgressWindow) -> None:
+        def chosen(action: str) -> None:
+            self.when_done = action
+
+        window.when_done = when_done_box(self.when_done, chosen)  # type: ignore[attr-defined]
+        window.extra.addWidget(window.when_done)  # type: ignore[attr-defined]
+
+    def _next_job(self, outcome: Outcome) -> None:
+        """Start a waiting job, or do what was asked for when all are done."""
+        self._all_ok &= outcome.ok and not outcome.problems
         if self.jobs.busy:
             return
-        self._then = then
-        self._job_archive = self.archive
-        self.jobs.start(kind, tasks)
-        self._update_commands()
+        job = self.queue.take()
+        if job is not None:
+            self._run(job)
+            return
+        action, ok = self.when_done, self._all_ok
+        self.when_done, self._all_ok = "", True
+        if action and ok:
+            self._count_down(action)
+
+    def _count_down(self, action: str) -> None:
+        dialog = CountdownDialog(action, self)
+        self.countdown = dialog
+
+        def finished(result: int) -> None:
+            self.countdown = None
+            dialog.deleteLater()
+            # A changed file that was never put back would be lost by shutting down.
+            if result != QDialog.DialogCode.Accepted or self.editing.check_changes(settle=False):
+                return
+            power = self._power or run_power
+
+            def done(error: object) -> None:
+                if isinstance(error, Exception):
+                    self._tell(self.tr("When done"), self.tr("The system refused the request."))
+
+            self.background.run(lambda: power(action), done)
+
+        dialog.finished.connect(finished)
+        dialog.open()
 
     def _ask_job_password(
         self, name: str, wrong: bool, answer: Callable[[str | None], None]
@@ -1477,6 +1588,7 @@ class MainWindow(QMainWindow):
         self._report(outcome)
         if then is not None:
             then(outcome)
+        self._next_job(outcome)
 
     def _relist(self) -> None:
         """Show what changed, unless the user is already on the way somewhere else."""
@@ -1572,6 +1684,7 @@ class MainWindow(QMainWindow):
 
     def _quit(self) -> None:
         self._quitting = True
+        self.queue.clear()
         if not self.jobs.busy:
             self.close()
             return

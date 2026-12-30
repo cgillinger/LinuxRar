@@ -285,7 +285,7 @@ def test_pause_background_cancel(qtbot, window, backend) -> None:  # type: ignor
     backend.go.clear()
     select(window, "a.rar")
     window.test_action.trigger()
-    assert not window.test_action.isEnabled()
+    assert window.test_action.isEnabled()  # a further job waits for this one
     progress = window.jobs.window
     progress.pause_button.click()
     assert window.jobs.control.paused and "Continue" in progress.pause_button.text()

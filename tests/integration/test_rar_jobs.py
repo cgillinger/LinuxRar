@@ -592,3 +592,15 @@ def test_no_password_means_no_encryption(backend: RarBackend, tmp_path: Path) ->
     pack(backend, archive, src / "two")
     entries = backend.list_archive(archive).entries
     assert len(entries) == 2 and not any(entry.encrypted for entry in entries)
+
+
+def test_add_into_a_folder_of_the_archive(backend: RarBackend, tmp_path: Path) -> None:
+    (tmp_path / "a.txt").write_text("a")
+    (tmp_path / "b.txt").write_text("b")
+    archive = tmp_path / "x.rar"
+    quiet = JobControl()
+    backend.create(CreateOptions(archive, [tmp_path / "a.txt"]), lambda _: None, quiet)
+    options = CreateOptions(archive, [tmp_path / "b.txt"], into="deep/er")
+    assert backend.create(options, lambda _: None, quiet).ok
+    files = {e.path for e in backend.list_archive(archive).entries if not e.is_dir}
+    assert files == {"a.txt", "deep/er/b.txt"}

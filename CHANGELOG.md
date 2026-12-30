@@ -8,6 +8,7 @@
 - View and open files in archives; delete, rename, comment and lock.
 - All of WinRAR's archiving and extraction tabs that make sense on Linux.
 - Optionally keep Linux tags, access lists and sparse files, which RAR drops.
+- Compression profiles, copy and paste of files, a job queue, and sleep or shut down when done.
 - Import a WinRAR key; 40-day evaluation period.
 
 ### Fixed

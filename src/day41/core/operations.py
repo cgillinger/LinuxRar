@@ -82,6 +82,7 @@ class CreateOptions:
     store_owner: bool = False
     threads: int | None = None
     keep_linux_metadata: bool = False  # ADR 0007
+    into: str = ""  # folder inside the archive that receives the sources
 
 
 @dataclass(slots=True)
