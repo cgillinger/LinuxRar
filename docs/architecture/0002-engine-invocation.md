@@ -10,10 +10,17 @@ Status: accepted 2026-12-30. Observations are from RAR 7.30 (trial mode) on Fedo
 - When no password is available, pass `-p-` so the engine cannot prompt.
 
 ## Observed behaviour to handle
-- A wrong password through stdin exits with 12 (read error) after a second
-  prompt, not 11. Exit 11 was seen only with the password in argv.
-- `rar lt` prints names raw. A name containing a newline can imitate a field
-  such as `Name:`. libarchive 3.8.7 returned the same name intact.
+- A wrong password through stdin gives 11 in some runs, and 12 (read error on
+  stdin) when the engine prompts again and meets end of file. Both are handled.
+- Listing a file that is not an archive exits 0; the missing header tells.
+- `rar lt` prints newlines in names raw and other control characters as `\xNN`.
+  A name can hold a complete forged entry that parses cleanly. The names must
+  therefore also equal `rar lb` line by line; on any disagreement libarchive is
+  the second opinion.
+- A damaged archive exits 1 or 3 but may still list entries. They are shown
+  with a warning.
+- The engine expands `*` and `?` in the archive name, with no escape. Such a
+  name is refused when it would match another file.
 - libarchive cannot list archives with encrypted headers, and it failed at the
   end of a multi-volume set.
 - Fedora's `7z` could not open RAR5 archives.

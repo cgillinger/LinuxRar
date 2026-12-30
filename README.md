@@ -1,6 +1,8 @@
+<img src="src/day41/resources/day41.svg" alt="Day 41 icon: a strapped stack of calendar pages showing 41" width="128" align="right">
+
 # Day 41 – native RAR archive manager GUI for Linux
 
-[![Status: planning](https://img.shields.io/badge/status-planning-orange)](#project-status)
+[![Status: early development](https://img.shields.io/badge/status-early%20development-orange)](#project-status)
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux%20x86--64-blue?logo=linux&logoColor=white)](#planned-features)
 [![Primary target: Fedora](https://img.shields.io/badge/primary%20target-Fedora-51A2DA?logo=fedora&logoColor=white)](#planned-features)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
@@ -14,7 +16,7 @@
 >
 > Now it's time again: this Linux version works with your WinRAR key. In fact, it even **REQUIRES** it!
 
-*Still in planning: there is nothing to download yet. See [Project status](#project-status).*
+*Early development: there is nothing to download yet. See [Project status](#project-status).*
 
 ## Why "Day 41"?
 
@@ -42,10 +44,11 @@ It is less mysterious than it sounds:
 
 ## Project status
 
-**Planning. There is no usable application yet.** The feasibility study is under way, and the features below are goals, not working functionality. Watch the repository to follow progress.
+**Early development. There is no release yet.** The first building block works in the source code: browsing folders and looking inside RAR archives, with a layout WinRAR users will recognise. Everything else below is a goal, not working functionality. Watch the repository to follow progress.
 
 ## Planned features
 
+- **Feels like home:** familiar layout, words and keyboard shortcuts for WinRAR users
 - **Full RAR workflow:** create, open, extract, update, rename, test and comment archives
 - **Recovery and repair:** recovery records, recovery volumes, repair of damaged archives and reconstruction of missing volumes
 - **Compression control:** compression levels, large dictionaries, solid archives, multithreading, split volumes and saved profiles

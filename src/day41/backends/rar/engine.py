@@ -1,0 +1,63 @@
+"""Find RARLAB's engine on the user's system. It is never bundled."""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+
+from day41.core.models import ArchiveError, ErrorKind
+from day41.process.runner import run
+
+MINIMUM_SAFE_VERSION = (7, 30)
+_FALLBACK_DIRS = ("~/.local/bin", "/usr/local/bin", "/usr/bin")
+
+
+@dataclass(frozen=True, slots=True)
+class RarEngine:
+    path: Path
+    version: tuple[int, int]
+    can_write: bool
+
+    @property
+    def outdated(self) -> bool:
+        """Older than the release with the latest known security fixes."""
+        return self.version < MINIMUM_SAFE_VERSION
+
+
+def _is_program(path: Path) -> bool:
+    return path.is_file() and os.access(path, os.X_OK)
+
+
+def _find(explicit: Path | None) -> Path:
+    chosen = explicit or os.environ.get("DAY41_RAR")
+    if chosen:
+        # An explicit choice that does not work is an error, not a reason to use another.
+        path = Path(chosen).expanduser().absolute()
+        if _is_program(path):
+            return path
+        raise ArchiveError(ErrorKind.ENGINE_MISSING, f"not an executable file: {path}")
+    for name in ("rar", "unrar"):
+        found = shutil.which(name)
+        if found:
+            return Path(found).absolute()
+        for directory in _FALLBACK_DIRS:
+            path = Path(directory).expanduser() / name
+            if _is_program(path):
+                return path
+    raise ArchiveError(ErrorKind.ENGINE_MISSING, "neither rar nor unrar was found")
+
+
+def locate(explicit: Path | None = None) -> RarEngine:
+    path = _find(explicit)
+    try:
+        result = run([str(path), "-iver"])
+    except OSError as error:
+        raise ArchiveError(ErrorKind.ENGINE_MISSING, f"cannot run {path}: {error}") from error
+    match = re.fullmatch(rb"\s*(\d+)\.(\d+)[^\n]*\s*", result.stdout)
+    if result.exit_code != 0 or match is None:
+        raise ArchiveError(ErrorKind.ENGINE_MISSING, f"{path} did not report a version")
+    version = (int(match[1]), int(match[2]))
+    return RarEngine(path, version, can_write=not path.resolve().name.startswith("unrar"))
