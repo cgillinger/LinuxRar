@@ -1,9 +1,16 @@
 # TODO
 
-1. Foundation and measurement: engine discovery, listing, main window, 200,000-entry benchmark (done; repeat the benchmark on an idle machine)
-2. Daily use: open, extract, create, test, passwords, progress, cancel, license import, evaluation (done; not yet used on a real Wayland desktop)
-3. Recovery: recovery records, recovery volumes, repair, reports
-   - Decide how to extract into a folder the user has replaced with a link; today it is left alone and reported
-4. Remaining RAR features: editing archives, comments, profiles, dictionaries, job queue
-5. Desktop integration and RPM: Dolphin, Nautilus, MIME types, notifications, Swedish and English
-6. Other formats: ZIP, 7z, TAR variants, ISO
+The product goal is full WinRAR parity. The complete checklist, item by item, is
+`docs/research/winrar-parity.md`; tick it only when something works for real.
+
+1. Foundation and measurement (done)
+2. Daily use: open, extract, create, test, license (done)
+3. Recovery: repair, recovery records, recovery volumes (in progress)
+4. Archive editing and the full Add and Extract dialogs
+5. Tools, view and settings
+6. Desktop integration, Swedish, RPM
+7. Other formats: ZIP, 7z, TAR variants, ISO
+
+Open questions
+- Extracting into a folder the user has replaced with a link; today it is left alone and reported
+- Real Wayland desktop and drag and drop are not verified
