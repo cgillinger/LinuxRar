@@ -58,6 +58,10 @@ It is less mysterious than it sounds:
 
 ## FAQ
 
+### Why are you messing about with licenses and all that jazz?
+
+Because this project is specifically for all the people who actually paid for WinRAR. The rest of you can go and use 7-Zip like everybody else.
+
 ### Is there a WinRAR for Linux?
 
 RARLAB publishes RAR for Linux as a command-line program, not as a graphical application. Day 41 is intended to provide an independent graphical interface on top of it.
