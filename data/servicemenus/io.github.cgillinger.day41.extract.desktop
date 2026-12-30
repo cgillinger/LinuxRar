@@ -7,19 +7,19 @@ X-KDE-Protocols=file
 
 [Desktop Action extract]
 Name=Extract files…
-Name[sv]=Extrahera filer…
+Name[sv]=Packa upp filer…
 Icon=io.github.cgillinger.day41
 Exec=day41 --extract -- %F
 
 [Desktop Action extractHere]
 Name=Extract Here
-Name[sv]=Extrahera här
+Name[sv]=Packa upp här
 Icon=io.github.cgillinger.day41
 Exec=day41 --extract-here -- %F
 
 [Desktop Action extractToFolder]
 Name=Extract to a folder named after the archive
-Name[sv]=Extrahera till en mapp med arkivets namn
+Name[sv]=Packa upp till en mapp med arkivets namn
 Icon=io.github.cgillinger.day41
 Exec=day41 --extract-to-folder -- %F
 

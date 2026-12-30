@@ -197,7 +197,7 @@ class Flows:
                     archive = options.archive.resolve()
                     if any(archive.is_relative_to(s.resolve()) for s in options.sources):
                         report.problems.append(
-                            "nothing was moved to the trash: the archive is among the files"
+                            w.tr("nothing was moved to the trash: the archive is among the files")
                         )
                     else:
                         report.problems += trash(options.sources)

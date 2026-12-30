@@ -8,6 +8,7 @@ import sys
 from PySide6.QtWidgets import QApplication
 
 from day41.ui.clipboard import release
+from day41.ui.language import install_language
 from day41.ui.main_window import MainWindow
 from day41.ui.shell import ShellJob, parse_arguments
 
@@ -19,6 +20,7 @@ def main() -> int:
     app.setApplicationName("day41")
     app.setApplicationDisplayName("Day 41")
     app.setDesktopFileName("io.github.cgillinger.day41")
+    install_language(app)
     backend = importlib.import_module("day41.backends.rar.backend").RarBackend()
     license_service = importlib.import_module("day41.license.service").RarLicense()
     window = MainWindow(backend, license_service=license_service)

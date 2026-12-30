@@ -9,6 +9,7 @@
 - All of WinRAR's archiving and extraction tabs that make sense on Linux.
 - Optionally keep Linux tags, access lists and sparse files, which RAR drops.
 - Compression profiles, copy and paste of files, a job queue, and sleep or shut down when done.
+- Swedish user interface.
 - RPM package, menu entry and a Dolphin menu with the usual choices.
 - Import a WinRAR key; a reminder when the 40-day evaluation period is over.
 

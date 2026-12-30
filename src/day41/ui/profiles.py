@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -16,7 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from day41.core.profiles import BOOLS, NAME_LIMIT, ProfileStore, Settings
+from day41.core.profiles import BOOLS, NAME_LIMIT, ProfileStore, Settings, builtin
 from day41.ui.dialogs import _ok_cancel, _plain
 from day41.ui.entry_model import escape_text
 
@@ -130,7 +131,7 @@ class OrganizeDialog(QDialog):
     def _fill(self, row: int) -> None:
         self.list.clear()
         for profile in self.store.profiles:
-            text = escape_text(profile.name)
+            text = escape_text(_shown(profile.name))
             if profile.name == self.store.default:
                 text = self.tr("{name} (default)").format(name=text)
             self.list.addItem(text)
@@ -142,12 +143,14 @@ class OrganizeDialog(QDialog):
         return self.store.profiles[row].name if 0 <= row < len(self.store.profiles) else ""
 
     def _chosen(self) -> None:
-        self.name.setText(self.current())
+        self.name.setText(_shown(self.current()))
         for button in (self.rename_button, self.delete_button, self.default_button):
             button.setEnabled(bool(self.current()))
 
     def _rename(self) -> None:
         old, new, row = self.current(), self.name.text().strip(), self.list.currentRow()
+        if new != old and new == _shown(old):
+            return
         self._save(lambda: self.store.rename(old, new))
         self._fill(row)
 
@@ -161,6 +164,13 @@ class OrganizeDialog(QDialog):
         # A second press removes the default status, as in WinRAR.
         self._save(lambda: self.store.set_default("" if name == self.store.default else name))
         self._fill(row)
+
+
+def _shown(name: str) -> str:
+    """The predefined profiles are stored in English and shown translated."""
+    if name in {profile.name for profile in builtin()}:
+        return QCoreApplication.translate("profiles", name)
+    return name
 
 
 class Profiles:
@@ -191,7 +201,7 @@ class Profiles:
         self.menu.addAction(self.dialog.tr("Organize profiles…"), self.organize)
         self.menu.addSeparator()
         for profile in self.store.profiles:
-            text = escape_text(profile.name).replace("&", "&&")
+            text = escape_text(_shown(profile.name)).replace("&", "&&")
             action = self.menu.addAction(text)
             action.triggered.connect(
                 lambda _=False, s=profile.settings: apply_settings(self.dialog, s)
