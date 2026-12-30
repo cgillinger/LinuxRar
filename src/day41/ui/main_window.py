@@ -72,6 +72,9 @@ from day41.core.operations import (
     ExtractOptions,
     JobControl,
     ProgressCallback,
+    ReconstructReport,
+    RepairOptions,
+    RepairReport,
     Report,
 )
 from day41.core.tree import ArchiveTree, Folder, Node
@@ -88,10 +91,25 @@ from day41.ui.entry_model import (
 )
 from day41.ui.jobs import Background, JobController, Outcome, Task
 from day41.ui.messages import PASSWORD_KINDS, error_text, plain_warnings
+from day41.ui.recovery import (
+    ARCHIVE_NAME,
+    VOLUME_NAME,
+    ProtectDialog,
+    ReconstructResultDialog,
+    RepairDialog,
+    RepairResultDialog,
+)
 
 APP_NAME = "Day 41"
 SEARCH_DELAY_MS = 200
 _MAX_WARNINGS_SHOWN = 5
+_DAMAGE = (
+    ErrorKind.BAD_ARCHIVE,
+    ErrorKind.CHECKSUM,
+    ErrorKind.FATAL,
+    ErrorKind.READ,
+    ErrorKind.WARNING,
+)
 QUIT_WAIT_MS = 5000
 
 Lister = Callable[[str], list[DiskEntry]]
@@ -362,6 +380,10 @@ class MainWindow(QMainWindow):
         self.about_dialog: QDialog | None = None
         self.add_dialog: AddDialog | None = None
         self.extract_dialog: ExtractDialog | None = None
+        self.repair_dialog: RepairDialog | None = None
+        self.protect_dialog: ProtectDialog | None = None
+        self.result_dialog: QDialog | None = None
+        self._repair_target: Path | None = None
         self.message: QMessageBox | None = None
         self.context_menu: QMenu | None = None
         self.file_dialog: QFileDialog | None = None
@@ -431,6 +453,10 @@ class MainWindow(QMainWindow):
         self.details_button.toggled.connect(self.details.setVisible)
         notice_row = QHBoxLayout()
         notice_row.addWidget(self.notice_label, 1)
+        self.repair_button = QPushButton(self.tr("Repair…"))
+        self.repair_button.clicked.connect(lambda _=False: self._repair_offered())
+        self.repair_button.hide()
+        notice_row.addWidget(self.repair_button)
         notice_row.addWidget(self.details_button)
         notice_row.addWidget(close)
         notice_layout = QVBoxLayout(self.notice)
@@ -555,7 +581,28 @@ class MainWindow(QMainWindow):
             self.test_files,
             "Alt+T",
         )
+        self.repair_action = add(
+            self.tr("Repair archive"),
+            "tools-wizard",
+            sp.SP_BrowserReload,
+            self.repair_archive,
+            "Alt+R",
+        )
+        self.protect_action = add(
+            self.tr("Protect archive from damage"),
+            "security-high",
+            sp.SP_DialogSaveButton,
+            self.protect_archive,
+            "Alt+P",
+        )
+        self.reconstruct_action = add(
+            self.tr("Reconstruct missing volumes"),
+            "view-refresh",
+            sp.SP_BrowserReload,
+            self.reconstruct_volumes,
+        )
         for action, short, icon, theme, fallback in (
+            (self.repair_action, self.tr("Repair"), "repair", "tools-wizard", sp.SP_BrowserReload),
             (self.add_action, self.tr("Add"), "add", "list-add", sp.SP_FileIcon),
             (
                 self.extract_action,
@@ -581,6 +628,7 @@ class MainWindow(QMainWindow):
             self.extract_action,
             self.extract_now_action,
             self.test_action,
+            self.protect_action,
         ]
         self.import_action = QAction(self.tr("&Import WinRAR key…"), self)
         self.import_action.triggered.connect(lambda _=False: self.choose_key())
@@ -605,7 +653,10 @@ class MainWindow(QMainWindow):
                 ],
             ),
             (self.tr("&Commands"), self.commands),
-            (self.tr("T&ools"), [self.find_action, self.info_action]),
+            (
+                self.tr("T&ools"),
+                [self.repair_action, self.reconstruct_action, self.find_action, self.info_action],
+            ),
             (self.tr("Option&s"), [self.hidden_action]),
             (self.tr("&Help"), [self.import_action, about]),
         )
@@ -624,6 +675,8 @@ class MainWindow(QMainWindow):
                 self.info_action,
             ]
         )
+        self.repair_separator = toolbar.addSeparator()
+        toolbar.addAction(self.repair_action)
         self.addToolBar(toolbar)
 
     # Loading
@@ -678,11 +731,18 @@ class MainWindow(QMainWindow):
             self._set_notice(f"{escape_text(request.path)}: {result.os_error}")
             self._fall_back(request)
         elif result.other_file:
-            if request.activated is not None and not self.in_archive:
+            damaged = ARCHIVE_NAME.search(request.path) is not None
+            if request.activated is not None and not self.in_archive and not damaged:
                 self._opener(request.activated)
             else:
+                text = (
+                    self.tr("{path} is damaged or is not an archive.")
+                    if damaged
+                    else self.tr("{path} is not an archive.")
+                )
                 self._set_notice(
-                    self.tr("{path} is not an archive.").format(path=escape_text(request.path))
+                    text.format(path=escape_text(request.path)),
+                    repair=Path(request.path) if damaged else None,
                 )
                 self._fall_back(request)
         self.listing_finished.emit()
@@ -691,7 +751,7 @@ class MainWindow(QMainWindow):
         """If the very first open failed, show the folder it was in."""
         parent = os.path.dirname(request.path)
         if not self.cwd and not self.in_archive and parent != request.path:
-            self.open_path(parent)
+            self.open_path(parent, select=os.path.basename(request.path))
 
     def _record(self, request: _Request, current: str | Folder) -> None:
         if request.history == "back" and self._back:
@@ -745,7 +805,12 @@ class MainWindow(QMainWindow):
                 warnings.append(self._no_folder(request.inner))
             else:
                 self.folder = found
-        self._set_notice("\n".join(warnings), "\n".join(technical))
+        damaged = any("damaged" in w for w in listing.warnings)
+        self._set_notice(
+            "\n".join(warnings),
+            "\n".join(technical),
+            repair=Path(request.path) if damaged else None,
+        )
         self._apply_mode()
         self._show_folder()
         self.view.setFocus()
@@ -755,7 +820,12 @@ class MainWindow(QMainWindow):
             self._ask_password(request, error.kind is ErrorKind.WRONG_PASSWORD)
             return
         name = escape_text(os.path.basename(request.path))
-        self._set_notice(f"{name}: {error_text(error.kind)}", escape_text(error.detail[:500]))
+        offer = error.kind in _DAMAGE and ARCHIVE_NAME.search(request.path) is not None
+        self._set_notice(
+            f"{name}: {error_text(error.kind)}",
+            escape_text(error.detail[:500]),
+            repair=Path(request.path) if offer else None,
+        )
         self._fall_back(request)
 
     def _ask_password(self, request: _Request, wrong: bool) -> None:
@@ -777,7 +847,10 @@ class MainWindow(QMainWindow):
         dialog.finished.connect(finished)
         dialog.open()
 
-    def _set_notice(self, text: str, details: str = "") -> None:
+    def _set_notice(self, text: str, details: str = "", repair: Path | None = None) -> None:
+        self._repair_target = repair
+        offer = repair is not None and bool(self._backend.capabilities & Capability.REPAIR)
+        self.repair_button.setVisible(offer)
         self.notice_label.setText(text)
         self.details.setPlainText(details)
         self.details_button.setChecked(False)
@@ -993,6 +1066,14 @@ class MainWindow(QMainWindow):
         ):
             action.setVisible(bool(can & needed))
             action.setEnabled(idle and enabled)
+        for action, needed, pattern in (
+            (self.repair_action, Capability.REPAIR, ARCHIVE_NAME),
+            (self.protect_action, Capability.RECOVERY_RECORD, ARCHIVE_NAME),
+            (self.reconstruct_action, Capability.RECOVERY_VOLUMES, VOLUME_NAME),
+        ):
+            action.setVisible(bool(can & needed))
+            action.setEnabled(idle and self._target(pattern) is not None)
+        self.repair_separator.setVisible(self.repair_action.isVisible())
 
     def _update_status(self) -> None:
         nodes = self.model.rows
@@ -1036,6 +1117,7 @@ class MainWindow(QMainWindow):
     def _context_menu(self, position: QPoint) -> None:
         self.context_menu = QMenu(self)
         self.context_menu.addActions(self.commands)
+        self.context_menu.addActions([self.repair_action, self.reconstruct_action])
         self.context_menu.popup(self.view.viewport().mapToGlobal(position))
 
     def add_files(self) -> None:
@@ -1070,7 +1152,8 @@ class MainWindow(QMainWindow):
 
     def _show_add(self, archive: Path, sources: list[Path], existing: bool) -> None:
         recovery = bool(self._backend.capabilities & Capability.RECOVERY_RECORD)
-        dialog = AddDialog(archive, sources, self.cwd, recovery, existing, self)
+        volumes = bool(self._backend.capabilities & Capability.RECOVERY_VOLUMES)
+        dialog = AddDialog(archive, sources, self.cwd, recovery, existing, self, volumes)
         self.add_dialog = dialog
         hidden_names = existing and self.listing is not None and self.listing.headers_encrypted
         secret = self._password if hidden_names else None
@@ -1197,6 +1280,130 @@ class MainWindow(QMainWindow):
         if not self._backend.can_open(archive):
             raise ArchiveError(ErrorKind.BAD_ARCHIVE)
 
+    # Repair and recovery
+
+    def _target(self, pattern: re.Pattern[str]) -> Path | None:
+        """The one archive a recovery command would work on, judged by name."""
+        if self.in_archive:
+            volume = self.listing is not None and self.listing.volume
+            if pattern is VOLUME_NAME and volume:
+                return Path(self.archive)
+            return Path(self.archive) if pattern.search(self.archive) else None
+        nodes = self._selected()
+        if len(nodes) != 1:
+            return None
+        node = nodes[0]
+        if not isinstance(node, DiskEntry) or node.is_dir or not pattern.search(node.name):
+            return None
+        return Path(node.path)
+
+    def _with_key(self, then: Callable[[], object]) -> None:
+        """For jobs that write: ask for a key once the evaluation is over."""
+
+        def checked() -> None:
+            if self.license_state is not None and not self.license_state.may_write:
+                self._offer_key()
+            elif not self.jobs.busy:
+                then()
+
+        if not self.jobs.busy:
+            self._with_license(checked)
+
+    def repair_archive(self) -> None:
+        target = self._target(ARCHIVE_NAME)
+        if target is not None:
+            self._with_key(lambda: self._show_repair(target))
+
+    def _repair_offered(self) -> None:
+        target = self._repair_target
+        if target is not None:
+            self._with_key(lambda: self._show_repair(target))
+
+    def _show_repair(self, target: Path) -> None:
+        if self.repair_dialog is not None:
+            return
+        dialog = RepairDialog(target, self)
+        self.repair_dialog = dialog
+
+        def finished(result: int) -> None:
+            self.repair_dialog = None
+            dialog.deleteLater()
+            if result != QDialog.DialogCode.Accepted:
+                return
+            options = RepairOptions(target, dialog.destination())
+
+            def run(
+                password: str | None,
+                progress: ProgressCallback,
+                control: JobControl,
+                on_conflict: ConflictCallback,
+            ) -> Report:
+                options.password = password
+                return self._backend.repair(options, progress, control)
+
+            title = self.tr("Repairing {name}").format(name=target.name)
+            self._start_on("repair", Task(title, target.name, run), target)
+
+        dialog.finished.connect(finished)
+        dialog.open()
+
+    def protect_archive(self) -> None:
+        target = self._target(ARCHIVE_NAME)
+        if target is not None:
+            self._with_key(lambda: self._show_protect(target))
+
+    def _show_protect(self, target: Path) -> None:
+        if self.protect_dialog is not None:
+            return
+        dialog = ProtectDialog(target, self)
+        self.protect_dialog = dialog
+        self.background.run(lambda: target.stat().st_size, dialog.set_size)
+
+        def finished(result: int) -> None:
+            self.protect_dialog = None
+            percent = dialog.percent.value()
+            dialog.hide()  # not deleted at once: the size may still be on its way
+            if result != QDialog.DialogCode.Accepted:
+                return
+
+            def run(
+                password: str | None,
+                progress: ProgressCallback,
+                control: JobControl,
+                on_conflict: ConflictCallback,
+            ) -> Report:
+                return self._backend.protect(target, percent, password, progress, control)
+
+            title = self.tr("Adding recovery record to {name}").format(name=target.name)
+            self._start_on("protect", Task(title, target.name, run), target)
+
+        dialog.finished.connect(finished)
+        dialog.open()
+
+    def reconstruct_volumes(self) -> None:
+        target = self._target(VOLUME_NAME)
+        if target is None:
+            return
+
+        def run(
+            password: str | None,
+            progress: ProgressCallback,
+            control: JobControl,
+            on_conflict: ConflictCallback,
+        ) -> Report:
+            return self._backend.reconstruct(target, password, progress, control)
+
+        title = self.tr("Reconstructing volumes of {name}").format(name=target.name)
+        task = Task(title, target.name, run)
+        self._with_key(lambda: self._start_on("reconstruct", task, target))
+
+    def _start_on(self, kind: str, task: Task, target: Path) -> None:
+        """The open archive's password is only ever used on that archive."""
+        if self.in_archive and target == Path(self.archive):
+            self._start_reading(kind, [task], None)
+        else:
+            self._start(kind, [task])
+
     def _start_reading(self, kind: str, tasks: list[Task], entries: list[str] | None) -> None:
         """Use the open archive's password, asking first if the files need one."""
         if not tasks or self.jobs.busy:
@@ -1261,7 +1468,9 @@ class MainWindow(QMainWindow):
             ):
                 self._password = None
         # Show what changed, unless the user is already on the way somewhere else.
-        changed = outcome.kind == "create" or (outcome.kind == "extract" and not self.in_archive)
+        changed = outcome.kind in ("create", "protect", "reconstruct") or (
+            outcome.kind in ("extract", "repair") and not self.in_archive
+        )
         changed = changed and not outcome.cancelled
         if changed and not any(t.is_alive() for t in self._threads):
             if self.in_archive:
@@ -1279,6 +1488,8 @@ class MainWindow(QMainWindow):
         if outcome.cancelled and not outcome.errors and not outcome.problems:
             self.status.setText(self.tr("Cancelled"))
             return
+        if self._report_recovery(outcome.report):
+            return
         if outcome.ok:
             if outcome.kind == "test":
                 self._tell(self.tr("Test"), self.tr("No errors found"))
@@ -1292,6 +1503,21 @@ class MainWindow(QMainWindow):
         details = [escape_text(p) for p in outcome.problems]
         details += [escape_text(e.detail[:500]) for _, e in outcome.errors if e.detail]
         self._tell(self.tr("Problems"), "\n".join(lines), "\n".join(details))
+
+    def _report_recovery(self, report: Report | None) -> bool:
+        dialog: QDialog
+        if isinstance(report, RepairReport):
+            dialog = RepairResultDialog(report, self._show_in_folder, self.open_path, self)
+        elif isinstance(report, ReconstructReport):
+            dialog = ReconstructResultDialog(report, self)
+        else:
+            return False
+        self.result_dialog = dialog
+        dialog.open()
+        return True
+
+    def _show_in_folder(self, folder: Path) -> None:
+        self._opener(DiskEntry(folder.name, str(folder), True))
 
     def _tell(self, title: str, text: str, details: str = "") -> None:
         box = QMessageBox(self)
@@ -1369,8 +1595,8 @@ class MainWindow(QMainWindow):
 
     def _offer_key(self) -> None:
         text = self.tr(
-            "The {days} days of evaluation are over, so creating and changing archives "
-            "needs a key. If you have a WinRAR key, you can import it now.\n\n"
+            "The {days} days of evaluation are over, so creating, changing and repairing "
+            "archives needs a key. If you have a WinRAR key, you can import it now.\n\n"
             "Opening, testing and extracting keep working as before."
         ).format(days=EVALUATION_DAYS)
         self._ask(self.tr("Evaluation period over"), text, self.choose_key, self.tr("&Import key…"))

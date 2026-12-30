@@ -149,6 +149,7 @@ def test_round_trip(backend: RarBackend, tmp_path: Path, options: dict[str, obje
     assert out.ok and out.problems == []
     listing = backend.list_archive(tmp_path / "a.rar")
     assert listing.solid == bool(options.get("solid"))
+    assert not any(entry.encrypted for entry in listing.entries)
     assert listing.recovery_record == ("recovery_percent" in options)
     assert unpack(backend, tmp_path / "a.rar", tmp_path / "out").ok
     assert tree(tmp_path / "out") == tree(tmp_path / "src")

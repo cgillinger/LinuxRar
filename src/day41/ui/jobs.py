@@ -86,7 +86,8 @@ class Task:
 
 @dataclass
 class Outcome:
-    kind: str  # "create", "extract" or "test"
+    kind: str  # "create", "extract", "test", "repair", "reconstruct" or "protect"
+    report: Report | None = None  # of the last task that finished
     files_done: int = 0
     files_skipped: int = 0
     problems: list[str] = field(default_factory=list)
@@ -385,6 +386,7 @@ class JobController(QObject):
             else:
                 outcome.errors.append((task.archive_name, result))
         elif isinstance(result, Report):
+            outcome.report = result
             outcome.files_done += result.files_done
             outcome.files_skipped += result.files_skipped
             prefix = f"{task.archive_name}: " if len(self._queue) > 1 else ""

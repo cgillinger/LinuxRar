@@ -54,6 +54,7 @@ It is less mysterious than it sounds:
 - browse folders and archives in one window, with a layout WinRAR users will recognise
 - create and update RAR archives: compression levels, dictionary, solid, volumes, recovery record, encryption
 - extract everything or selected files, with overwrite prompts, and test archives
+- repair damaged archives, add recovery records and rebuild missing volumes
 - progress with pause and cancel
 - import your WinRAR key, and the 40-day evaluation period
 
