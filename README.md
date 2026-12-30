@@ -93,6 +93,26 @@ python3 -m venv .venv
 
 Because this project is specifically for all the dozens of us who actually paid for WinRAR. The rest of you can go and use 7-Zip like everybody else.
 
+### So what do I actually get for paying?
+
+The right to keep using it, and a clear conscience. We found no secret bonus features.
+
+What the publisher, win.rar GmbH, says:
+
+- Licenses are ["perpetual and valid for a lifetime"](https://www.win-rar.com/license-perpetual-subscription.html). No subscription.
+- After the 40-day trial, using WinRAR without a license is "in violation of our EULA". Yes, even if nothing stops you.
+- Buying one helps "support the further development and customer support".
+- The same page says that staying up to date requires a paid Support & Maintenance Package with 12 months of upgrades and updates. If you have an older license, check with win.rar GmbH what applies to yours.
+- The [license agreement](https://www.rarlab.com/license.htm) lets home users use their license on all computers they own. Business users need one per computer.
+
+What it means in Day 41:
+
+| | With a key | No key, days 1–40 | No key, from day 41 |
+|---|---|---|---|
+| Open, test and extract | Yes | Yes | Yes |
+| Create, change and repair RAR | Yes | Yes | Asks for your key |
+| Title bar | Peace and quiet | "evaluation copy, day N of 40" | "evaluation copy, evaluation period over" |
+
 ### Is there a WinRAR for Linux?
 
 RARLAB publishes RAR for Linux as a command-line program, not as a graphical application. Day 41 is intended to provide an independent graphical interface on top of it.
