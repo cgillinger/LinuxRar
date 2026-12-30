@@ -19,9 +19,10 @@ may be missing here too.
 - [x] Progress with Background, Pause, Cancel
 - [x] License key import and evaluation period
 
-## Stage 3: recovery (in progress)
-- [ ] Repair, Protect (recovery record on an existing archive)
-- [ ] Recovery volumes, reconstruct missing volumes
+## Stage 3: recovery (done)
+- [x] Repair, Protect (recovery record on an existing archive)
+- [x] Recovery volumes, reconstruct missing volumes
+- [ ] Repair volumes one by one, and old `.r00` volume names
 
 ## Stage 4: archive editing and the full Add and Extract dialogs
 - [ ] View with an internal viewer (text, hex); open an archived file in its program

@@ -5,7 +5,7 @@ The product goal is full WinRAR parity. The complete checklist, item by item, is
 
 1. Foundation and measurement (done)
 2. Daily use: open, extract, create, test, license (done)
-3. Recovery: repair, recovery records, recovery volumes (in progress)
+3. Recovery: repair, recovery records, recovery volumes (done)
 4. Archive editing and the full Add and Extract dialogs
 5. Tools, view and settings
 6. Desktop integration, Swedish, RPM

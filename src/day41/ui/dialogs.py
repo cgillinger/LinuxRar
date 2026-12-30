@@ -80,6 +80,7 @@ class AddDialog(QDialog):
         recovery: bool = True,
         existing: bool = False,
         parent: QWidget | None = None,
+        volumes: bool = True,
     ) -> None:
         super().__init__(parent)
         self.sources = sources
@@ -132,6 +133,12 @@ class AddDialog(QDialog):
         row.addWidget(self.volume, 1)
         row.addWidget(self.unit)
         form.addRow(self.tr("Split to volumes, size:"), row)
+        self.recovery_volumes = QSpinBox()
+        self.recovery_volumes.setRange(0, 999)
+        self.recovery_volumes.setEnabled(False)
+        self.volume.textChanged.connect(lambda t: self.recovery_volumes.setEnabled(bool(t.strip())))
+        if volumes:
+            form.addRow(self.tr("Recovery volumes:"), self.recovery_volumes)
         self.mode = QComboBox()
         for text, mode in (
             (self.tr("Add and replace files"), UpdateMode.ADD_REPLACE),
@@ -253,13 +260,16 @@ class AddDialog(QDialog):
     def options(self) -> CreateOptions:
         size = self.dictionary.currentData() * _KB
         password = self.password.text() or None
+        volume_bytes = self._volume_bytes()
+        count = self.recovery_volumes.value() if volume_bytes else 0
         return CreateOptions(
             archive=self.archive_path(),
             sources=list(self.sources),
             level=self.level.currentData(),
             dictionary_bytes=size or None,
             solid=self.solid.isChecked(),
-            volume_bytes=self._volume_bytes(),
+            volume_bytes=volume_bytes,
+            recovery_volumes=count or None,
             recovery_percent=self.percent.value() if self.recovery.isChecked() else None,
             update_mode=UpdateMode(self.mode.currentData()),
             test_after=self.test.isChecked(),

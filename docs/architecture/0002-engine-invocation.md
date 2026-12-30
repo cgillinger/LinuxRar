@@ -26,3 +26,13 @@ Status: accepted 2026-12-30. Observations are from RAR 7.30 (trial mode) on Fedo
 - Fedora's `7z` could not open RAR5 archives.
 - SIGTERM during an update exited 255, left the original archive unchanged and
   removed the temporary file.
+
+## Findings from stages 2 and 3 (RAR 7.30)
+
+- `-p-` means "no password, do not ask" when reading, but when **adding** files
+  it is the password `-`. Never pass it to `a`; a test checks this.
+- Names that are not UTF-8 are left out silently with exit 0, so we refuse them first.
+- `*` and `?` in a source name also match other files; refused when they would.
+- A failed write makes the engine prompt and exit 12; reported as a write error.
+- A refused password exits 6 when listing with `-v`, 13 when updating.
+- `rc` and `r` exit 0 also when they failed or lost data (ADR 0006).

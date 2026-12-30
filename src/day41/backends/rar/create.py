@@ -114,6 +114,10 @@ def _switches(options: CreateOptions, secret: bytes | None) -> list[str]:
         switches.append(f"-v{options.volume_bytes}b")
     if options.recovery_percent is not None:
         switches.append(f"-rr{options.recovery_percent}p")
+    if options.recovery_volumes is not None:
+        if options.volume_bytes is None or options.recovery_volumes < 1:
+            raise ArchiveError(ErrorKind.USAGE, "recovery volumes need an archive in volumes")
+        switches.append(f"-rv{options.recovery_volumes}")
     if options.test_after:
         switches.append("-t")
     # Never "-p-" here: when adding, rar takes it as the password "-".
@@ -159,7 +163,7 @@ def create(
     if options.update_mode is UpdateMode.FRESHEN:
         raise ArchiveError(ErrorKind.NO_FILES, "there is no archive to freshen")
     stem = target.name[:-4] if target.name.lower().endswith(".rar") else target.name
-    part = re.compile(re.escape(stem) + r"\.part\d+\.rar")
+    part = re.compile(re.escape(stem) + r"\.part\d+\.(?:rar|rev)")
     try:
         if options.volume_bytes is not None:
             taken = [name for name in os.listdir(target.parent) if part.fullmatch(name)]

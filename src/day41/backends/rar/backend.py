@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from day41.backends.base import Capability
-from day41.backends.rar import create, extract
+from day41.backends.rar import create, extract, recovery
 from day41.backends.rar.common import check_password, failure, report
 from day41.backends.rar.common import error_kind as error_kind
 from day41.backends.rar.engine import RarEngine, locate, locate_unrar
@@ -25,6 +25,9 @@ from day41.core.operations import (
     ExtractOptions,
     JobControl,
     ProgressCallback,
+    ReconstructReport,
+    RepairOptions,
+    RepairReport,
     Report,
 )
 from day41.license.api import LicenseService
@@ -90,7 +93,8 @@ class RarBackend:
             writes = False
         if not writes:
             return reading
-        return reading | Capability.CREATE | Capability.UPDATE | Capability.RECOVERY_RECORD
+        writing = Capability.CREATE | Capability.UPDATE | Capability.RECOVERY_RECORD
+        return reading | writing | Capability.REPAIR | Capability.RECOVERY_VOLUMES
 
     def _reader(self) -> RarEngine:
         """rar while it may be used, else the free unrar (ADR 0004)."""
@@ -241,15 +245,68 @@ class RarBackend:
             raise failure(result, secret)
         return result
 
+    def _writer(self) -> RarEngine:
+        """rar, for what needs a key from day 41."""
+        engine = self.engine
+        if not engine.can_write:
+            raise ArchiveError(ErrorKind.ENGINE_MISSING, "this needs rar")
+        if not self._license.state().may_write:
+            raise ArchiveError(ErrorKind.USAGE, "license required")
+        return engine
+
     def create(
         self, options: CreateOptions, progress: ProgressCallback, control: JobControl
     ) -> Report:
-        engine = self.engine
-        if not engine.can_write:
-            raise ArchiveError(ErrorKind.ENGINE_MISSING, "creating archives needs rar")
-        if not self._license.state().may_write:
-            raise ArchiveError(ErrorKind.USAGE, "license required")
-        return create.create(engine, options, progress, control)
+        return create.create(self._writer(), options, progress, control)
+
+    def repair(
+        self, options: RepairOptions, progress: ProgressCallback, control: JobControl
+    ) -> RepairReport:
+        secret = check_password(options.password)
+        path = self._existing(options.archive)
+        return recovery.repair(
+            self._writer(),
+            path,
+            options,
+            secret,
+            lambda found: self.list_archive(found, options.password, cancel=control.cancel),
+            self._free_space,
+            progress,
+            control,
+        )
+
+    def reconstruct(
+        self,
+        volume: Path,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> ReconstructReport:
+        secret = check_password(password)
+        return recovery.reconstruct(
+            self._writer(), volume, secret, self._free_space, progress, control
+        )
+
+    def protect(
+        self,
+        archive: Path,
+        percent: int,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        secret = check_password(password)
+        path = self._existing(archive)
+        return recovery.protect(
+            self._writer(),
+            path,
+            percent,
+            secret,
+            lambda found: self.list_archive(found, password, cancel=control.cancel),
+            self._free_space,
+            progress,
+            control,
+        )
 
     def _existing(self, archive: Path) -> Path:
         path = archive.absolute()
