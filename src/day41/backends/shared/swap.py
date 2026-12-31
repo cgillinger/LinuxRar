@@ -53,8 +53,10 @@ def private_copy(
     free: Callable[[Path], int],
     progress: ProgressCallback,
     percent: int = 100,
+    copy: bool = True,
 ) -> Iterator[PrivateCopy]:
-    """``percent`` is the free space needed, relative to the archive's size."""
+    """``percent`` is the free space needed, relative to the archive's size. Without
+    ``copy`` the caller makes the new archive at ``path`` itself."""
     real = Path(os.path.realpath(archive))
     try:
         stage = Path(tempfile.mkdtemp(prefix=".day41-", dir=real.parent))
@@ -65,6 +67,9 @@ def private_copy(
         size = real.stat().st_size
         if free(stage) < size * percent // 100:
             raise ArchiveError(ErrorKind.WRITE, "not enough space to work on a copy")
+        if not copy:
+            yield work
+            return
         with real.open("rb") as source, work.path.open("xb") as target:
             copied, shown = 0, -1
             while block := source.read(_BLOCK):
@@ -82,5 +87,18 @@ def private_copy(
         yield work
     except OSError as error:
         raise ArchiveError(ErrorKind.WRITE, f"{error.strerror}: {error.filename}") from error
+    finally:
+        remove_tree(stage)
+
+
+@contextmanager
+def new_folder(target: Path) -> Iterator[Path]:
+    """A private folder beside a new archive, so that it can be renamed into place."""
+    try:
+        stage = Path(tempfile.mkdtemp(prefix=".day41-", dir=target.parent))
+    except OSError as error:
+        raise ArchiveError(ErrorKind.CREATE, f"{error.strerror}: {target.parent}") from error
+    try:
+        yield stage
     finally:
         remove_tree(stage)

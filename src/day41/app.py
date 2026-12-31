@@ -7,6 +7,7 @@ import sys
 
 from PySide6.QtWidgets import QApplication
 
+from day41.backends.router import Backends
 from day41.ui.clipboard import release
 from day41.ui.language import install_language
 from day41.ui.main_window import MainWindow
@@ -21,7 +22,11 @@ def main() -> int:
     app.setApplicationDisplayName("Day 41")
     app.setDesktopFileName("io.github.cgillinger.day41")
     install_language(app)
-    backend = importlib.import_module("day41.backends.rar.backend").RarBackend()
+    backend = Backends(
+        importlib.import_module("day41.backends.rar.backend").RarBackend(),
+        importlib.import_module("day41.backends.libarchive.backend").LibarchiveBackend(),
+        importlib.import_module("day41.backends.sevenzip.backend").SevenZipBackend(),
+    )
     license_service = importlib.import_module("day41.license.service").RarLicense()
     installer = importlib.import_module("day41.backends.rar.install").RarInstaller()
     window = MainWindow(backend, license_service=license_service, installer=installer)

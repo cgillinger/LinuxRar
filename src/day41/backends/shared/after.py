@@ -36,12 +36,17 @@ def _wipe(path: str) -> None:
         os.close(fd)
 
 
+def _same_time(stored: int | None, now: int, precision_ns: int) -> bool:
+    return stored is not None and stored // precision_ns == now // precision_ns
+
+
 def remove_sources(
     before: Snapshot,
     stored: dict[str, str],
     entries: list[ArchiveEntry],
     wipe: bool,
     time_stored: bool,
+    precision_ns: int = 1,
 ) -> list[str]:
     """Returns what was left and why. ``stored`` maps each source item to its name.
 
@@ -63,7 +68,7 @@ def remove_sources(
             proven = entry is not None and shared[name] == 1
             if proven and entry is not None and stat.S_ISREG(info.st_mode):
                 proven = entry.size == info.st_size and (
-                    not time_stored or entry.mtime_ns == info.st_mtime_ns
+                    not time_stored or _same_time(entry.mtime_ns, info.st_mtime_ns, precision_ns)
                 )
             if not proven or identity(info) != was:
                 kept.append(f"kept, not certainly in the archive as it is: {item!r}")
