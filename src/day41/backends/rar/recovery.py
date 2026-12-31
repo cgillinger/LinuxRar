@@ -27,6 +27,7 @@ from day41.backends.rar.extract import stored_name
 from day41.backends.rar.files import remove_tree, rename_new
 from day41.backends.rar.job import run_engine
 from day41.backends.rar.progress import ProgressParser
+from day41.backends.rar.sandbox import run
 from day41.backends.rar.swap import private_copy
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
@@ -38,7 +39,7 @@ from day41.core.operations import (
     RepairResult,
     Report,
 )
-from day41.process.runner import RunResult, run
+from day41.process.runner import RunResult
 
 Lister = Callable[[Path], ArchiveListing]
 

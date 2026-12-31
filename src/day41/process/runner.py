@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import IO
 
 from day41.core.operations import JobControl
+from day41.process.landlock import Limits, confined
 
 _CHUNK = 65536
 _POLL = 0.05
@@ -77,24 +78,30 @@ def run(
     grace: float = 3.0,
     cwd: str | os.PathLike[str] | None = None,
     control: JobControl | None = None,
+    limits: Limits | None = None,
 ) -> RunResult:
     """Run ``argv`` to completion. ``env`` adds to the inherited environment.
 
     ``control`` cancels and pauses the whole process group; it replaces ``cancel``.
+    ``limits`` is all that the process may reach.
     """
     if control is not None:
         cancel = control.cancel
     if cancel is not None and cancel.is_set():
         return RunResult(-signal.SIGTERM, b"", b"", True)
-    proc = subprocess.Popen(  # noqa: S603 - argument list, no shell
-        list(argv),
-        stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        start_new_session=True,
-        cwd=cwd,
-        env={**os.environ, **(env or {}), "LC_ALL": "C.UTF-8"},
-    )
+
+    def start() -> subprocess.Popen[bytes]:
+        return subprocess.Popen(  # noqa: S603 - argument list, no shell
+            list(argv),
+            stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+            cwd=cwd,
+            env={**os.environ, **(env or {}), "LC_ALL": "C.UTF-8"},
+        )
+
+    proc = start() if limits is None else confined(start, limits)
     out: list[bytes] = []
     err: list[bytes] = []
     cancelled = False

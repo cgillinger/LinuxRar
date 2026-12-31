@@ -19,6 +19,7 @@ from day41.backends.rar.job import run_engine
 from day41.backends.rar.libarchive_names import NamedEntry, read_names
 from day41.backends.rar.listing import ESCAPE, ListingParser, ParsedListing
 from day41.backends.rar.member import COMMENT_LIMIT
+from day41.backends.rar.sandbox import run
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     ConflictCallback,
@@ -33,7 +34,7 @@ from day41.core.operations import (
 )
 from day41.license.api import LicenseService
 from day41.license.service import RarLicense
-from day41.process.runner import RunResult, run
+from day41.process.runner import RunResult
 
 _SIGNATURES = (b"Rar!\x1a\x07\x00", b"Rar!\x1a\x07\x01\x00")
 _SFX_PREFIXES = (b"\x7fELF", b"MZ", b"#!")

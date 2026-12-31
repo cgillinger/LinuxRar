@@ -6,8 +6,10 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import cache
 from typing import Any
 
+import shiboken6
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
@@ -43,15 +45,34 @@ Run = Callable[[str | None, ProgressCallback, JobControl, ConflictCallback], Rep
 AskPassword = Callable[[str, bool, Callable[[str | None], None]], QDialog]
 
 
+class _Relay(QObject):
+    call = Signal(object)
+
+
+@cache
+def _relay() -> _Relay:
+    """Belongs to no window and is never deleted. A thread that emits a signal of an
+    object that Qt is deleting crashes the application. First called in the UI thread."""
+    relay = _Relay()
+    relay.call.connect(lambda function: function(), Qt.ConnectionType.QueuedConnection)
+    return relay
+
+
+def _post(owner: QObject, function: Callable[[], object]) -> None:
+    """From a worker: call ``function`` in the UI thread, unless ``owner`` is gone by then."""
+    try:
+        _relay().call.emit(lambda: function() if shiboken6.isValid(owner) else None)
+    except RuntimeError:  # application is shutting down
+        pass
+
+
 class Background(QObject):
     """Run a blocking call in a thread and hand its outcome to the UI thread."""
-
-    _done = Signal(object, object)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.threads: list[threading.Thread] = []
-        self._done.connect(lambda then, value: then(value), Qt.ConnectionType.QueuedConnection)
+        _relay()
 
     def run(self, function: Callable[[], Any], then: Callable[[Any], None]) -> None:
         """``then`` gets the result, or the exception that was raised."""
@@ -61,10 +82,7 @@ class Background(QObject):
                 value = function()
             except Exception as error:  # a worker must always answer
                 value = error
-            try:
-                self._done.emit(then, value)
-            except RuntimeError:  # application is shutting down
-                pass
+            _post(self, lambda: then(value))
 
         thread = threading.Thread(target=work, daemon=True)
         self.threads = [t for t in self.threads if t.is_alive()]
@@ -177,8 +195,6 @@ class JobController(QObject):
 
     finished = Signal(object)  # Outcome
     status_changed = Signal(str)  # text for the status bar while in the background
-    _asked = Signal(object)
-    _task_done = Signal(object)
 
     def __init__(self, ask_password: AskPassword, parent: QWidget) -> None:
         super().__init__(parent)
@@ -204,8 +220,7 @@ class JobController(QObject):
         self._timer = QTimer(self)
         self._timer.setInterval(UPDATE_MS)
         self._timer.timeout.connect(self._refresh)
-        self._asked.connect(self._on_asked, Qt.ConnectionType.QueuedConnection)
-        self._task_done.connect(self._on_task_done, Qt.ConnectionType.QueuedConnection)
+        _relay()
 
     @property
     def busy(self) -> bool:
@@ -273,7 +288,7 @@ class JobController(QObject):
             if self._sticky is not None:
                 return self._sticky
             question = _Question(conflict, control)
-            self._asked.emit(question)
+            _post(self, lambda: self._on_asked(question))
             while not question.answered.wait(0.05):
                 if control.cancel.is_set():
                     return None
@@ -292,10 +307,7 @@ class JobController(QObject):
                 result = error
             except Exception as error:  # only the type: the text could quote arguments
                 result = ArchiveError(ErrorKind.UNKNOWN, type(error).__name__)
-            try:
-                self._task_done.emit(result)
-            except RuntimeError:  # application is shutting down
-                pass
+            _post(self, lambda: self._on_task_done(result))
 
         self._thread = threading.Thread(target=work, daemon=True)
         self._thread.start()

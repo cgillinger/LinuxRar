@@ -24,6 +24,7 @@ from day41.backends.rar.common import check_password, failure, report
 from day41.backends.rar.engine import RarEngine
 from day41.backends.rar.files import remove_tree, rename_new
 from day41.backends.rar.job import run_engine
+from day41.backends.rar.sandbox import run
 from day41.core.metadata import MEMBER_NAME
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import (
@@ -37,7 +38,6 @@ from day41.core.operations import (
     ProgressCallback,
     Report,
 )
-from day41.process.runner import run
 
 # Per-item trouble: what could be extracted is still delivered.
 _DELIVERED = frozenset({0, 1, 3, 9})

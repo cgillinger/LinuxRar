@@ -6,9 +6,10 @@ import codecs
 import os
 
 from day41.backends.rar.progress import ProgressParser
+from day41.backends.rar.sandbox import run
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import JobControl, ProgressCallback
-from day41.process.runner import RunResult, run
+from day41.process.runner import RunResult
 
 
 def run_engine(

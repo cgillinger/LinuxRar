@@ -282,7 +282,8 @@ def create(
             extra.write_bytes(linux.encode(records))
 
         def call(archive: Path, more: list[str], cwd: str, members: list[str]) -> Report:
-            argv = [str(engine.path), command, *switches, *comment, *more]
+            # The engine's temporary file would else end up among the sources.
+            argv = [str(engine.path), command, *switches, *comment, *more, f"-w{archive.parent}"]
             argv += ["-@", "--", str(archive), *members]
             result, done = run_engine(argv, stdin, cwd, progress, control)
             # 10: nothing needed doing, which these two modes are content with.

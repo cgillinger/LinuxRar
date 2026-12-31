@@ -11,6 +11,7 @@ import pytest
 from day41.backends.rar.backend import RarBackend
 from day41.backends.rar.engine import RarEngine, locate
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
+from day41.process.landlock import confined
 
 pytestmark = pytest.mark.engine
 
@@ -195,18 +196,18 @@ def test_password_not_in_cmdline(
     archive = make(engine, tmp_path, {"f": b"x"}, "-hp", stdin=f"{PASSWORD}\n{PASSWORD}\n")
     seen: list[bytes] = []
 
-    class Spy(subprocess.Popen):  # type: ignore[type-arg]
-        def __init__(self, *args, **kwargs) -> None:
-            super().__init__(*args, **kwargs)
-            # The password is not yet written, so the engine is still running.
-            # It can read as empty for an instant while exec is finishing.
-            deadline = time.monotonic() + 5
-            cmdline = b""
-            while not cmdline and time.monotonic() < deadline:
-                cmdline = Path(f"/proc/{self.pid}/cmdline").read_bytes()
-            seen.append(cmdline)
+    def spy(start, limits):  # type: ignore[no-untyped-def]
+        process = confined(start, limits)
+        # The password is not yet written, so the engine is still running.
+        # It can read as empty for an instant while exec is finishing.
+        deadline = time.monotonic() + 5
+        cmdline = b""
+        while not cmdline and time.monotonic() < deadline:
+            cmdline = Path(f"/proc/{process.pid}/cmdline").read_bytes()
+        seen.append(cmdline)
+        return process
 
-    monkeypatch.setattr(subprocess, "Popen", Spy)
+    monkeypatch.setattr("day41.process.runner.confined", spy)
     backend.list_archive(archive, PASSWORD)
     assert len(seen) == 2
     for cmdline in seen:

@@ -67,6 +67,7 @@ def write_extra(
     else:
         argv = [str(engine.path), "d", *_SWITCHES, *password]
         stdin = secret
+    argv.append(f"-w{stage}")  # the only folder where it may put its temporary file
     result, _ = run_engine(
         [*argv, "--", str(archive), MEMBER_NAME], stdin, folder, _ignore, control
     )
