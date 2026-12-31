@@ -48,7 +48,7 @@ It is less mysterious than it sounds:
 
 ## What is Day 41?
 
-**Day 41 is a native graphical archive manager for Linux that creates, extracts, encrypts and repairs RAR archives using RARLAB's official `rar` command-line engine.** It is meant for people who own a WinRAR license, have moved to Linux, and want a desktop application without Wine or Windows binaries.
+**Day 41 is a native graphical archive manager for Linux that creates, extracts, encrypts and repairs RAR archives using RARLAB's official `rar` command-line engine.** It also handles ZIP, 7z, TAR and other common formats, without `rar`. It is meant for people who own a WinRAR license, have moved to Linux, and want a desktop application without Wine or Windows binaries.
 
 ## What it does
 
@@ -56,10 +56,10 @@ It is less mysterious than it sounds:
 - **Create and update:** compression levels, dictionary size, solid archives, volumes, exclusions and saved profiles
 - **Other formats too:** creates ZIP, 7z and TAR (GZ, BZ2, XZ, ZST), changes ZIP, and opens ISO, CAB, ARJ, LZH, CPIO, DEB and RPM. These need no `rar` and no license. [Details](docs/architecture/0011-other-formats.md).
 - **Extract and test:** everything or selected files, with overwrite prompts, pause and cancel
-- **Work inside archives:** view, open, edit, delete, rename, comment, lock, copy and paste
-- **Repair:** recovery records, recovery volumes, repair of damaged archives and rebuilding of missing volumes, with a plain answer to what was saved
-- **Sandbox:** `rar` and the programs for other formats can only reach what it needs for the job (Linux 6.2 or later), so a malicious archive that you open or extract cannot change your other files. [How it works and its limits](docs/architecture/0010-sandbox.md).
-- **Encryption:** AES-256, with file names too if you like. Passwords stay out of process lists and logs. Day 41 can make a password of random words that you can remember, and warns about ones that are easy to guess.
+- **Work inside archives:** view, open, edit, delete, rename, comment, lock, copy and paste (RAR; ZIP has all but lock; other formats can be viewed and copied from)
+- **Repair (RAR):** recovery records, recovery volumes, repair of damaged archives and rebuilding of missing volumes, with a plain answer to what was saved
+- **Sandbox:** `rar` and the programs for other formats can only reach what they need for the job (Linux 6.2 or later), so a malicious archive that you open or extract cannot change your other files. [How it works and its limits](docs/architecture/0010-sandbox.md).
+- **Encryption:** AES-256 for RAR, ZIP and 7z. RAR and 7z can hide the file names too. Passwords stay out of process lists and logs. Day 41 can make a password of random words that you can remember, and warns about ones that are easy to guess.
 - **Better than plain RAR on Linux:** can keep file tags, extra permissions and sparse files, which `rar` drops without a word
 - **Your own license:** imports your existing WinRAR key (`rarreg.key`)
 - **Desktop:** application menu and a right-click menu in KDE's Dolphin
@@ -81,7 +81,7 @@ The goal is everything WinRAR does that makes sense on Linux. The [checklist](do
 
 ### Install the RPM (Fedora)
 
-The package adds Day 41 to the application menu and a "Day 41" submenu to Dolphin's right-click menu. It does not include RARLAB's `rar`. If you do not have it, Day 41 opens RARLAB's download page for you at the first start, finds the file you downloaded, shows you RARLAB's license, and installs it in your home folder if you accept. You can also download "RAR for Linux" from [rarlab.com](https://www.rarlab.com/download.htm) yourself and copy `rar` and `unrar` to `/usr/local/bin` or `~/.local/bin`.
+The package adds Day 41 to the application menu and a "Day 41" submenu to Dolphin's right-click menu. It does not include RARLAB's `rar`, which is only needed for RAR archives. If you do not have it, Day 41 opens RARLAB's download page for you at the first start, finds the file you downloaded, shows you RARLAB's license, and installs it in your home folder if you accept. You can also download "RAR for Linux" from [rarlab.com](https://www.rarlab.com/download.htm) yourself and copy `rar` and `unrar` to `/usr/local/bin` or `~/.local/bin`.
 
 Download the `.rpm` file from [the releases page](https://github.com/cgillinger/day41/releases) and install it:
 
