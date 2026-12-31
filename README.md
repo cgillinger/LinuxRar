@@ -17,7 +17,7 @@
 >
 > Now it's time again: this Linux version works with your WinRAR key. In fact, it even **requires** it! (like old WinRAR did)
 
-***The first public beta is out:** [download the RPM for Fedora](https://github.com/cgillinger/day41/releases) or [run it from source](#run-it-from-source).*
+**The first public beta is out:** [download the RPM for Fedora](https://github.com/cgillinger/day41/releases) or [run it from source](#run-it-from-source).
 
 ![Day 41 showing the contents of a RAR archive, with the buttons Add, Extract To, Test, Find and Info](docs/images/main-window.png)
 
