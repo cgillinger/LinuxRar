@@ -428,12 +428,12 @@ def test_a_wrong_gzip_checksum_is_found(backend: Backends, tree: Path, tmp_path:
 
 def test_what_came_before_the_damage_is_kept(backend: Backends, tree: Path, tmp_path: Path) -> None:
     archive = tmp_path / "ut.tar"
-    make(backend, archive, tree)
+    make(backend, archive, tree / "ä ö.txt", tree / "sub" / "b.bin")
     archive.write_bytes(archive.read_bytes()[: archive.stat().st_size // 2])
     result = unpack(backend, archive, tmp_path / "ut", delete_archive=True)
     assert not result.ok
-    assert result.files_done > 0
-    assert not (tmp_path / "ut/mapp å/sub/b.bin").exists()
+    assert result.files_done == 1
+    assert not (tmp_path / "ut/sub/b.bin").exists()
     assert archive.exists()
 
 
