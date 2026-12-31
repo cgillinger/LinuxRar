@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from itertools import count
 from pathlib import Path
 
+from day41.core.formats import CREATABLE
+
 _LIMIT = 256 * 1024
 NAME_LIMIT = 100
 _TEXT_LIMIT = 4096
@@ -51,7 +53,7 @@ NUMBERS = {
     "paths": (1, 100),
     "version_count": (0, 9999),
 }
-TEXTS = ("volume", "exclude", "store_only", "mask", "delete_mode")
+TEXTS = ("volume", "exclude", "store_only", "mask", "delete_mode", "format")
 
 Settings = dict[str, "bool | int | str"]
 
@@ -86,6 +88,9 @@ def clean_settings(raw: object) -> Settings:
         elif key in NUMBERS and type(value) is int:
             low, high = NUMBERS[key]
             if low <= value <= high:
+                found[key] = value
+        elif key == "format":
+            if any(value == f.name for f in CREATABLE):
                 found[key] = value
         elif key in TEXTS and isinstance(value, str) and len(value) <= _TEXT_LIMIT:
             found[key] = value

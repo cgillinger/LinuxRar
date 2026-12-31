@@ -7,6 +7,7 @@ from PySide6.QtCore import QMimeData, QUrl
 from PySide6.QtWidgets import QApplication
 
 from day41.backends.base import Capability
+from day41.core.formats import RAR, Format
 from day41.core.models import ArchiveEntry, ArchiveListing
 from day41.core.operations import Report
 from day41.ui import clipboard
@@ -15,6 +16,13 @@ from day41.ui.main_window import MainWindow
 
 class Fake:
     capabilities = Capability.LIST | Capability.EXTRACT | Capability.UPDATE | Capability.CREATE
+
+    def abilities(self, format_name: str) -> Capability:
+        return self.capabilities
+
+    @property
+    def creatable(self) -> tuple[Format, ...]:
+        return (RAR,) if self.capabilities & Capability.CREATE else ()
 
     def can_open(self, archive):  # type: ignore[no-untyped-def]
         return archive.suffix == ".rar"

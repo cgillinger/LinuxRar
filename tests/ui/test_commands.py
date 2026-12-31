@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QMessageBox
 
 from day41.backends.base import Capability
+from day41.core.formats import RAR, Format
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import Conflict, Overwrite, Progress, Report, UpdateMode
 from day41.license.api import LicenseState
@@ -27,6 +28,13 @@ class Fake:
         | Capability.UPDATE
         | Capability.RECOVERY_RECORD
     )
+
+    def abilities(self, format_name: str) -> Capability:
+        return self.capabilities
+
+    @property
+    def creatable(self) -> tuple[Format, ...]:
+        return (RAR,) if self.capabilities & Capability.CREATE else ()
 
     def __init__(self) -> None:
         self.go = threading.Event()

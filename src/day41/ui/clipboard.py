@@ -101,7 +101,7 @@ class Clipboard:
             paths = [Path(n.path) for n in nodes if isinstance(n, DiskEntry)]
             QApplication.clipboard().setMimeData(file_data(paths))
             return
-        if w.jobs.busy or not w._backend.capabilities & Capability.EXTRACT:
+        if w.jobs.busy or not w.can() & Capability.EXTRACT:
             return
         archive, base = Path(w.archive), w.folder.path
         entries = w._stored_paths([n for n in nodes if isinstance(n, Node)])
@@ -157,7 +157,7 @@ class Clipboard:
             return
         if w.in_archive:
             locked = w.listing is not None and w.listing.locked
-            if w._backend.capabilities & Capability.UPDATE and not locked:
+            if w.can() & Capability.UPDATE and not locked:
                 w.flows.paste_into_archive(sources, w.folder.path)
             return
         if not w.cwd:

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 from collections.abc import Sequence
 from enum import Enum
 from pathlib import Path
@@ -15,13 +16,16 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer
 
 from day41.backends.base import Capability
+from day41.core.formats import RAR, stem
 from day41.core.models import ErrorKind
 from day41.core.operations import CreateOptions
 from day41.ui.entry_model import escape_text
-from day41.ui.flows import one_per_set, suggested_archive
+from day41.ui.flows import one_per_set, suggested_archive, takes_files
 from day41.ui.jobs import Outcome
 from day41.ui.main_window import MainWindow
 from day41.ui.messages import error_text
+
+_RAR_NAME = re.compile(r"\.(rar|r\d\d|rev|cbr|exe)$", re.IGNORECASE)
 
 
 class Action(Enum):
@@ -95,7 +99,12 @@ class ShellJob(QObject):
             return
         self._started = True
         installer = self.w.installer
-        if installer is not None and installer.supported() and installer.missing():
+        if (
+            installer is not None
+            and installer.supported()
+            and installer.missing()
+            and self._concerns_rar()
+        ):
             self.w.offer_engine(self._go)
         else:
             self._go(False)
@@ -107,7 +116,11 @@ class ShellJob(QObject):
             if installed and self.files:  # opening it failed without the engine
                 self.w.open_path(self.files[0])
             # Without rar most buttons are grey; say why.
-            elif not self._can_create() and (self.w.notice.isHidden() or not self._any_engine()):
+            elif (
+                not any(f.name == RAR.name for f in self.w._backend.creatable)
+                and self._concerns_rar()
+                and (self.w.notice.isHidden() or not self._any_engine())
+            ):
                 self.w.tell_engine_missing()
             return
         files, action = self.files, self.action
@@ -125,6 +138,15 @@ class ShellJob(QObject):
                 self._run(action, found)
 
         self.w.background.run(look, looked)
+
+    def _concerns_rar(self) -> bool:
+        """Whether to bring up the rar engine: not for work on other formats only."""
+        # RAR is what gets created, and a plain start or a folder is about no format.
+        if self.action in (Action.ADD, Action.ADD_TO_NAME):
+            return True
+        if self.action is None and (not self.files or str(self.files[0]) == self.w.cwd):
+            return True
+        return any(_RAR_NAME.search(path.name) for path in self.files)
 
     def _any_engine(self) -> bool:
         return self.w.installer is None or not self.w.installer.missing()
@@ -155,9 +177,11 @@ class ShellJob(QObject):
             return
         sources = [path for path, _ in found]
         folder = sources[0].parent
-        target = suggested_archive(found, str(folder))
+        creatable = w._backend.creatable
+        target = suggested_archive(found, str(folder), creatable)
         while target in sources:  # never add an archive to itself
-            target = target.with_name(f"{target.stem}_new.rar")
+            bare = stem(target.name)
+            target = target.with_name(f"{bare}_new{target.name[len(bare) :]}")
         if action is Action.ADD:
             w.flows._show_add(target, sources, existing=False, abandoned=self._close)
             return
@@ -166,8 +190,10 @@ class ShellJob(QObject):
             w.flows._create([CreateOptions(target, sources)], lock=False, to_trash=False)
 
         def looked(exists: object) -> None:
-            if exists is True:
+            if exists is True and takes_files(target.name):
                 w.flows.confirm_existing(target.name, create, self._close)
+            elif exists is True:
+                w.flows.refuse_existing(target.name, self._close)
             elif exists is False:
                 create()
 

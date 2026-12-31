@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from day41.core.formats import stem
 from day41.core.operations import (
     Conflict,
     Decision,
@@ -68,8 +69,8 @@ class _PathEdit(QLineEdit):
 
 def default_name(archive: Path) -> str:
     """The folder name an archive suggests."""
-    stem = re.sub(r"(\.part\d+)?\.(rar|exe)$", "", archive.name, flags=re.IGNORECASE)
-    return f"{archive.name}.extracted" if stem in ("", ".", "..", archive.name) else stem
+    bare = re.sub(r"(\.part\d+)?\.exe$", "", stem(archive.name), flags=re.IGNORECASE)
+    return f"{archive.name}.extracted" if bare in ("", ".", "..", archive.name) else bare
 
 
 def subfolders(path: str) -> list[str]:
