@@ -96,6 +96,7 @@ from day41.ui.entry_model import (
     format_size,
     theme_icon,
 )
+from day41.ui.find import FindDialog
 from day41.ui.flows import Flows, one_per_set
 from day41.ui.jobs import Background, JobController, Outcome, ProgressWindow, Task
 from day41.ui.messages import PASSWORD_KINDS, error_text, plain_warnings
@@ -407,6 +408,7 @@ class MainWindow(QMainWindow):
         self._forward: list[str | Folder] = []
         self.password_dialog: PasswordDialog | None = None
         self.info_dialog: QDialog | None = None
+        self.find_dialog: FindDialog | None = None
         self.about_dialog: QDialog | None = None
         self.add_dialog: AddDialog | None = None
         self.extract_dialog: ExtractDialog | None = None
@@ -606,7 +608,7 @@ class MainWindow(QMainWindow):
             self.tr("Find"),
             "edit-find",
             sp.SP_FileDialogContentsView,
-            lambda: self.search.setFocus(),
+            self.show_find,
             "F3",
         )
         self.info_action = add(
@@ -848,6 +850,24 @@ class MainWindow(QMainWindow):
             thread.join(timeout)
         self.jobs.wait(timeout)
         self.background.wait(timeout)
+        if self.find_dialog is not None:
+            self.find_dialog.background.wait(timeout)
+
+    def show_find(self) -> None:
+        if self.find_dialog is None:
+            self.find_dialog = FindDialog(self)
+        dialog = self.find_dialog
+        if not dialog.isVisible():
+            dialog.prepare()
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def stop_finding(self) -> None:
+        """Before quitting: an engine unpacking for a search must end."""
+        if self.find_dialog is not None:
+            self.find_dialog.stop()
+            self.find_dialog.background.wait(2.0)
 
     def _on_done(self, result: _Result) -> None:
         request = result.request
@@ -945,7 +965,7 @@ class MainWindow(QMainWindow):
             repair=Path(request.path) if damaged else None,
         )
         self._apply_mode()
-        self._show_folder()
+        self._show_folder(request.select)
         self.view.setFocus()
 
     def _show_error(self, request: _Request, error: ArchiveError) -> None:
@@ -973,7 +993,9 @@ class MainWindow(QMainWindow):
             if generation != self._generation:
                 return
             if result == QDialog.DialogCode.Accepted:
-                self.open_path(request.path, inner=request.inner, password=password)
+                self.open_path(
+                    request.path, inner=request.inner, password=password, select=request.select
+                )
             else:
                 self._fall_back(request)
 
@@ -1165,7 +1187,6 @@ class MainWindow(QMainWindow):
         inside = self.in_archive
         for column in (PACKED, CHECKSUM):
             self.view.setColumnHidden(column, not inside)
-        self.find_action.setEnabled(inside)
         self.info_action.setEnabled(inside)
         self.search.setEnabled(inside)
         self._update_title()
@@ -1767,6 +1788,9 @@ class MainWindow(QMainWindow):
                 event.ignore()
             else:
                 self.editing.timer.stop()
+                self.stop_finding()
+                if self.find_dialog is not None:
+                    self.find_dialog.close()
                 self.temp.close()
                 event.accept()
             return
@@ -1780,6 +1804,7 @@ class MainWindow(QMainWindow):
 
     def _quit(self) -> None:
         self._quitting = True
+        self.stop_finding()
         self.queue.clear()
         if not self.jobs.busy:
             self.close()
