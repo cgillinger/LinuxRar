@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from day41.ui.add_dialog import AddDialog
 
 _COMBOS = {
+    "format": "format",  # first: the format decides what the others can be
     "level": "level",
     "dictionary": "dictionary",
     "unit": "unit",
@@ -54,7 +55,9 @@ def apply_settings(dialog: AddDialog, settings: Settings) -> None:
     """Through the widgets, so that the dialog's own rules still hold."""
     for key, name in _COMBOS.items():
         combo = getattr(dialog, name)
-        index = combo.findData(settings[key]) if key in settings else -1
+        # A format that isn't offered is not found; an existing archive keeps its own.
+        usable = key in settings and not (dialog.existing and key == "format")
+        index = combo.findData(settings[key]) if usable else -1
         if index >= 0:
             combo.setCurrentIndex(index)
     for key, name in _LINES.items():
@@ -69,7 +72,7 @@ def apply_settings(dialog: AddDialog, settings: Settings) -> None:
         if key in settings and not (dialog.existing and key in ("each", "by_mask")):
             box.setChecked(bool(settings[key]))
     # Last: a profile must not delete files that the other settings leave out.
-    dialog._allow_delete()
+    dialog._update_state()
 
 
 class SaveProfileDialog(QDialog):

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from day41.backends.base import Capability
 from day41.core.disk import DiskEntry
+from day41.core.formats import RAR, Choice, Format, by_name
 from day41.core.operations import (
     ConflictCallback,
     CreateOptions,
@@ -31,10 +32,17 @@ if TYPE_CHECKING:
     from day41.ui.main_window import MainWindow
 
 
+# "name.7z.001" and "name.zip.001": the name, then the number.
+_SPLIT = re.compile(r"(.*\.(?:7z|zip))\.(\d{3})", re.IGNORECASE)
+
+
 def volume_set(archive: Path) -> list[Path]:
     """Blocking. All files of the set that ``archive`` belongs to, judged by name."""
     part = re.fullmatch(r"(.*)\.part\d+\.rar", archive.name, re.IGNORECASE)
-    if part:
+    split = _SPLIT.fullmatch(archive.name)
+    if split:
+        pattern = re.escape(split[1]) + r"\.\d{3}"
+    elif part:
         pattern = re.escape(part[1]) + r"\.part\d+\.rar"
     elif archive.name.lower().endswith(".rar"):
         stem = re.escape(archive.name[:-4])
@@ -49,6 +57,7 @@ def one_per_set(archives: list[Path]) -> list[Path]:
     first: dict[object, tuple[int, Path]] = {}
     for path in dict.fromkeys(archives):
         part = re.fullmatch(r"(.*)\.part(\d+)\.rar", path.name, re.IGNORECASE)
+        part = part or _SPLIT.fullmatch(path.name)
         key, number = ((path.parent, part[1]), int(part[2])) if part else (path, 0)
         if key not in first or number < first[key][0]:
             first[key] = number, path
@@ -59,14 +68,23 @@ def clean(report: Report) -> bool:
     return report.ok and not report.problems
 
 
-def suggested_archive(sources: Sequence[tuple[Path, bool]], folder: str) -> Path:
+def suggested_archive(
+    sources: Sequence[tuple[Path, bool]], folder: str, creatable: Sequence[Format]
+) -> Path:
     """Where WinRAR would put (path, is a folder) sources: named after one, else the folder."""
     if len(sources) == 1:
         only, is_dir = sources[0]
         stem = only.name if is_dir else only.stem
     else:
         stem = os.path.basename(folder) or "archive"
-    return Path(folder, f"{stem}.rar")
+    suffix = creatable[0].suffix if creatable else RAR.suffix
+    return Path(folder, f"{stem}{suffix}")
+
+
+def takes_files(name: str) -> bool:
+    """Whether an archive of this name can be added to once it exists."""
+    found = by_name(name)
+    return found is None or bool(found.choices & Choice.UPDATE)
 
 
 class Flows:
@@ -91,7 +109,8 @@ class Flows:
                 return
             found = [(Path(e.path), e.is_dir) for e in entries]
             sources = [path for path, _ in found]
-            self._show_add(suggested_archive(found, w.cwd), sources, existing=False)
+            target = suggested_archive(found, w.cwd, w._backend.creatable)
+            self._show_add(target, sources, existing=False)
 
     def paste_into_archive(self, sources: list[Path], folder: str) -> None:
         """Into the folder of the open archive that the list shows."""
@@ -123,6 +142,19 @@ class Flows:
 
             box.finished.connect(finished)
 
+    def refuse_existing(self, name: str, abandoned: Callable[[], object] | None = None) -> None:
+        """Say that this archive is there already and its format cannot be added to."""
+        w = self.w
+        found = by_name(name)
+        text = w.tr(
+            "{name} already exists, and files cannot be added to a {format} archive. "
+            "Choose another name."
+        ).format(name=escape_text(name), format=found.name if found else "")
+        w._tell(w.tr("Archive exists"), text)
+        if abandoned is not None and w.message is not None:
+            # Only when read: giving up may close the window.
+            w.message.finished.connect(lambda _: abandoned())
+
     def _show_add(
         self,
         archive: Path,
@@ -133,6 +165,11 @@ class Flows:
     ) -> None:
         w = self.w
         can = w._backend.capabilities
+        formats = w._backend.creatable
+        if existing and w.listing is not None:
+            # The listing knows better than the name what an existing archive is.
+            own = tuple(f for f in formats if f.name == w.listing.format_name)
+            formats = own or formats
         dialog = AddDialog(
             archive,
             sources,
@@ -142,6 +179,7 @@ class Flows:
             w,
             bool(can & Capability.RECOVERY_VOLUMES),
             bool(can & Capability.EDIT),
+            formats,
         )
         w.add_dialog = dialog
         hidden = existing and w.listing is not None and w.listing.headers_encrypted
@@ -154,12 +192,12 @@ class Flows:
                 if abandoned is not None:
                     abandoned()
                 return
-            lock, to_trash = dialog.lock.isChecked(), dialog.trash_sources
+            lock, to_trash = dialog.lock_archive, dialog.trash_sources
 
-            def prepare() -> tuple[list[CreateOptions], str]:
+            def prepare() -> tuple[list[CreateOptions], list[str]]:
                 jobs = dialog_jobs
                 taken = [o.archive.name for o in jobs if not existing and o.archive.exists()]
-                return jobs, taken[0] if taken else ""
+                return jobs, taken
 
             # Looking at the sources may hang on a slow mount, so not here.
             dialog_jobs = dialog.all_options()
@@ -180,8 +218,11 @@ class Flows:
 
                 if not taken:
                     go()
-                    return
-                self.confirm_existing(taken, go, abandoned)
+                elif all(takes_files(name) for name in taken):
+                    self.confirm_existing(taken[0], go, abandoned)
+                else:
+                    name = next(n for n in taken if not takes_files(n))
+                    self.refuse_existing(name, abandoned)
 
             w.background.run(prepare, ready)
 

@@ -97,6 +97,8 @@ class Opened:
     stamp: tuple[int, int]
     seen: tuple[int, int]
     unsaved: bool = field(default=False, kw_only=True)  # changed, and not yet put back
+    # Whether its archive could take it back; another one may be open by then.
+    updatable: bool = field(default=True, kw_only=True)
     # How it came out, so that it goes back in no less protected.
     password: str | None = field(default=None, repr=False)
     encrypt_names: bool = False
@@ -189,6 +191,7 @@ class Editing(QObject):
             return
         stored = node.entry.path
         archive = Path(w.archive)
+        updatable = bool(w.can() & w._update_capability)
         made: list[Path] = []
         used: list[str | None] = []
         hidden = w.listing is not None and w.listing.headers_encrypted
@@ -234,7 +237,17 @@ class Editing(QObject):
             if kind == "open":
                 stamp = _stamp(made[0])
                 self.opened.append(
-                    Opened(made[0], archive, stored, stamp, stamp, used[0], hidden, kin)
+                    Opened(
+                        made[0],
+                        archive,
+                        stored,
+                        stamp,
+                        stamp,
+                        used[0],
+                        hidden,
+                        kin,
+                        updatable=updatable,
+                    )
                 )
                 self.timer.start()
             then(made[0], stored)
@@ -273,9 +286,11 @@ class Editing(QObject):
     def check_changes(self, settle: bool = True) -> bool:
         """Offer to put a changed file back. True if a question was opened."""
         w = self.w
-        if self._asking or w.jobs.busy or not w._backend.capabilities & w._update_capability:
+        if self._asking or w.jobs.busy:
             return False
         for item in self.opened:
+            if not item.updatable:
+                continue
             try:
                 now = _stamp(item.path)
             except OSError:  # being saved, or removed

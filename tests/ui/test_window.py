@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QLineEdit
 
 from day41.backends.base import Capability
 from day41.core.disk import DiskEntry, list_folder
+from day41.core.formats import RAR, Format
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.ui.entry_model import CHECKSUM, NAME, PACKED, SIZE, TYPE, escape_text, format_time
 from day41.ui.main_window import MainWindow, gc_paused
@@ -28,6 +29,13 @@ ENTRIES = [
 
 class Fake:
     capabilities = Capability.LIST
+
+    def abilities(self, format_name: str) -> Capability:
+        return self.capabilities
+
+    @property
+    def creatable(self) -> tuple[Format, ...]:
+        return (RAR,) if self.capabilities & Capability.CREATE else ()
 
     def __init__(self) -> None:
         self.release = threading.Event()

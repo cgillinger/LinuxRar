@@ -10,6 +10,7 @@ from itertools import chain, count
 from pathlib import Path
 
 from PySide6.QtCore import QDate, QDateTime, Qt, QTime
+from PySide6.QtGui import QStandardItemModel
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -29,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from day41.core.formats import RAR, Choice, Format, by_name, stem
 from day41.core.metadata import MetadataFinding, find_metadata
 from day41.core.operations import AfterArchiving, CreateOptions, PathMode, UpdateMode
 from day41.core.passwords import MAX_WORDS, MIN_WORDS, WORDS, easy_to_guess, memorable
@@ -84,6 +86,48 @@ def _page(tabs: QTabWidget, title: str) -> QFormLayout:
     return QFormLayout(page)
 
 
+# The CreateOptions fields that each choice stands for.
+_SETTINGS = (
+    (Choice.LEVEL, ("level",)),
+    (Choice.PASSWORD, ("password", "encrypt_names")),
+    (Choice.ENCRYPT_NAMES, ("encrypt_names",)),
+    (Choice.SOLID, ("solid",)),
+    (Choice.THREADS, ("threads",)),
+    (Choice.COMMENT, ("comment",)),
+    (Choice.UPDATE, ("update_mode",)),
+    (
+        Choice.RAR,
+        (
+            "dictionary_bytes",
+            "volume_bytes",
+            "recovery_percent",
+            "recovery_volumes",
+            "keep_versions",
+            "quick_open",
+            "blake2",
+            "identical_as_references",
+            "hard_links",
+            "store_owner",
+            "store_mtime",
+            "store_ctime",
+            "store_atime",
+            "preserve_atime",
+            "store_only",
+            "keep_linux_metadata",
+        ),
+    ),
+)
+
+
+def _suffix_of(name: str, found: Format) -> str:
+    """How the name ends if it is one of this format ("a.tgz" is TAR.GZ), else ""."""
+    if by_name(name) != found:
+        return ""
+    if name.lower().endswith(found.suffix):
+        return name[-len(found.suffix) :]
+    return name[len(stem(name)) :]
+
+
 class CommentEdit(QWidget):
     """Plain text only, typed or loaded from a file."""
 
@@ -137,8 +181,13 @@ class AddDialog(QDialog):
         parent: QWidget | None = None,
         volumes: bool = True,
         lockable: bool = False,
+        formats: tuple[Format, ...] = (RAR,),
     ) -> None:
         super().__init__(parent)
+        self.formats = formats or (RAR,)
+        self._typing = False  # the format is following the name, not the other way
+        self._forced_mtime = False
+        self._findings = ""
         self.sources = sources
         self.folder = folder
         self.existing = existing
@@ -168,8 +217,7 @@ class AddDialog(QDialog):
         tabs = self.tabs.tabBar().sizeHint().width() + margins.left() + margins.right() + 8
         self.setMinimumSize(max(560, tabs), 600)
         self.finished.connect(lambda _: self.cancel_search.set())
-        self._estimate()
-        self._allow_delete()
+        self._update_state()
         self.profiles.apply_default()
         self._preview()
         if sources:
@@ -189,6 +237,16 @@ class AddDialog(QDialog):
         row.addWidget(self.name, 1)
         row.addWidget(browse)
         form.addRow(self.tr("Archive name:"), row)
+        self.format = QComboBox()
+        for found in self.formats:
+            self.format.addItem(found.name, found.name)
+        asked = by_name(archive.name)
+        if asked in self.formats:
+            self.format.setCurrentIndex(self.formats.index(asked))
+        self.format.setEnabled(not self.existing)
+        self.format.currentIndexChanged.connect(lambda _: self._format_chosen())
+        self.name.textChanged.connect(lambda _: self._name_typed())
+        form.addRow(self.tr("Archive format:"), self.format)
         self.profile_row = QHBoxLayout()
         form.addRow(self.profile_row)
         self.level = QComboBox()
@@ -233,7 +291,7 @@ class AddDialog(QDialog):
             (self.tr("Synchronize archive contents"), UpdateMode.SYNCHRONIZE),
         ):
             self.mode.addItem(text, mode.value)
-        self.mode.currentIndexChanged.connect(lambda _: self._allow_delete())
+        self.mode.currentIndexChanged.connect(lambda _: self._update_state())
         form.addRow(self.tr("Update mode:"), self.mode)
         self.delete = QCheckBox(self.tr("Dele&te files after archiving"))
         self.solid = QCheckBox(self.tr("Create &solid archive"))
@@ -242,8 +300,7 @@ class AddDialog(QDialog):
         self.percent.setRange(1, 1000)
         self.percent.setValue(3)
         self.percent.setSuffix(" %")
-        self.percent.setEnabled(False)
-        self.recovery.toggled.connect(self.percent.setEnabled)
+        self.recovery.toggled.connect(lambda _: self._update_state())
         self.test = QCheckBox(self.tr("T&est archived files"))
         self.lock = QCheckBox(self.tr("Loc&k archive"))
         self.lock.setVisible(lockable)
@@ -284,8 +341,7 @@ class AddDialog(QDialog):
         self.show_password = QCheckBox(self.tr("S&how password"))
         self.show_password.toggled.connect(self._toggle)
         self.encrypt_names = QCheckBox(self.tr("Encrypt file &names"))
-        self.encrypt_names.setEnabled(False)
-        self.password.textChanged.connect(lambda t: self.encrypt_names.setEnabled(bool(t)))
+        self.password.textChanged.connect(lambda _: self._update_state())
         inner.addRow(self.tr("Enter password:"), self.password)
         inner.addRow(self.tr("Reenter password:"), self.repeat)
         self.weak = _plain(
@@ -322,8 +378,7 @@ class AddDialog(QDialog):
         form.addRow(group)
         self.recovery_volumes = QSpinBox()
         self.recovery_volumes.setRange(0, 999)
-        self.recovery_volumes.setEnabled(False)
-        self.volume.textChanged.connect(lambda t: self.recovery_volumes.setEnabled(bool(t.strip())))
+        self.volume.textChanged.connect(lambda _: self._update_state())
         if volumes:
             form.addRow(self.tr("Recovery volumes:"), self.recovery_volumes)
         self.links = QCheckBox(self.tr("Store s&ymbolic links as links"))
@@ -374,7 +429,7 @@ class AddDialog(QDialog):
         self.store_only = QLineEdit()
         for edit in (self.exclude, self.store_only):
             edit.setPlaceholderText(self.tr("Masks separated by ;"))
-        self.exclude.textChanged.connect(lambda _: self._allow_delete())
+        self.exclude.textChanged.connect(lambda _: self._update_state())
         form.addRow(self.tr("Files to exclude:"), self.exclude)
         form.addRow(self.tr("Store without compression:"), self.store_only)
         self.paths = QComboBox()
@@ -384,7 +439,7 @@ class AddDialog(QDialog):
             (self.tr("Do not store paths"), PathMode.NONE),
         ):
             self.paths.addItem(text, mode.value)
-        self.paths.currentIndexChanged.connect(lambda _: self._allow_delete())
+        self.paths.currentIndexChanged.connect(lambda _: self._update_state())
         form.addRow(self.tr("File paths:"), self.paths)
         self.each = QCheckBox(self.tr("&Put each file to separate archive"))
         self.each.setEnabled(not self.existing and bool(self.sources))
@@ -409,8 +464,7 @@ class AddDialog(QDialog):
         self.version_count = QSpinBox()
         self.version_count.setRange(0, 9999)
         self.version_count.setSpecialValueText(self.tr("All"))
-        self.version_count.setEnabled(False)
-        self.versions.toggled.connect(self.version_count.setEnabled)
+        self.versions.toggled.connect(lambda _: self._update_state())
         form.addRow(self.versions)
         form.addRow(self.tr("Versions to keep:"), self.version_count)
 
@@ -431,7 +485,7 @@ class AddDialog(QDialog):
             edit.setCalendarPopup(True)
             edit.setEnabled(False)
             box.toggled.connect(edit.setEnabled)
-            box.toggled.connect(lambda _: self._allow_delete())
+            box.toggled.connect(lambda _: self._update_state())
             form.addRow(box, edit)
 
     def _found(self, finding: object) -> None:
@@ -444,20 +498,107 @@ class AddDialog(QDialog):
         )
         found = [text.format(n=n) for n, text in parts if n]
         if found:
-            self.found.setText(
-                self.tr("RAR does not keep everything about these files: {list}.").format(
-                    list=", ".join(found)
-                )
-            )
-            self.found.show()
+            self._findings = self.tr("RAR does not keep everything about these files: {list}.")
+            self.found.setText(self._findings.format(list=", ".join(found)))
+            self._update_state()
+
+    @property
+    def chosen_format(self) -> Format:
+        name = self.format.currentData()
+        return next(f for f in self.formats if f.name == name)
+
+    def _name_typed(self) -> None:
+        asked = by_name(self.name.path())
+        if not self.existing and asked in self.formats and asked != self.chosen_format:
+            self._typing = True
+            self.format.setCurrentIndex(self.formats.index(asked))
+            self._typing = False
+
+    def _format_chosen(self) -> None:
+        if not self._typing and not self.existing:
+            path = self.name.path()
+            if os.path.basename(path):
+                old = by_name(path)
+                end = len(_suffix_of(path, old)) if old else 0
+                self.name.set_path(path[: len(path) - end] + self.chosen_format.suffix)
+        self._update_state()
+        self._preview()
+
+    def _update_state(self) -> None:
+        """Which settings apply. Disabled rather than hidden, so the dialog doesn't jump."""
+        if not hasattr(self, "comment"):  # still being built
+            return
+        has = self.chosen_format.choices
+        rar = bool(has & Choice.RAR)
+        groups: tuple[tuple[Choice, tuple[QWidget, ...]], ...] = (
+            (Choice.LEVEL, (self.level,)),
+            (
+                Choice.PASSWORD,
+                (self.password, self.repeat, self.make, self.words, self.show_password),
+            ),
+            (Choice.SOLID, (self.solid,)),
+            (Choice.THREADS, (self.threads,)),
+            (Choice.COMMENT, (self.comment,)),
+            (Choice.UPDATE, (self.mode,)),
+            (
+                Choice.RAR,
+                (
+                    self.dictionary,
+                    self.volume,
+                    self.unit,
+                    self.recovery,
+                    self.lock,
+                    self.quick,
+                    self.blake2,
+                    self.identical,
+                    self.versions,
+                    self.hard_links,
+                    self.owner,
+                    self.mtime,
+                    self.ctime,
+                    self.atime,
+                    self.preserve,
+                    self.store_only,
+                    self.metadata,
+                ),
+            ),
+        )
+        for choice, widgets in groups:
+            for widget in widgets:
+                widget.setEnabled(bool(has & choice))
+        self.percent.setEnabled(rar and self.recovery.isChecked())
+        self.recovery_volumes.setEnabled(rar and bool(self.volume.text().strip()))
+        self.version_count.setEnabled(rar and self.versions.isChecked())
+        self.encrypt_names.setEnabled(
+            bool(has & Choice.ENCRYPT_NAMES) and bool(self.password.text())
+        )
+        # The other formats always store the modification time.
+        if not rar and not self.mtime.isChecked():
+            self._forced_mtime = True
+            self.mtime.setChecked(True)
+        elif rar and self._forced_mtime:
+            self._forced_mtime = False
+            self.mtime.setChecked(False)
+        items = self.paths.model()
+        if isinstance(items, QStandardItemModel):
+            none = self.paths.findData(PathMode.NONE.value)
+            items.item(none).setEnabled(bool(has & Choice.NO_PATHS))
+            if not has & Choice.NO_PATHS and self.paths.currentIndex() == none:
+                self.paths.setCurrentIndex(self.paths.findData(PathMode.RELATIVE.value))
+        self.found.setVisible(rar and bool(self._findings))
+        self._estimate()
+        self._allow_delete()
+
+    @property
+    def lock_archive(self) -> bool:
+        return self.lock.isChecked() and bool(self.chosen_format.choices & Choice.RAR)
 
     def _allow_delete(self) -> None:
-        if not hasattr(self, "newer"):  # still being built
-            return
+        update = bool(self.chosen_format.choices & Choice.UPDATE)
         safe = not (
             _masks(self.exclude.text()) or self.newer.isChecked() or self.older.isChecked()
         ) and (
-            self.mode.currentData() == UpdateMode.ADD_REPLACE.value
+            (not update or self.mode.currentData() == UpdateMode.ADD_REPLACE.value)
             and self.paths.currentData() != PathMode.NONE.value
         )
         self.delete.setEnabled(safe)
@@ -498,7 +639,7 @@ class AddDialog(QDialog):
     def _estimate(self) -> None:
         """From RARLAB's manual: roughly 7 times the dictionary at 1 GB, less above."""
         size = self.dictionary.currentData() * _KB
-        if not size:
+        if not size or not self.chosen_format.choices & Choice.RAR:
             text = ""
         elif size <= _GB:
             text = self.tr("Memory needed to compress, rough estimate: {size}")
@@ -510,7 +651,12 @@ class AddDialog(QDialog):
         dialog = QFileDialog(self, self.tr("Archive name"))
         dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
         dialog.setOption(QFileDialog.Option.DontConfirmOverwrite)
-        dialog.setNameFilters([self.tr("RAR archives (*.rar)")])
+        filters = [
+            self.tr("{format} archives (*{suffix})").format(format=f.name, suffix=f.suffix)
+            for f in self.formats
+        ]
+        dialog.setNameFilters(filters)
+        dialog.selectNameFilter(filters[self.formats.index(self.chosen_format)])
         dialog.setDirectory(os.path.dirname(self.name.path()) or self.folder)
         dialog.fileSelected.connect(self.name.set_path)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -519,12 +665,16 @@ class AddDialog(QDialog):
     def _with_date(self, path: Path) -> Path:
         if not self.by_mask.isChecked():
             return path
-        return path.with_name(path.name[:-4] + date_text(self.mask_edit.text(), self.now) + ".rar")
+        suffix = _suffix_of(path.name, self.chosen_format)
+        bare = path.name[: len(path.name) - len(suffix)]
+        return path.with_name(bare + date_text(self.mask_edit.text(), self.now) + suffix)
 
     def archive_path(self) -> Path:
         text = os.path.expanduser(self.name.path())
-        if not text.lower().endswith(".rar"):
-            text += ".rar"
+        if self.existing:  # as it is, whatever it is called
+            return Path(self.folder, text)
+        if not _suffix_of(text, self.chosen_format):
+            text += self.chosen_format.suffix
         return self._with_date(Path(self.folder, text))
 
     def _volume_bytes(self) -> int | None:
@@ -538,13 +688,15 @@ class AddDialog(QDialog):
         return size
 
     def problem(self) -> str:
-        if os.path.basename(self.name.path()).lower() in ("", ".rar"):
+        chosen = self.chosen_format
+        if os.path.basename(self.name.path()).lower() in ("", chosen.suffix):
             return self.tr("Enter an archive name.")
-        try:
-            self._volume_bytes()
-        except (ValueError, OverflowError):
-            return self.tr("The volume size is not a valid number.")
-        if self.password.text() != self.repeat.text():
+        if chosen.choices & Choice.RAR:
+            try:
+                self._volume_bytes()
+            except (ValueError, OverflowError):
+                return self.tr("The volume size is not a valid number.")
+        if chosen.choices & Choice.PASSWORD and self.password.text() != self.repeat.text():
             return self.tr("The passwords do not match.")
         return ""
 
@@ -556,7 +708,8 @@ class AddDialog(QDialog):
     def options(self) -> CreateOptions:
         size = self.dictionary.currentData() * _KB
         password = self.password.text() or None
-        volume_bytes = self._volume_bytes()
+        has = self.chosen_format.choices
+        volume_bytes = self._volume_bytes() if has & Choice.RAR else None
         count = self.recovery_volumes.value() if volume_bytes else 0
         after = AfterArchiving.KEEP
         if self.delete.isChecked() and self.delete_mode.currentData() != "trash":
@@ -568,7 +721,7 @@ class AddDialog(QDialog):
                 return None
             return QDateTime(edit.date(), QTime(0, 0)).toSecsSinceEpoch() * 1_000_000_000
 
-        return CreateOptions(
+        options = CreateOptions(
             archive=self.archive_path(),
             sources=list(self.sources),
             level=self.level.currentData(),
@@ -602,13 +755,22 @@ class AddDialog(QDialog):
             threads=self.threads.value() or None,
             keep_linux_metadata=self.metadata.isChecked(),
         )
+        # A disabled widget may still show a choice made for another format.
+        unset = CreateOptions(options.archive, [])
+        for choice, names in _SETTINGS:
+            if not has & choice:
+                for name in names:
+                    setattr(options, name, getattr(unset, name))
+        if not has & Choice.NO_PATHS and options.path_mode is PathMode.NONE:
+            options.path_mode = PathMode.RELATIVE
+        return options
 
     def _separate_name(self, source: Path, folder: Path, taken: set[Path]) -> Path:
         """ "a.txt" gives a.rar, and a.txt.rar if that name is taken."""
         stem = source.name if source.is_dir() else source.stem
         numbered = (f"{source.name}({number})" for number in count(1))
         for name in chain((stem, source.name), numbered):
-            path = self._with_date(folder / f"{name}.rar")
+            path = self._with_date(folder / f"{name}{self.chosen_format.suffix}")
             if path not in taken:
                 break
         return path

@@ -29,7 +29,7 @@ def error_text(kind: ErrorKind) -> str:
             "files too. Nothing was changed. Use a name without * and ?."
         ),
         ErrorKind.ENCODING: (
-            "A file name contains characters that RAR cannot store. Rename the file shown "
+            "A file name contains characters that cannot be stored. Rename the file shown "
             "under details, or leave it out, and try again."
         ),
         ErrorKind.MEMORY: "There was not enough memory.",
@@ -48,6 +48,10 @@ def error_text(kind: ErrorKind) -> str:
             "files rar and unrar to /usr/local/bin or to .local/bin in your home folder. Then "
             "start Day 41 again."
         ),
+        ErrorKind.TOOL_MISSING: (
+            "This format needs a program that is missing: install the package 7zip (7z) or "
+            "libarchive from your distribution."
+        ),
         ErrorKind.UNKNOWN: "Something unexpected went wrong.",
     }
     return _tr(texts[kind])
@@ -65,6 +69,7 @@ def plain_warnings(warnings: Sequence[str]) -> list[str]:
             "Some file names may not be what they seem. Be careful when extracting.",
         ),
         ("control characters", "Some file names contain unusual characters, shown as codes."),
+        ("size unknown", "The size of the file inside is only known once it is extracted."),
         (
             "second reader",
             "Two ways of reading this archive gave different results. Be careful when extracting.",

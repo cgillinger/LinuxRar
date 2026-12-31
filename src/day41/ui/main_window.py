@@ -68,6 +68,7 @@ from PySide6.QtWidgets import (
 from day41 import __version__
 from day41.backends.base import ArchiveBackend, Capability
 from day41.core.disk import DiskEntry, list_folder
+from day41.core.formats import is_document
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     ConflictCallback,
@@ -243,6 +244,8 @@ def _run_job(backend: ArchiveBackend, lister: Lister, request: _Request, signals
         if stat.S_ISDIR(mode):
             request.path = os.path.normpath(request.path)
             result.entries = lister(request.path)
+        elif request.activated is not None and is_document(request.activated.name):
+            result.other_file = True  # a .docx is a ZIP, but it is its program's to open
         elif stat.S_ISREG(mode) and backend.can_open(Path(request.path)):
             with gc_paused():
                 result.listing = backend.list_archive(Path(request.path), password)
@@ -264,6 +267,15 @@ def _run_job(backend: ArchiveBackend, lister: Lister, request: _Request, signals
     except RuntimeError:  # application is shutting down
         pass
 
+
+# For the file dialog. The compressed tars are covered by their last suffix.
+_PATTERNS = " ".join(
+    f"*.{suffix}"
+    for suffix in (
+        "rar zip 7z 001 tar gz tgz bz2 tbz2 tbz xz txz zst tzst lz4 lzma tlz lz z taz "
+        "cab arj lzh lha cpio deb rpm iso xar jar cbz cbr"
+    ).split()
+)
 
 BUY_URL = "https://www.win-rar.com/"
 
@@ -794,6 +806,12 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.repair_action)
         self.addToolBar(toolbar)
 
+    def can(self) -> Capability:
+        """What can be done here: formats differ, so an open archive decides."""
+        if self.listing is not None:
+            return self._backend.abilities(self.listing.format_name)
+        return self._backend.capabilities
+
     # Loading
 
     def open_path(
@@ -964,7 +982,10 @@ class MainWindow(QMainWindow):
 
     def _set_notice(self, text: str, details: str = "", repair: Path | None = None) -> None:
         self._repair_target = repair
-        offer = repair is not None and bool(self._backend.capabilities & Capability.REPAIR)
+        # The notice may be about another file than the archive that is open.
+        about_open = repair is not None and str(repair) == self.archive
+        can = self.can() if about_open else self._backend.capabilities
+        offer = repair is not None and bool(can & Capability.REPAIR)
         self.repair_button.setVisible(offer)
         self.engine_button.setVisible(False)
         self.notice_label.setText(text)
@@ -1005,7 +1026,8 @@ class MainWindow(QMainWindow):
     def _choose_archive(self) -> None:
         dialog = QFileDialog(self, self.tr("Open archive"))
         dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
-        dialog.setNameFilters([self.tr("RAR archives (*.rar)"), self.tr("All files (*)")])
+        archives = self.tr("Archives ({patterns})").format(patterns=_PATTERNS)
+        dialog.setNameFilters([archives, self.tr("All files (*)")])
         dialog.fileSelected.connect(lambda name: self.open_path(name))
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.open()
@@ -1051,7 +1073,7 @@ class MainWindow(QMainWindow):
     def _add_dropped(self, paths: list[Path]) -> None:
         if self.listing is not None and self.listing.locked:
             self._set_notice(error_text(ErrorKind.LOCKED))
-        elif self._backend.capabilities & Capability.UPDATE:
+        elif self.can() & Capability.UPDATE:
             self.flows.paste_into_archive(paths, self.folder.path)
 
     # Navigation
@@ -1103,7 +1125,7 @@ class MainWindow(QMainWindow):
             self.navigate(node)
         elif isinstance(node, DiskEntry):
             self.open_path(node.path, activated=None if node.is_dir else node)
-        elif self._backend.capabilities & Capability.EXTRACT:
+        elif self.can() & Capability.EXTRACT:
             self.editing.open_entry(node)
 
     def address_text(self) -> str:
@@ -1235,7 +1257,7 @@ class MainWindow(QMainWindow):
 
     def _update_commands(self) -> None:
         """No file is touched here: the worker finds out what is an archive."""
-        can = self._backend.capabilities
+        can = self.can()
         inside = self.in_archive
         idle = not self.jobs.busy
         nodes = self._selected()
@@ -1264,7 +1286,7 @@ class MainWindow(QMainWindow):
         self._update_editing(idle)
 
     def _update_editing(self, idle: bool) -> None:
-        can = self._backend.capabilities
+        can = self.can()
         inside = self.in_archive
         nodes = self._selected()
         one_file = len(nodes) == 1 and not nodes[0].is_dir
@@ -1283,7 +1305,11 @@ class MainWindow(QMainWindow):
                 len(nodes) == 1 and (not inside or editable),
             ),
             (self.comment_action, bool(can & Capability.EDIT), inside and editable),
-            (self.lock_action, bool(can & Capability.EDIT), inside and editable),
+            (
+                self.lock_action,
+                bool(can & Capability.LOCK),
+                inside and not locked and bool(can & Capability.LOCK),
+            ),
         ):
             action.setVisible(visible)
             action.setEnabled(idle and enabled)
