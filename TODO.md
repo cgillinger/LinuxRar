@@ -31,6 +31,10 @@ Other formats
 Desktop
 - Sleep is only held back where `org.freedesktop.PowerManagement` exists, as in KDE Plasma. GNOME needs its own call.
 
+Find
+- Searching text in thousands of small packed files is slow: one or two programs are started for each.
+- The filter field for the open archive has no shortcut since F3 opens Find.
+
 File systems
 - NFS, SMB and sshfs are not tested.
 

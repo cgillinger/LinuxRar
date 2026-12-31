@@ -18,7 +18,7 @@ from fnmatch import translate
 from pathlib import Path, PurePosixPath
 from typing import Protocol
 
-from day41.core.formats import is_document
+from day41.core.formats import is_document, stem
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     ConflictCallback,
@@ -38,6 +38,10 @@ _KEEP_FREE = 1024**3
 _SYSTEM = frozenset({"/proc", "/sys", "/dev"})
 _ENCODINGS = ("utf-8", "utf-16-le", "cp1252")
 _LATER_VOLUME = re.compile(r"\.part0*(?:[2-9]|1\d+|[2-9]\d+)\.rar$|\.r\d\d$", re.IGNORECASE)
+# One packed file and nothing else, by its name.
+_SINGLE = re.compile(r"(?<!\.tar)\.(?:gz|bz2|xz|zst|lz4|lzma|lz|z)$", re.IGNORECASE)
+_PROGRAMS = (b"\x7fELF", b"MZ", b"#!")
+_SELF_EXTRACTING = (".sfx", ".exe")
 
 
 class Reader(Protocol):
@@ -282,7 +286,7 @@ class _Search:
             and self.options.archives
             and info.st_size > 0
             and not is_document(item.name)
-            and (volume or self.reader.can_open(Path(item.path)))
+            and (volume or self._opens(item))
         )
         # Text is looked for in what an archive holds, not in its packed bytes.
         raw = regular and not (archive and not self.options.hex.strip())
@@ -292,7 +296,28 @@ class _Search:
             size = info.st_size if regular else 0
             self._hit(Hit(item.path, "", is_dir, size, info.st_mtime_ns))
         if archive and not volume:
+            if _SINGLE.search(item.name):
+                # Its one name is known, and starting a program for each takes long.
+                name = stem(item.name)
+                if not self.wanted(name):
+                    return
+                if self.content is None:
+                    self.summary.searched += 1
+                    self._hit(Hit(item.path, name, mtime_ns=info.st_mtime_ns))
+                    return
             self._archive(item.path, None, "")
+
+    def _opens(self, item: os.DirEntry[str]) -> bool:
+        """Every program could hide an archive behind it. Reading megabytes of each to
+        find out is only worth it for those named like one."""
+        try:
+            with open(item.path, "rb", buffering=0) as stream:
+                program = stream.read(4).startswith(_PROGRAMS)
+        except OSError:
+            return False  # told when its content is asked for
+        if program and not item.name.lower().endswith(_SELF_EXTRACTING):
+            return False
+        return self.reader.can_open(Path(item.path))
 
     def _holds(self, path: str, shown: str) -> bool:
         if self.content is None:
@@ -324,6 +349,9 @@ class _Search:
         except ArchiveError as error:
             self._skip(path, _reason(error.kind))
             return
+        except Exception:  # hostile input: one odd archive must not end the search
+            self._skip(path, Skip.DAMAGED)
+            return
         inside = inside.strip("/")
         found = []
         for entry in listing.entries:
@@ -348,7 +376,11 @@ class _Search:
             self._contents(path, files, password)
 
     def _contents(self, path: str, files: list[ArchiveEntry], password: str | None) -> None:
-        folder = self.new_folder()
+        try:
+            folder = self.new_folder()
+        except OSError:  # no room, or no right to write
+            self._skip(path, Skip.TOO_LARGE)
+            return
         try:
             for batch in self._batches(path, files, folder):
                 self._check()
@@ -413,6 +445,9 @@ class _Search:
             if not full.is_set() and not self.cancel.is_set():
                 self._skip(path, _reason(error.kind))
                 told = True
+        except Exception:  # as when listing
+            self._skip(path, Skip.DAMAGED)
+            told = True
         finally:
             done.set()
             watcher.join()

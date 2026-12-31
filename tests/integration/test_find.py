@@ -173,6 +173,9 @@ def test_single_packed_file(search: Search, tmp_path: Path) -> None:
     (place / "log.txt").write_text("needle")
     subprocess.run(["gzip", str(place / "log.txt")], check=True)
     assert search(place, text="needle") == {"log.txt.gz/log.txt"}
+    assert search(place, names="*.txt") == {"log.txt.gz/log.txt"}
+    assert search(place, names="*.txt", text="needle") == {"log.txt.gz/log.txt"}
+    assert search(place, names="*.gz", text="needle") == set()
 
 
 @pytest.mark.parametrize("suffix", ["zip", "7z"])
@@ -303,3 +306,47 @@ def test_inside_rar_and_its_volumes(tree: Path, tmp_path: Path, solid: bool) -> 
     found = {f for f in search(tree, text="räksmörgås") if ".rar" in f}
     assert found == {"a.part1.rar/sub/old.txt", "a.part1.rar/sub/wide.txt"}
     assert not search.summary.skipped
+
+
+@pytest.mark.parametrize("fails", ["list_archive", "extract"])
+def test_one_odd_archive_does_not_end_the_search(
+    tree: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fails: str
+) -> None:
+    def broken(*_: object, **__: object) -> None:
+        raise ValueError("surprise")
+
+    reader = Hostile([ArchiveEntry("a", size=1)])
+    monkeypatch.setattr(reader, fails, broken)
+    monkeypatch.setattr(reader, "can_open", lambda path: path.suffix == ".zip")
+    (tree / "a.zip").write_bytes(b"x")
+    search = Search(reader, tmp_path / "spare")
+    assert search(tree, text="räksmörgås") == {"sub/old.txt", "sub/wide.txt"}
+    assert search.summary.skipped == [(str(tree / "a.zip"), Skip.DAMAGED)]
+
+
+@pytest.mark.parametrize("suffix", ["zip", "7z"])
+def test_searching_while_archives_are_created(
+    search: Search, backend: Backends, tree: Path, tmp_path: Path, suffix: str
+) -> None:
+    pack(backend, tree / f"a.{suffix}", tree / "sub")
+    source = tmp_path / "noise"
+    source.write_bytes(os.urandom(3_000_000))
+    stop, made = threading.Event(), []
+
+    def work() -> None:
+        while not stop.is_set():
+            made.append(pack(backend, tmp_path / f"{len(made)}.{suffix}", source))
+
+    worker = threading.Thread(target=work)
+    worker.start()
+    try:
+        for _ in range(3):
+            found = search(tree, text="räksmörgås")
+            assert {f"a.{suffix}/sub/old.txt", f"a.{suffix}/sub/wide.txt"} <= found
+            assert not search.summary.skipped
+    finally:
+        stop.set()
+        worker.join()
+    assert made
+    for archive in made:
+        assert backend.test(archive, None, lambda _: None, JobControl()).ok
