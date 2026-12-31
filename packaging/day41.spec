@@ -19,6 +19,9 @@ BuildRequires:  appstream
 
 Requires:       hicolor-icon-theme
 Requires:       shared-mime-info
+# ZIP, TAR, 7z and the other formats.
+Requires:       libarchive
+Requires:       7zip
 # notify-send, for telling when a long job is done.
 Requires:       libnotify
 # For the sound when a job is done; without them the desktop's beep is used.
@@ -30,9 +33,10 @@ Requires:       qt6-qtsvg
 %description
 Day 41 is a graphical interface for creating, opening, extracting, testing and
 repairing RAR archives, with a layout that users of WinRAR will recognise. It
-adds a submenu to Dolphin's context menu.
+also handles ZIP, 7z, TAR and other formats, and adds a submenu to Dolphin's
+context menu.
 
-It needs RARLAB's rar program, which is proprietary software with its own
+RAR needs RARLAB's rar program, which is proprietary software with its own
 license. rar is not part of this package and is not installed with it: download
 "RAR for Linux" from https://www.rarlab.com/download.htm.
 

@@ -78,9 +78,9 @@ Next round:
 - [x] RPM for Fedora (built and installed in a clean Fedora 44 by GitHub Actions)
 
 ## Stage 7: other formats
-- [ ] Create, update and extract ZIP
-- [ ] Extract 7z, TAR, GZ, BZ2, XZ, ZST, ISO and the older formats WinRAR opens
-      (exact list to be checked against the current WinRAR)
+- [x] Create, update and extract ZIP
+- [x] Extract 7z, TAR, GZ, BZ2, XZ, ZST, ISO and the older formats WinRAR opens
+      (ACE is left out; CAB and LZH have not been tried with a sample)
 
 ## Better than WinRAR on Linux
 - [x] Keep tags, comments, access lists and holes in sparse files (ADR 0007)

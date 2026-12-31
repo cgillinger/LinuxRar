@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- ZIP: open, extract, test, create, change and encrypt.
+- 7z and TAR (plain, GZ, BZ2, XZ, ZST): open, extract, test and create.
+- Open and extract ISO, CAB, ARJ, LZH, CPIO, DEB, RPM, XAR and single packed files.
+- The programs that read these formats run in a sandbox like `rar`.
+- Without `rar`, Day 41 still works for everything but RAR.
+
 ## 0.3.1 – 2026-12-31
 
 ### Fixed

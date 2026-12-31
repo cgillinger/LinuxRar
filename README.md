@@ -54,10 +54,11 @@ It is less mysterious than it sounds:
 
 - **Feels like home:** layout, words and keyboard shortcuts that WinRAR users recognise. Folders and archives share one window.
 - **Create and update:** compression levels, dictionary size, solid archives, volumes, exclusions and saved profiles
+- **Other formats too:** creates ZIP, 7z and TAR (GZ, BZ2, XZ, ZST), changes ZIP, and opens ISO, CAB, ARJ, LZH, CPIO, DEB and RPM. These need no `rar` and no license. [Details](docs/architecture/0011-other-formats.md).
 - **Extract and test:** everything or selected files, with overwrite prompts, pause and cancel
 - **Work inside archives:** view, open, edit, delete, rename, comment, lock, copy and paste
 - **Repair:** recovery records, recovery volumes, repair of damaged archives and rebuilding of missing volumes, with a plain answer to what was saved
-- **Sandbox:** `rar` can only reach what it needs for the job (Linux 6.2 or later), so a malicious archive that you open or extract cannot change your other files. [How it works and its limits](docs/architecture/0010-sandbox.md).
+- **Sandbox:** `rar` and the programs for other formats can only reach what it needs for the job (Linux 6.2 or later), so a malicious archive that you open or extract cannot change your other files. [How it works and its limits](docs/architecture/0010-sandbox.md).
 - **Encryption:** AES-256, with file names too if you like. Passwords stay out of process lists and logs. Day 41 can make a password of random words that you can remember, and warns about ones that are easy to guess.
 - **Better than plain RAR on Linux:** can keep file tags, extra permissions and sparse files, which `rar` drops without a word
 - **Your own license:** imports your existing WinRAR key (`rarreg.key`)
@@ -72,7 +73,7 @@ It is less mysterious than it sounds:
 Not there yet:
 
 - the Wizard, searching inside files, and the settings window
-- ZIP, 7z, TAR and other formats
+- volumes for ZIP and 7z, and changing existing 7z and TAR archives (ZIP can be changed)
 - dragging files out of an archive with the mouse (copy and paste works)
 - a right-click menu in GNOME's Files (Nautilus)
 
@@ -97,7 +98,7 @@ sudo dnf install ~/rpms/day41-*.noarch.rpm
 
 ### Run it from source
 
-You need Python 3.12 or later and PySide6. If you do not have RARLAB's `rar`, Day 41 helps you get it.
+You need Python 3.12 or later and PySide6. For formats other than RAR you also need libarchive and `7z` (package `7zip`) from your distribution. If you do not have RARLAB's `rar`, Day 41 helps you get it.
 
 ```sh
 git clone https://github.com/cgillinger/day41.git

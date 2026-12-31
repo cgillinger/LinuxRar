@@ -543,3 +543,42 @@ def test_a_missing_7z_is_said(tmp_path: Path) -> None:
     with pytest.raises(ArchiveError) as caught:
         alone.list_archive(tmp_path / "a.7z")
     assert caught.value.kind is ErrorKind.TOOL_MISSING
+
+
+@pytest.mark.parametrize(
+    ("form", "filters", "shown"),
+    [
+        ("iso9660", "", "ISO"),
+        ("xar", "", "XAR"),
+        ("cpio_newc", "", "CPIO"),
+        ("ustar", "lz4", "TAR.LZ4"),
+        ("ustar", "lzip", "TAR.LZ"),
+        ("ustar", "compress", "TAR.Z"),
+    ],
+)
+def test_formats_that_are_only_read(
+    backend: Backends, tmp_path: Path, form: str, filters: str, shown: str
+) -> None:
+    import ctypes
+
+    lib, void = ctypes.CDLL("libarchive.so.13"), ctypes.c_void_p
+    for name in ("archive_write_new", "archive_entry_new"):
+        getattr(lib, name).restype = void
+    writer, entry = void(lib.archive_write_new()), void(lib.archive_entry_new())
+    if getattr(lib, f"archive_write_set_format_{form}")(writer) != 0:
+        pytest.skip(f"this libarchive cannot write {form}")
+    if filters:
+        assert getattr(lib, f"archive_write_add_filter_{filters}")(writer) == 0
+    archive = tmp_path / "a.bin"
+    assert lib.archive_write_open_filename(writer, os.fsencode(archive)) == 0
+    lib.archive_entry_copy_pathname(entry, b"brev.txt")
+    lib.archive_entry_set_mode(entry, 0o100644)
+    lib.archive_entry_set_size(entry, ctypes.c_int64(3))
+    assert lib.archive_write_header(writer, entry) == 0
+    lib.archive_write_data(writer, b"hej", ctypes.c_size_t(3))
+    assert lib.archive_write_close(writer) == 0
+    assert backend.can_open(archive)
+    listing = backend.list_archive(archive)
+    assert (listing.format_name, listing.warnings) == (shown, [])
+    assert unpack(backend, archive, tmp_path / "ut").ok
+    assert (tmp_path / "ut/brev.txt").read_bytes() == b"hej"

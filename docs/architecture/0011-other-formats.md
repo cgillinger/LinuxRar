@@ -1,0 +1,56 @@
+# ADR 0011: ZIP, 7z, TAR and other formats
+
+Status: accepted by the product owner 2026-12-31.
+
+- The purpose is that a user of Day 41 needs no second archive manager for everyday use.
+- RAR stays with RARLAB's `rar`. The rest uses free programs from the distribution:
+  libarchive (BSD) and `7z` (package `7zip`, LGPL). Neither is part of Day 41.
+
+| Format | Read by | Create | Change |
+|---|---|---|---|
+| ZIP | libarchive | yes, AES-256 | add, delete, rename, comment |
+| TAR, and TAR with GZ, BZ2, XZ, ZST | libarchive | yes | no |
+| TAR with LZ4, LZMA, LZ, Z; single packed files; ISO, CAB, LZH, CPIO, DEB, RPM, XAR | libarchive | no | no |
+| 7z, also encrypted | `7z` | yes, AES-256 | no |
+| ARJ, first volume of 7z and ZIP sets (`.001`) | `7z` | no | no |
+
+- `backends/router.py` asks each backend by the content of the file, RAR first. The
+  window asks what can be done with the format of the open archive.
+- ACE is left out: no free program that unpacks it was known to us.
+
+## libarchive runs in a process of its own
+
+- `backends/libarchive/worker.py` is started with `python -I -S`. It gets one JSON
+  request on stdin, passwords included, and answers in JSON lines.
+- It is confined with Landlock (ADR 0010). Reading an archive, it can read system files
+  and that one archive, and write only to Day 41's private folder.
+- Names are the same in the list and when extracting, since one program does both.
+  A name is never taken from text that a newline could forge.
+- libarchive's filters that start other programs are not enabled.
+- libarchive ignores the checksum of GZIP. Python's `gzip`, `bz2`, `lzma` and, where it
+  exists, `compression.zstd` unpack those, and the end of the file is read as well.
+- libarchive refuses `..`, absolute names and going through links. After that the same
+  staging as for RAR applies (ADR 0005).
+
+## Changing a ZIP
+
+- A new ZIP is written beside the old one. Parts that stay are copied packed as they
+  are, also encrypted ones; no password is needed and nothing is packed again.
+- The result is listed and must hold exactly what was asked for, or it is discarded.
+
+## Rules for `7z`
+
+- `-spd` turns off wildcards. `--` ends the switches. Passwords go through stdin.
+- When reading, never pass a bare `-p`: it means an empty password. 7z asks by itself.
+- It keeps files that failed their checksum; we remove them unless asked not to.
+
+## Limits
+
+- Names in old ZIP files without the UTF-8 mark are read as UTF-8 if valid, else as DOS
+  code page 437. That is right for å, ä and ö from Swedish Windows, not for Cyrillic.
+- ZIP keeps times in whole seconds. Encrypted ZIP files show their names.
+- TAR has no checksums for contents, so damage there goes unnoticed.
+- TAR files store neither the user's name nor extended attributes, and none are restored.
+- `7z` replaces control characters in names. Such a file can be extracted with the whole
+  archive, but not alone.
+- With `.001` volumes, `7z` may read the other files in the folder.

@@ -9,7 +9,7 @@ The product goal is full WinRAR parity. The complete checklist, item by item, is
 4. Archive editing and the full Add and Extract dialogs (done; profiles, clipboard, drag out and job queue are next)
 5. Tools, view and settings
 6. Desktop integration, Swedish, RPM
-7. Other formats: ZIP, 7z, TAR variants, ISO
+7. Other formats: ZIP, 7z, TAR variants, ISO (done, ADR 0011)
 
 Password help
 - The words are English. No Swedish word list with a clear free license has been found.
@@ -18,6 +18,11 @@ Small findings
 - No Day 41 menu in Dolphin when RAR archives and other files are selected together.
   Offering Add for archives too would solve it, but KIO does not sort menu files, so
   Add could end up above Extract. Needs one menu file for both, or a KIO plugin.
+
+Other formats
+- Not possible yet: volumes for ZIP and 7z, changing 7z and TAR, ACE.
+- Tags and extended attributes in TAR archives are neither stored nor restored.
+- CAB and LZH are only covered by libarchive's own support; no sample has been tried.
 
 Desktop
 - Sleep is only held back where `org.freedesktop.PowerManagement` exists, as in KDE Plasma. GNOME needs its own call.
