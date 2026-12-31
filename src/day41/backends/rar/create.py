@@ -68,7 +68,9 @@ def _check_name(path: str) -> bool:
     try:
         path.encode()
     except UnicodeEncodeError:
-        raise ArchiveError(ErrorKind.OPEN, f"the name is not valid UTF-8: {_shown(path)}") from None
+        raise ArchiveError(
+            ErrorKind.ENCODING, f"the name is not valid UTF-8: {_shown(path)}"
+        ) from None
     mode = os.lstat(path).st_mode
     return stat.S_ISREG(mode) or stat.S_ISDIR(mode) or stat.S_ISLNK(mode)
 
@@ -87,7 +89,7 @@ def _check_wildcard(base: str, name: str) -> None:
                 matches = [item.name for item in found if fnmatchcase(item.name, pattern)]
             if matches != [part]:
                 raise ArchiveError(
-                    ErrorKind.USAGE,
+                    ErrorKind.WILDCARD,
                     f"{part!r} would also match other names; add its folder or rename it",
                 )
         folder = os.path.join(folder, part)
@@ -469,7 +471,7 @@ def _require_rar(path: Path) -> None:
     if head not in (b"Rar!", b"\x7fELF") and not head.startswith(b"MZ"):
         raise ArchiveError(ErrorKind.CREATE, f"exists and is not a RAR archive: {path}")
     if "*" in path.name or "?" in path.name:
-        raise ArchiveError(ErrorKind.OPEN, "rename the archive: it contains * or ?")
+        raise ArchiveError(ErrorKind.WILDCARD, "rename the archive: it contains * or ?")
 
 
 def _publish(made: list[Path], finals: list[Path]) -> None:

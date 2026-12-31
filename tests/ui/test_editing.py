@@ -5,7 +5,8 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QFile, Qt
+from PySide6.QtCore import QFile, QMimeData, QPointF, Qt, QUrl
+from PySide6.QtGui import QDropEvent
 from test_commands import Fake, done, load, select
 
 from day41.backends.base import Capability
@@ -17,7 +18,7 @@ from day41.core.operations import (
     Report,
     UpdateMode,
 )
-from day41.ui import add_dialog, editing
+from day41.ui import add_dialog, editing, language
 from day41.ui.add_dialog import AddDialog, date_text
 from day41.ui.dialogs import ExtractDialog
 from day41.ui.flows import volume_set
@@ -459,3 +460,73 @@ def test_all_volumes_selected_is_one_archive(qtbot, window) -> None:  # type: ig
     load(qtbot, window, window.disk)
     select(window, *names)
     assert window._archives() == [window.disk / names[0]]
+
+
+def drop(window, *paths: Path) -> None:  # type: ignore[no-untyped-def]
+    data = QMimeData()
+    data.setUrls([QUrl.fromLocalFile(str(path)) for path in paths])
+    copy, left = Qt.DropAction.CopyAction, Qt.MouseButton.LeftButton
+    none = Qt.KeyboardModifier.NoModifier
+    window.dropEvent(QDropEvent(QPointF(1, 1), copy, data, left, none))
+
+
+def test_files_dropped_on_an_open_archive_are_added(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    inside(qtbot, window)
+    window.navigate(window.tree.find("sub"))
+    drop(window, window.disk / "n.txt")
+    qtbot.waitUntil(lambda: window.add_dialog is not None, timeout=5000)
+    assert window.add_dialog.existing
+    window.add_dialog.accept()
+    qtbot.waitUntil(lambda: bool(calls(window, "create")), timeout=5000)
+    settle(qtbot, window)
+    options, files = calls(window, "create")[0]
+    assert files == ["n.txt"] and options.into == "sub"
+    assert options.archive == window.disk / "a.rar"
+
+
+def test_archive_dropped_on_an_open_archive_is_opened(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    (window.disk / "b.rar").write_bytes(b"rar")
+    inside(qtbot, window)
+    drop(window, window.disk / "b.rar")
+    qtbot.waitUntil(lambda: window.archive.endswith("b.rar"), timeout=5000)
+    assert window.add_dialog is None
+
+
+def test_locked_archive_cannot_be_added_to(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    inside(qtbot, window)
+    assert window.add_action.isEnabled()
+    window.backend.locked = True
+    inside(qtbot, window)
+    assert not window.add_action.isEnabled() and window.extract_action.isEnabled()
+    drop(window, window.disk / "n.txt")
+    qtbot.waitUntil(window.notice.isVisible, timeout=5000)
+    assert "locked" in window.notice_label.text() and window.add_dialog is None
+
+
+def test_one_is_not_plural(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    load(qtbot, window, window.disk)
+    assert window.totals.text().startswith("2 files, ")
+    assert window.totals.text().endswith("| 0 folders")
+    inside(qtbot, window)
+    assert window.totals.text().endswith("| 1 folder")
+    select(window, "a.txt")
+    assert window.status.text().startswith("1 selected")
+    window.search.setText("deep")
+    window.run_search()
+    assert window.status.text() == "1 match"
+    assert window.totals.text().startswith("1 file, ")
+
+
+def test_every_tab_is_visible(qtbot, qapp, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    translator = language.SwedishTranslator(qapp)
+    qapp.installTranslator(translator)
+    try:
+        dialog = AddDialog(tmp_path / "x.rar", [], str(tmp_path))
+        qtbot.addWidget(dialog)
+    finally:
+        qapp.removeTranslator(translator)
+    assert dialog.tabs.tabText(6) == "Kommentar"
+    dialog.resize(dialog.minimumSize())
+    dialog.show()
+    bar = dialog.tabs.tabBar()
+    assert bar.sizeHint().width() <= dialog.tabs.width()

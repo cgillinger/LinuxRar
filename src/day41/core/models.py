@@ -45,6 +45,8 @@ class ErrorKind(Enum):
     WRITE = auto()
     OPEN = auto()
     USAGE = auto()
+    WILDCARD = auto()  # a name with * or ? that the engine cannot single out
+    ENCODING = auto()  # a name that is not valid UTF-8
     MEMORY = auto()
     CREATE = auto()
     NO_FILES = auto()

@@ -24,6 +24,14 @@ def error_text(kind: ErrorKind) -> str:
         ErrorKind.WRITE: "Writing failed. Check free space and permissions.",
         ErrorKind.OPEN: "The file could not be opened.",
         ErrorKind.USAGE: "The engine did not accept these settings.",
+        ErrorKind.WILDCARD: (
+            "RAR reads * and ? in names as “any characters”, so it could have taken other "
+            "files too. Nothing was changed. Use a name without * and ?."
+        ),
+        ErrorKind.ENCODING: (
+            "A file name contains characters that RAR cannot store. Rename the file shown "
+            "under details, or leave it out, and try again."
+        ),
         ErrorKind.MEMORY: "There was not enough memory.",
         ErrorKind.CREATE: "A file or folder could not be created.",
         ErrorKind.NO_FILES: "No matching files were found.",

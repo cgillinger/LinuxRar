@@ -1027,11 +1027,29 @@ class MainWindow(QMainWindow):
     def dropEvent(self, event: QDropEvent) -> None:
         if event.source() is self.view:
             return
-        for url in event.mimeData().urls():
-            if url.isLocalFile():
-                event.acceptProposedAction()
-                self.open_path(url.toLocalFile())
-                return
+        paths = [Path(url.toLocalFile()) for url in event.mimeData().urls() if url.isLocalFile()]
+        if not paths:
+            return
+        event.acceptProposedAction()
+        if not self.in_archive:
+            self.open_path(paths[0])
+            return
+        archive = self.archive
+
+        def looked(opens: object) -> None:
+            if opens is True:
+                self.open_path(paths[0])
+            elif self.archive == archive:
+                self._add_dropped(paths)
+
+        # One archive is opened, as when no archive is open. Anything else is added.
+        self.background.run(lambda: len(paths) == 1 and self._backend.can_open(paths[0]), looked)
+
+    def _add_dropped(self, paths: list[Path]) -> None:
+        if self.listing is not None and self.listing.locked:
+            self._set_notice(error_text(ErrorKind.LOCKED))
+        elif self._backend.capabilities & Capability.UPDATE:
+            self.flows.paste_into_archive(paths, self.folder.path)
 
     # Navigation
 
@@ -1200,7 +1218,11 @@ class MainWindow(QMainWindow):
         self.model.set_nodes(hits, show_path=True)
         self._select_first()
         self._update_status()
-        self.status.setText(self.tr("{count} matches").format(count=len(hits)))
+        self.status.setText(
+            self.tr("1 match")
+            if len(hits) == 1
+            else self.tr("{count} matches").format(count=len(hits))
+        )
 
     def _update_actions(self) -> None:
         self.back_action.setEnabled(bool(self._back))
@@ -1216,7 +1238,8 @@ class MainWindow(QMainWindow):
         nodes = self._selected()
         files = any(not n.is_dir for n in nodes)
         writing = Capability.UPDATE if inside else Capability.CREATE
-        add = bool(can & writing) and (inside or bool(nodes))
+        locked = self.listing is not None and self.listing.locked
+        add = bool(can & writing) and (not locked if inside else bool(nodes))
         extract = bool(can & Capability.EXTRACT) and (inside or files)
         test = bool(can & Capability.TEST) and (inside or files)
         for action, needed, enabled in (
@@ -1267,13 +1290,11 @@ class MainWindow(QMainWindow):
     def _update_status(self) -> None:
         nodes = self.model.rows
         files = [n for n in nodes if not n.is_dir]
-        self.totals.setText(
-            self.tr("{files} files, {size} | {folders} folders").format(
-                files=len(files),
-                size=format_size(sum(n.size for n in files)),
-                folders=len(nodes) - len(files),
-            )
-        )
+        folders = len(nodes) - len(files)
+        size = format_size(sum(n.size for n in files))
+        count = self.tr("1 file") if len(files) == 1 else self.tr("{n} files").format(n=len(files))
+        below = self.tr("1 folder") if folders == 1 else self.tr("{n} folders").format(n=folders)
+        self.totals.setText(f"{count}, {size} | {below}")
         self._update_selection()
 
     def _update_selection(self) -> None:
@@ -1286,11 +1307,8 @@ class MainWindow(QMainWindow):
                 if node is not None:
                     count += 1
                     size += node.size
-        self.status.setText(
-            self.tr("{count} selected, {size}").format(count=count, size=format_size(size))
-            if count
-            else ""
-        )
+        text = self.tr("1 selected, {size}") if count == 1 else self.tr("{count} selected, {size}")
+        self.status.setText(text.format(count=count, size=format_size(size)) if count else "")
         self._update_commands()
 
     # Commands

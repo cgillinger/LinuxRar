@@ -140,7 +140,7 @@ def test_delete_refusals(backend: RarBackend, tmp_path: Path) -> None:
     archive = odd(backend, tmp_path)
     job = JobControl()
     # "a*" as a mask would also take "a1".
-    refused(lambda: backend.delete(archive, ["a*"], None, ignore, job), ErrorKind.USAGE, archive)
+    refused(lambda: backend.delete(archive, ["a*"], None, ignore, job), ErrorKind.WILDCARD, archive)
     every = [e.path for e in listing(backend, archive).entries]
     refused(lambda: backend.delete(archive, every, None, ignore, job), ErrorKind.USAGE, archive)
     refused(lambda: backend.delete(archive, ["no"], None, ignore, job), ErrorKind.NO_FILES, archive)
@@ -161,7 +161,7 @@ def test_rename_refusals(backend: RarBackend, tmp_path: Path) -> None:
         ("dir", ErrorKind.CREATE),
         ("/abs", ErrorKind.USAGE),
         ("../up", ErrorKind.USAGE),
-        ("q*", ErrorKind.USAGE),
+        ("q*", ErrorKind.WILDCARD),
     ):
         refused(
             lambda n=new: backend.rename(archive, "a1", n, None, ignore, JobControl()),

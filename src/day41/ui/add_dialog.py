@@ -162,7 +162,10 @@ class AddDialog(QDialog):
         layout.addWidget(self.tabs)
         layout.addWidget(self.error)
         layout.addWidget(_ok_cancel(self))
-        self.setMinimumSize(560, 600)
+        # Every tab must be seen without scrolling, in every language.
+        margins = layout.contentsMargins()
+        tabs = self.tabs.tabBar().sizeHint().width() + margins.left() + margins.right() + 8
+        self.setMinimumSize(max(560, tabs), 600)
         self.finished.connect(lambda _: self.cancel_search.set())
         self._estimate()
         self._allow_delete()

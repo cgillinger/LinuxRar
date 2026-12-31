@@ -114,8 +114,10 @@ def delete(
         edit.run("d", *roots)
         after = lister(work.path) if work.path.exists() else None
         if after is None or _contents(after.entries) != _contents(left):
+            masks = any(set(path) & set("*?") for path in entries)
             raise ArchiveError(
-                ErrorKind.USAGE, "the engine would not delete exactly the chosen items"
+                ErrorKind.WILDCARD if masks else ErrorKind.USAGE,
+                "the engine would not delete exactly the chosen items",
             )
         if records is not None:
             edit.write_extra(linux.without(records, roots))
@@ -135,8 +137,10 @@ def rename(
     control: JobControl,
 ) -> Report:
     listing = _editable(archive, lister)
-    if any(part in ("", ".", "..") for part in new.split("/")) or set(new) & set("*?\0"):
+    if any(part in ("", ".", "..") for part in new.split("/")) or "\0" in new:
         raise ArchiveError(ErrorKind.USAGE, "not a usable name")
+    if set(new) & set("*?"):
+        raise ArchiveError(ErrorKind.WILDCARD, "the new name contains * or ?")
     if old not in {entry.path for entry in listing.entries}:
         raise ArchiveError(ErrorKind.NO_FILES, f"not in the archive: {old!r}")
     if any(_below(entry.path, new) for entry in listing.entries) or _below(new, old):
@@ -153,7 +157,10 @@ def rename(
         records = edit.read_member(listing)
         edit.run("rn", old, new)
         if _contents(lister(work.path).entries) != expected:
-            raise ArchiveError(ErrorKind.USAGE, "the engine would not rename exactly that item")
+            raise ArchiveError(
+                ErrorKind.WILDCARD if set(old) & set("*?") else ErrorKind.USAGE,
+                "the engine would not rename exactly that item",
+            )
         if records is not None:
             edit.write_extra(linux.renamed(records, old, new))
         work.commit(control)

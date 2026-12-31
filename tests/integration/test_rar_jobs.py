@@ -248,9 +248,9 @@ def test_update_modes(backend: RarBackend, tmp_path: Path) -> None:
 
 def test_sources_that_cannot_be_packed(backend: RarBackend, tmp_path: Path) -> None:
     root = write(tmp_path / "src", {"s*r": b"1", "star": b"2", "d/ok": b"3"})
-    fails(lambda: pack(backend, tmp_path / "a.rar", root / "s*r"), ErrorKind.USAGE)
+    fails(lambda: pack(backend, tmp_path / "a.rar", root / "s*r"), ErrorKind.WILDCARD)
     (root / "d" / os.fsdecode(b"\xff")).write_bytes(b"x")
-    fails(lambda: pack(backend, tmp_path / "a.rar", root / "d"), ErrorKind.OPEN)
+    fails(lambda: pack(backend, tmp_path / "a.rar", root / "d"), ErrorKind.ENCODING)
     fails(lambda: pack(backend, tmp_path / "a.rar", root / "missing"), ErrorKind.OPEN)
     (tmp_path / "other").write_text("not an archive")
     fails(lambda: pack(backend, tmp_path / "other", root / "star"), ErrorKind.CREATE)

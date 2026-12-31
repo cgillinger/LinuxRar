@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Files dropped on an open archive are added to it; a single archive is opened.
+
+### Fixed
+- The Comment tab was hidden in the Swedish Add dialog.
+- "1 folders" and similar.
+- Add was offered for locked archives.
+- Clearer messages for names with `*` or `?`, and names that RAR cannot store.
+
 ## 0.1.1 – 2026-12-31
 
 ### Fixed
