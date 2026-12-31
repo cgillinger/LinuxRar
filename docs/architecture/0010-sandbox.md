@@ -1,6 +1,6 @@
 # ADR 0010: Confine `rar` with Landlock
 
-Status: accepted by the product owner 2026-12-31; built, not yet released.
+Status: accepted by the product owner 2026-12-31; first released in 0.3.0.
 
 - The purpose is that an archive which takes over `rar` through a bug cannot reach
   the user's other files, while everything that worked before still works.
