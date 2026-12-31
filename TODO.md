@@ -22,11 +22,8 @@ Small findings
 Desktop
 - Sleep is only held back where `org.freedesktop.PowerManagement` exists, as in KDE Plasma. GNOME needs its own call.
 
-Progress
-- Delete, rename, comment and lock show 0 % while the archive is copied, which is long for archives of several GB.
-
 File systems
-- Creating an archive on an rclone mount fails: it has neither rename-without-replace nor hard links. Older than the sandbox. NFS, SMB and sshfs are not tested.
+- NFS, SMB and sshfs are not tested.
 
 Open questions
 - Extracting into a folder the user has replaced with a link; today it is left alone and reported

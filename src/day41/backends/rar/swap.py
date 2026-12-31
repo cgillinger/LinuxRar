@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import stat
 import tempfile
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 from day41.backends.rar.files import remove_tree
 from day41.core.models import ArchiveError, ErrorKind
-from day41.core.operations import JobControl
+from day41.core.operations import JobControl, Progress, ProgressCallback
 
 _BLOCK = 1 << 20
 
@@ -31,7 +33,13 @@ class PrivateCopy:
         if (now.st_size, now.st_mtime_ns) != (self._info.st_size, self._info.st_mtime_ns):
             raise ArchiveError(ErrorKind.WRITE, "the archive changed meanwhile")
         os.chmod(self.path, stat.S_IMODE(self._info.st_mode))
-        for name in os.listxattr(self.original):
+        try:
+            names = os.listxattr(self.original)
+        except OSError as error:
+            if error.errno != errno.EOPNOTSUPP:
+                raise
+            names = []  # the file system has no tags to keep
+        for name in names:
             # The archive's own tags and access list.
             if name.startswith("user.") or name == "system.posix_acl_access":
                 os.setxattr(self.path, name, os.getxattr(self.original, name))
@@ -40,7 +48,11 @@ class PrivateCopy:
 
 @contextmanager
 def private_copy(
-    archive: Path, control: JobControl, free: Callable[[Path], int], percent: int = 100
+    archive: Path,
+    control: JobControl,
+    free: Callable[[Path], int],
+    progress: ProgressCallback,
+    percent: int = 100,
 ) -> Iterator[PrivateCopy]:
     """``percent`` is the free space needed, relative to the archive's size."""
     real = Path(os.path.realpath(archive))
@@ -50,13 +62,23 @@ def private_copy(
         raise ArchiveError(ErrorKind.CREATE, f"{error.strerror}: {real.parent}") from error
     try:
         work = PrivateCopy(real, stage)
-        if free(stage) < real.stat().st_size * percent // 100:
+        size = real.stat().st_size
+        if free(stage) < size * percent // 100:
             raise ArchiveError(ErrorKind.WRITE, "not enough space to work on a copy")
         with real.open("rb") as source, work.path.open("xb") as target:
+            copied, shown = 0, -1
             while block := source.read(_BLOCK):
+                while control.paused and not control.cancel.is_set():
+                    time.sleep(0.05)
                 if control.cancel.is_set():
                     raise ArchiveError(ErrorKind.CANCELLED)
                 target.write(block)
+                copied += len(block)
+                done = min(copied * 100 // max(size, 1), 100)
+                if done != shown:
+                    shown = done
+                    progress(Progress(total_percent=done, copying=True))
+        progress(Progress(unknown=True))
         yield work
     except OSError as error:
         raise ArchiveError(ErrorKind.WRITE, f"{error.strerror}: {error.filename}") from error

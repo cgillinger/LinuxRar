@@ -106,11 +106,14 @@ class ExtractOptions:
 
 @dataclass(frozen=True, slots=True)
 class Progress:
-    """Percentages come from the engine. None means that it has not said."""
+    """Percentages come from the engine, or from Day 41 while it copies the archive.
+    None means that nothing has been said."""
 
     current: str = ""
     file_percent: int | None = None
     total_percent: int | None = None
+    copying: bool = False  # Day 41 copies the archive before changing the copy
+    unknown: bool = False  # work goes on, but the engine may never give a percentage
 
 
 @dataclass(frozen=True, slots=True)

@@ -317,7 +317,7 @@ def create(
                 walked = {
                     stored_as(item, base, options.path_mode, options.into) for item in sources.items
                 }
-                with private_copy(real, control, free, 200) as work:
+                with private_copy(real, control, free, progress, 200) as work:
                     old = (
                         read_extra(engine, work.path, work.stage, secret, control)
                         if has_extra

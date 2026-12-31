@@ -380,7 +380,7 @@ def protect(
         raise ArchiveError(ErrorKind.LOCKED, "the archive is locked")
     if listing.warnings and any("damaged" in warning for warning in listing.warnings):
         raise ArchiveError(ErrorKind.BAD_ARCHIVE, "the archive is damaged; repair it first")
-    with private_copy(archive, control, free, 100 + percent) as work:
+    with private_copy(archive, control, free, progress, 100 + percent) as work:
         argv = [str(engine.path), f"rr{percent}p", *_SWITCHES, _password(secret)]
         result, _ = run_engine([*argv, "--", str(work.path)], secret, work.stage, progress, control)
         if result.cancelled or result.exit_code != 0:

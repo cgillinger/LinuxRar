@@ -432,3 +432,27 @@ def test_password_help(qtbot, tmp_path) -> None:  # type: ignore[no-untyped-def]
     password = dialog.options().password
     assert password is not None and len(password.split(" ")) == 7
     assert dialog.problem() == ""
+
+
+def test_copying_then_unknown_then_percent(qtbot, window, backend) -> None:  # type: ignore[no-untyped-def]
+    backend.go.clear()
+    select(window, "a.rar")
+    window.test_action.trigger()
+    jobs, shown = window.jobs, window.jobs.window
+
+    def show(progress: Progress) -> None:
+        jobs._latest = progress
+        jobs._refresh()
+
+    show(Progress(total_percent=40, copying=True))
+    assert shown.current.text() == "Copying the archive" and shown.total_bar.value() == 40
+    show(Progress(unknown=True))
+    assert (shown.total_bar.minimum(), shown.total_bar.maximum()) == (0, 0)
+    show(Progress("f", None, 7))
+    assert shown.total_bar.maximum() == 100 and shown.total_bar.value() == 7
+    # The end of the copy can be missed between two updates.
+    show(Progress(total_percent=99, copying=True))
+    show(Progress("f"))
+    assert shown.total_bar.maximum() == 0
+    backend.go.set()
+    done(qtbot, window)

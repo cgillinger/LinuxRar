@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Deleting, renaming, commenting and locking stood at 0 % while the archive was copied. The copying is now shown, and can be paused.
+- Archives can be created and changed on file systems like an rclone mount, which have neither rename-without-replace, hard links nor file tags.
+
 ## 0.3.0 – 2026-12-31
 
 - "When done" can also play a sound or show a notification.

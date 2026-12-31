@@ -214,6 +214,8 @@ class JobController(QObject):
         self._lock = threading.Lock()
         self._sticky: Decision | None = None
         self._spent = 0.0
+        self._copying = False
+        self._phase_began = 0.0  # in time spent; what is left is counted from here
         self._since: float | None = None
         self.awake = Awake()
         self.watched = True  # a Day 41 window was active when the last job ended
@@ -272,7 +274,9 @@ class JobController(QObject):
         window.action.setText(escape_text(task.title))
         window.current.clear()
         window.file_bar.setValue(0)
+        window.total_bar.setRange(0, 100)
         window.total_bar.setValue(0)
+        self._copying, self._phase_began = False, self._spent_now()
         window.left.clear()
         window.left.hide()
         window.left_title.hide()
@@ -312,29 +316,43 @@ class JobController(QObject):
         self._thread = threading.Thread(target=work, daemon=True)
         self._thread.start()
 
+    def _spent_now(self) -> float:
+        return self._spent + (time.monotonic() - self._since if self._since is not None else 0.0)
+
     def _refresh(self) -> None:
         window = self.window
         if window is None:
             return
-        spent = self._spent
-        if self._since is not None:
-            spent += time.monotonic() - self._since
+        spent = self._spent_now()
         window.elapsed.setText(_clock(spent))
         with self._lock:
             value, self._latest = self._latest, None
         if value is None:
             return
         self.updates += 1
-        window.current.setText(escape_text(value.current))
+        text = window.tr("Copying the archive") if value.copying else escape_text(value.current)
+        window.current.setText(text)
         window.current.setToolTip("")
         if value.file_percent is not None:
             window.file_bar.setValue(value.file_percent)
         window.file_bar.setVisible(value.file_percent is not None)
         total = value.total_percent
         if total is None:
+            if value.unknown or self._copying:  # the copy is done: show that work goes on
+                self._copying = False
+                self._phase_began = spent
+                window.total_bar.setRange(0, 0)
+                if self.in_background:
+                    self.status_changed.emit(window.windowTitle())
             return
+        if self._copying and not value.copying:
+            self._phase_began = spent
+        self._copying = value.copying
+        window.total_bar.setRange(0, 100)
         window.total_bar.setValue(total)
-        if total > 0 and spent >= 1:
+        spent -= self._phase_began
+        # How long the engine needs after the copy is not known.
+        if total > 0 and spent >= 1 and not value.copying:
             window.left.setText(_clock(spent * (100 - total) / total))
             window.left.show()
             window.left_title.show()

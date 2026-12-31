@@ -106,7 +106,7 @@ def delete(
         raise ArchiveError(
             ErrorKind.USAGE, "nothing would be left; delete the archive itself instead"
         )
-    with private_copy(archive, control, free, 200) as work:
+    with private_copy(archive, control, free, progress, 200) as work:
         edit = _Edit(engine, work, secret, progress, control)
         records = edit.read_member(listing)
         # A folder takes its contents along.
@@ -152,7 +152,7 @@ def rename(
         for e in listing.entries
         if e.path != MEMBER_NAME
     )
-    with private_copy(archive, control, free, 200) as work:
+    with private_copy(archive, control, free, progress, 200) as work:
         edit = _Edit(engine, work, secret, progress, control)
         records = edit.read_member(listing)
         edit.run("rn", old, new)
@@ -179,7 +179,7 @@ def set_comment(
 ) -> Report:
     data = encode_comment(comment)
     listing = _editable(archive, lister)
-    with private_copy(archive, control, free, 200) as work:
+    with private_copy(archive, control, free, progress, 200) as work:
         source = work.stage / "comment"
         source.write_bytes(data)
         _Edit(engine, work, secret, progress, control).run("c", switches=(f"-z{source}",))
@@ -202,7 +202,7 @@ def lock(
     control: JobControl,
 ) -> Report:
     _editable(archive, lister)
-    with private_copy(archive, control, free) as work:
+    with private_copy(archive, control, free, progress) as work:
         _Edit(engine, work, secret, progress, control).run("k")
         if not lister(work.path).locked:
             raise ArchiveError(ErrorKind.FATAL, "the engine did not lock the archive")
