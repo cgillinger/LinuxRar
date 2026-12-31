@@ -17,6 +17,25 @@ def private_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.M
 
 
 @pytest.fixture(autouse=True)
+def told(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """No test locks the real desktop's sleep or sends it notifications."""
+
+    class Lock:
+        held = False
+
+        def hold(self, reason: str) -> None:
+            self.held = True
+
+        def release(self) -> None:
+            self.held = False
+
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr("day41.ui.jobs.Awake", Lock)
+    monkeypatch.setattr("day41.ui.attention.notify", lambda *texts: sent.append(texts))
+    return sent
+
+
+@pytest.fixture(autouse=True)
 def released_clipboard(qapp):  # type: ignore[no-untyped-def]
     yield
     # The offscreen clipboard is this process's own; left filled, PySide crashes on exit.

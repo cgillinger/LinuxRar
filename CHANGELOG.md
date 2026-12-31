@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The computer does not go to sleep by itself while a job is working (KDE Plasma).
+- A notification when a job of at least 10 seconds ends while you are in another program.
+
+### Fixed
+- The password maker could make four words and then warn about them; five is now the fewest.
+
 ## 0.2.0 – 2026-12-31
 
 - Password help: a memorable password of random words, and a warning for easy ones.

@@ -1,6 +1,6 @@
 import pytest
 
-from day41.core.passwords import MAX_WORDS, WORDS, easy_to_guess, memorable, word_list
+from day41.core.passwords import MAX_WORDS, MIN_WORDS, WORDS, easy_to_guess, memorable, word_list
 
 
 def test_memorable() -> None:
@@ -40,4 +40,4 @@ def test_not_easy(password: str) -> None:
 
 def test_what_we_make_is_never_called_easy() -> None:
     # The same word can come twice, but hardly twice in one password.
-    assert sum(easy_to_guess(memorable()) for _ in range(500)) <= 2
+    assert sum(easy_to_guess(memorable(MIN_WORDS)) for _ in range(500)) <= 2

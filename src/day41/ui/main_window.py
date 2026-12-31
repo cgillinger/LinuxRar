@@ -7,6 +7,7 @@ import os
 import re
 import stat
 import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -79,6 +80,7 @@ from day41.core.operations import (
 )
 from day41.core.tree import ArchiveTree, Folder, Node
 from day41.license.api import EVALUATION_DAYS, LicenseService, LicenseState
+from day41.ui import attention
 from day41.ui.add_dialog import AddDialog
 from day41.ui.clipboard import Clipboard, file_data
 from day41.ui.dialogs import ExtractDialog, default_name
@@ -419,6 +421,7 @@ class MainWindow(QMainWindow):
         self._then: Callable[[Outcome], None] | None = None
         self.queue = QueuePanel()
         self._power = power
+        self._run_began: float | None = None  # first job of a queue
         self.when_done = ""
         self._all_ok = True  # since the queue was last empty
         self.countdown: CountdownDialog | None = None
@@ -1548,6 +1551,8 @@ class MainWindow(QMainWindow):
         self._then = job.then
         self._job_archive = job.archive
         self._show_when_done = job.show
+        if self._run_began is None:
+            self._run_began = time.monotonic()
         self.jobs.start(job.kind, job.tasks)
         self._update_commands()
 
@@ -1567,10 +1572,21 @@ class MainWindow(QMainWindow):
         if job is not None:
             self._run(job)
             return
+        self._notify_done(outcome)
         action, ok = self.when_done, self._all_ok
         self.when_done, self._all_ok = "", True
         if action and ok:
             self._count_down(action)
+
+    def _notify_done(self, outcome: Outcome) -> None:
+        """Only for a long run that ended while the user was in another program."""
+        began, self._run_began = self._run_began, None
+        if began is None or time.monotonic() - began < attention.LONG_JOB:
+            return
+        if self.jobs.watched or outcome.cancelled:
+            return
+        text = self.tr("All jobs are done.") if self._all_ok else self.tr("Done, with problems.")
+        attention.notify(self.tr("Day 41 is done"), text)
 
     def _count_down(self, action: str) -> None:
         dialog = CountdownDialog(action, self)

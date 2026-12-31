@@ -11,6 +11,7 @@ from typing import Any
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -30,6 +31,7 @@ from day41.core.operations import (
     ProgressCallback,
     Report,
 )
+from day41.ui.attention import Awake
 from day41.ui.dialogs import OverwriteDialog
 from day41.ui.entry_model import escape_text
 from day41.ui.messages import PASSWORD_KINDS
@@ -197,6 +199,8 @@ class JobController(QObject):
         self._sticky: Decision | None = None
         self._spent = 0.0
         self._since: float | None = None
+        self.awake = Awake()
+        self.watched = True  # a Day 41 window was active when the last job ended
         self._timer = QTimer(self)
         self._timer.setInterval(UPDATE_MS)
         self._timer.timeout.connect(self._refresh)
@@ -225,6 +229,14 @@ class JobController(QObject):
         self._timer.start()
         self._next()
         return True
+
+    def _update_awake(self) -> None:
+        """Only while work goes on: sleep does no harm to a job that waits for the user."""
+        waits = self.overwrite_dialog is not None or self._password_dialog is not None
+        if self.busy and not self.control.paused and not waits:
+            self.awake.hold(self._widget.tr("A job is running"))
+        else:
+            self.awake.release()
 
     def wait(self, timeout: float = 10.0) -> None:
         if self._thread is not None:
@@ -270,6 +282,7 @@ class JobController(QObject):
             return question.decision
 
         password = task.password
+        self._update_awake()
 
         def work() -> None:
             result: object
@@ -330,6 +343,7 @@ class JobController(QObject):
                 self._spent += time.monotonic() - self._since
                 self._since = None
             window.pause_button.setText(window.tr("&Continue"))
+        self._update_awake()
 
     def to_background(self) -> None:
         if self.window is not None:
@@ -363,6 +377,7 @@ class JobController(QObject):
             self.to_foreground()
         dialog = OverwriteDialog(question.conflict, self.window)
         self.overwrite_dialog = dialog
+        self._update_awake()
 
         def finished(_: int) -> None:
             self.overwrite_dialog = None
@@ -370,6 +385,7 @@ class JobController(QObject):
             if dialog.decision is None:
                 self.control.stop()
             question.answered.set()
+            self._update_awake()
             dialog.deleteLater()
 
         dialog.finished.connect(finished)
@@ -420,9 +436,12 @@ class JobController(QObject):
 
         wrong = error.kind is ErrorKind.WRONG_PASSWORD
         self._password_dialog = self._ask_password(task.archive_name, wrong, answer)
+        self._update_awake()
 
     def _finish(self) -> None:
         outcome, self._outcome = self._outcome, None
+        self._update_awake()  # before anyone can ask for sleep
+        self.watched = QApplication.activeWindow() is not None  # before the window goes
         self._timer.stop()
         self._queue = []
         self.in_background = False

@@ -19,6 +19,8 @@ BuildRequires:  appstream
 
 Requires:       hicolor-icon-theme
 Requires:       shared-mime-info
+# notify-send, for telling when a long job is done.
+Requires:       libnotify
 # The icons are SVG files.
 Requires:       qt6-qtsvg
 

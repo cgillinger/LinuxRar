@@ -19,6 +19,9 @@ Small findings
   Offering Add for archives too would solve it, but KIO does not sort menu files, so
   Add could end up above Extract. Needs one menu file for both, or a KIO plugin.
 
+Desktop
+- Sleep is only held back where `org.freedesktop.PowerManagement` exists, as in KDE Plasma. GNOME needs its own call.
+
 Open questions
 - Extracting into a folder the user has replaced with a link; today it is left alone and reported
 - Dragging files from Day 41 to another program has not been tried by hand

@@ -13,7 +13,7 @@ from functools import cache
 from importlib import resources
 
 WORDS = 6  # about 77 bits
-MIN_WORDS, MAX_WORDS = 4, 12  # RAR uses at most 127 characters
+MIN_WORDS, MAX_WORDS = 5, 12  # four would be easy to guess; RAR uses at most 127 characters
 _ENOUGH_BITS = 60
 _WORD_BITS = math.log2(7776)
 
