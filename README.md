@@ -2,7 +2,7 @@
 
 # Day 41 – native RAR archive manager GUI for Linux
 
-[![Status: beta in testing](https://img.shields.io/badge/status-beta%20in%20testing-yellow)](#project-status)
+[![Status: public beta](https://img.shields.io/badge/status-public%20beta-yellow)](#project-status)
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux%20x86--64-blue?logo=linux&logoColor=white)](#what-it-does)
 [![Primary target: Fedora](https://img.shields.io/badge/primary%20target-Fedora-51A2DA?logo=fedora&logoColor=white)](#what-it-does)
 [![Tested with: a real WinRAR key (obviously)](https://img.shields.io/badge/tested%20with-a%20real%20WinRAR%20key%20(obviously)-8455bd)](#wait-how-on-earth-does-that-work)
@@ -17,7 +17,7 @@
 >
 > Now it's time again: this Linux version works with your WinRAR key. In fact, it even **requires** it! (like old WinRAR did)
 
-*The first beta works and is being tested on a real desktop right now. Until it is released you can [run it from source](#run-it-from-source) or [build the RPM](#install-the-rpm-fedora) yourself.*
+***The first public beta is out:** [download the RPM for Fedora](https://github.com/cgillinger/day41/releases) or [run it from source](#run-it-from-source).*
 
 ![Day 41 showing the contents of a RAR archive, with the buttons Add, Extract To, Test, Find and Info](docs/images/main-window.png)
 
@@ -65,7 +65,7 @@ It is less mysterious than it sounds:
 
 ## Project status
 
-**The first beta is being tested. There is no release to download yet.** The functions above are tested against RARLAB's RAR 7.30 on Fedora 44. Use copies of important files until the beta has proved itself.
+**The first public beta, 0.1.0, is [ready to try](https://github.com/cgillinger/day41/releases).** This is a hobby project. The functions above are tested against RARLAB's RAR 7.30 on Fedora 44. Use copies of important files until the beta has proved itself.
 
 Not there yet:
 
@@ -80,7 +80,13 @@ The goal is everything WinRAR does that makes sense on Linux. The [checklist](do
 
 The package adds Day 41 to the application menu and a "Day 41" submenu to Dolphin's right-click menu. It does not include RARLAB's `rar`. If you do not have it, Day 41 opens RARLAB's download page for you at the first start, finds the file you downloaded, shows you RARLAB's license, and installs it in your home folder if you accept. You can also download "RAR for Linux" from [rarlab.com](https://www.rarlab.com/download.htm) yourself and copy `rar` and `unrar` to `/usr/local/bin` or `~/.local/bin`.
 
-A ready-made package comes with the first beta. Until then, build it from a checkout and install it (needs `rpm-build`, `python3-devel`, `pyproject-rpm-macros`, `python3-setuptools`, `python3-pyside6`, `desktop-file-utils`, `appstream`):
+Download the `.rpm` file from [the releases page](https://github.com/cgillinger/day41/releases) and install it:
+
+```sh
+sudo dnf install ~/Downloads/day41-0.1.0-1.fc44.noarch.rpm
+```
+
+The package is built for Fedora 44 and is not signed. To build it yourself from a checkout (needs `rpm-build`, `python3-devel`, `pyproject-rpm-macros`, `python3-setuptools`, `python3-pyside6`, `desktop-file-utils`, `appstream`):
 
 ```sh
 packaging/build-rpm.sh ~/rpms

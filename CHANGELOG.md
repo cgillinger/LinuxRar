@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 – 2026-12-31 (first public beta)
 
 - Browse folders and RAR archives in one window.
 - Create, update, extract and test RAR archives, with progress, pause and cancel.

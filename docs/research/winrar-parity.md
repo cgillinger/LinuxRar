@@ -75,7 +75,7 @@ Next round:
 - [ ] The same menu for Nautilus
 - [x] Swedish translation, chosen by the system's language (some technical
       details are still in English)
-- [x] RPM for Fedora (built locally; installation not yet tried)
+- [x] RPM for Fedora (built and installed in a clean Fedora 44 by GitHub Actions)
 
 ## Stage 7: other formats
 - [ ] Create, update and extract ZIP
