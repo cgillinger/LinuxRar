@@ -23,6 +23,14 @@ Right after the first beta (decided by the product owner)
     a clear free license; none has been found yet.
   - Only the word count is adjustable. RAR uses at most 127 characters.
 
+Small findings from the beta test of 2026-12-31
+- The Comment tab does not fit in the Swedish Add dialog; it must be scrolled to
+- "1 mappar" and "1 folders" in the status bar
+- Add is enabled in a locked archive, and then fails
+- Unclear messages when the engine cannot single out a name with `*` or `?`, and
+  when a name is not valid UTF-8 (one such name stops the whole job)
+- Files dropped on an open archive are opened, not added
+
 Open questions
 - Extracting into a folder the user has replaced with a link; today it is left alone and reported
 - Real Wayland desktop and drag and drop are not verified

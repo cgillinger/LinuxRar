@@ -14,4 +14,7 @@
 - Import a WinRAR key; a reminder when the 40-day evaluation period is over.
 
 ### Fixed
+- A changed file that could not be put back into its archive was lost when the window closed.
+- "Put each file to separate archive" put files such as `a.txt` and `a.jpg` in the same archive.
+- Selecting every volume of a set extracted or tested the set once per volume.
 - Archives created without a password were encrypted with the password `-`.

@@ -74,6 +74,19 @@ def trash(paths: list[Path]) -> list[str]:
     return failed
 
 
+def copy_file(source: Path, target: Path) -> None:
+    """Blocking. The target is replaced only by a complete copy."""
+    if target.exists() and target.samefile(source):
+        return
+    part = target.with_name(f".{target.name[:100]}.day41-part")
+    try:
+        with source.open("rb") as read, part.open("xb") as write:
+            shutil.copyfileobj(read, write)
+        part.replace(target)
+    finally:
+        part.unlink(missing_ok=True)
+
+
 @dataclass
 class Opened:
     """A file taken out of an archive for another program."""
@@ -83,6 +96,7 @@ class Opened:
     stored: str
     stamp: tuple[int, int]
     seen: tuple[int, int]
+    unsaved: bool = field(default=False, kw_only=True)  # changed, and not yet put back
     # How it came out, so that it goes back in no less protected.
     password: str | None = field(default=None, repr=False)
     encrypt_names: bool = False
@@ -266,6 +280,10 @@ class Editing(QObject):
                 now = _stamp(item.path)
             except OSError:  # being saved, or removed
                 continue
+            if item.unsaved and now == item.stamp and not settle:
+                item.unsaved = False  # this is the last question about it
+                self._offer_copy(item)
+                return True
             stable, item.seen = now == item.seen, now
             if now == item.stamp or (settle and not stable) or not clean_path(item.stored):
                 continue
@@ -282,8 +300,54 @@ class Editing(QObject):
     def _answered(self, _: int) -> None:
         self._asking = False
 
+    def _offer_copy(self, item: Opened) -> None:
+        """The change is only in our private folder, which goes away with the window."""
+        w = self.w
+        self._asking = True
+
+        def choose() -> None:
+            item.unsaved = True  # until a copy is really saved
+            dialog = QFileDialog(w, w.tr("Save the changed file as"), str(item.archive.parent))
+            dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+            dialog.selectFile(item.path.name)
+            dialog.fileSelected.connect(lambda name: self._keep_copy(item, Path(name)))
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            w.file_dialog = dialog
+            dialog.open()
+
+        text = w.tr(
+            "Your changes to {name} are not in the archive {archive}. Save the changed file "
+            "somewhere else? Otherwise the changes are lost when Day 41 is closed."
+        ).format(name=escape_text(item.path.name), archive=escape_text(item.archive.name))
+        box = w._ask(w.tr("Changes not saved"), text, choose, w.tr("&Save as…"))
+        box.finished.connect(self._answered)
+
+    def _keep_copy(self, item: Opened, target: Path) -> None:
+        stamp = item.stamp
+
+        def done(error: object) -> None:
+            if isinstance(error, Exception):
+                self.w._tell(
+                    self.w.tr("Changes not saved"), self.w.tr("The copy could not be saved.")
+                )
+            elif item.stamp == stamp:
+                item.unsaved = False
+
+        self.w.background.run(lambda: copy_file(item.path, target), done)
+
     def _put_back(self, item: Opened) -> None:
         w = self.w
+        item.unsaved = True
+
+        def finished(outcome: Outcome) -> None:
+            if outcome.ok:
+                item.unsaved = False
+                return
+            report = w.message
+            if report is not None and report.isVisible():
+                report.finished.connect(lambda _: self._offer_copy(item))
+            else:
+                self._offer_copy(item)
 
         def run(
             secret: str | None,
@@ -316,7 +380,7 @@ class Editing(QObject):
 
         title = w.tr("Updating {name}").format(name=item.archive.name)
         task = Task(title, item.archive.name, run, item.password)
-        w._start("update", [task])
+        w._start("update", [task], finished)
 
     # Delete, rename, comment, lock
 
@@ -485,21 +549,10 @@ class Editing(QObject):
     def copy_to(self, target: Path) -> None:
         source = Path(self.w.archive)
 
-        def copy() -> None:
-            if target.exists() and target.samefile(source):
-                return
-            part = target.with_name(f".{target.name[:100]}.day41-part")
-            try:
-                with source.open("rb") as read, part.open("xb") as write:
-                    shutil.copyfileobj(read, write)
-                part.replace(target)
-            finally:
-                part.unlink(missing_ok=True)
-
         def done(error: object) -> None:
             if isinstance(error, Exception):
                 self.w._tell(
                     self.w.tr("Save archive copy"), self.w.tr("The copy could not be saved.")
                 )
 
-        self.w.background.run(copy, done)
+        self.w.background.run(lambda: copy_file(source, target), done)

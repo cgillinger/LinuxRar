@@ -92,7 +92,7 @@ from day41.ui.entry_model import (
     format_size,
     theme_icon,
 )
-from day41.ui.flows import Flows
+from day41.ui.flows import Flows, one_per_set
 from day41.ui.jobs import Background, JobController, Outcome, ProgressWindow, Task
 from day41.ui.messages import PASSWORD_KINDS, error_text, plain_warnings
 from day41.ui.power import run_power
@@ -1291,7 +1291,8 @@ class MainWindow(QMainWindow):
         if self.in_archive:
             return [Path(self.archive)]
         chosen = self._selected()
-        return [Path(n.path) for n in chosen if isinstance(n, DiskEntry) and not n.is_dir]
+        files = [Path(n.path) for n in chosen if isinstance(n, DiskEntry) and not n.is_dir]
+        return one_per_set(files)
 
     def _entries(self) -> list[str] | None:
         if not self.in_archive:
@@ -1664,6 +1665,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self.jobs.busy:
             if self.editing.check_changes(settle=False):  # last chance to keep a change
+                self._quitting = False
                 event.ignore()
             else:
                 self.editing.timer.stop()
@@ -1689,7 +1691,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(QUIT_WAIT_MS, self._give_up)
 
     def _give_up(self) -> None:
-        if self.jobs.busy:
+        if self._quitting and self.jobs.busy:
             self.hide()
             QApplication.quit()
 

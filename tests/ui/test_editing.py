@@ -9,7 +9,7 @@ from PySide6.QtCore import QFile, Qt
 from test_commands import Fake, done, load, select
 
 from day41.backends.base import Capability
-from day41.core.models import ArchiveEntry, ArchiveListing
+from day41.core.models import ArchiveEntry, ArchiveListing, ErrorKind
 from day41.core.operations import (
     AfterArchiving,
     ExtractMode,
@@ -392,3 +392,70 @@ def test_extract_options(qtbot, tmp_path) -> None:  # type: ignore[no-untyped-de
         (tmp_path / name).touch()
     assert [p.name for p in volume_set(archive)] == ["a.part1.rar", "a.part2.rar"]
     assert os.path.exists(tmp_path / "ab.part1.rar")
+
+
+def failed_update(qtbot, window) -> Path:  # type: ignore[no-untyped-def]
+    """Change an opened file, and let putting it back fail."""
+    inside(qtbot, window)
+    window.view.setCurrentIndex(window.model.index(window.model.row_of("a.txt"), 0))
+    qtbot.keyClick(window.view, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: bool(window.opened_files), timeout=5000)
+    done(qtbot, window)
+    path = Path(window.opened_files[0].path)
+    path.write_text("changed text")
+    window._backend.report = Report(worst=ErrorKind.WRITE)
+    assert window.editing.check_changes(settle=False)
+    yes(window)
+    qtbot.waitUntil(lambda: window.message.windowTitle() == "Problems", timeout=5000)
+    window.message.accept()
+    assert "not in the archive" in window.message.text()
+    return path
+
+
+def save_as(window) -> None:  # type: ignore[no-untyped-def]
+    next(b for b in window.message.buttons() if "Save" in b.text()).click()
+
+
+def test_failed_update_can_be_saved_elsewhere(qtbot, window, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    path = failed_update(qtbot, window)
+    save_as(window)
+    assert window.file_dialog is not None
+    window.file_dialog.reject()  # changed their mind: the change must still be there
+    assert not window.close() and path.exists()
+    save_as(window)
+    target = tmp_path / "kept.txt"
+    window.file_dialog.fileSelected.emit(str(target))
+    window.file_dialog.reject()
+    qtbot.waitUntil(lambda: not window.editing.opened[0].unsaved, timeout=5000)
+    assert target.read_text() == "changed text"
+    assert window.close()
+
+
+def test_failed_update_is_asked_about_once_more_on_close(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    path = failed_update(qtbot, window)
+    window.message.reject()
+    assert not window.editing.check_changes()  # the timer does not nag
+    assert not window.close()
+    assert "not in the archive" in window.message.text() and path.exists()
+    window.message.reject()
+    assert window.close()
+
+
+def test_separate_archives_get_separate_names(qtbot, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    names = ["a.txt", "a.jpg", "b.rar", "c.txt"]
+    for name in names:
+        (tmp_path / name).touch()
+    dialog = AddDialog(tmp_path / "x.rar", [tmp_path / n for n in names], str(tmp_path))
+    qtbot.addWidget(dialog)
+    dialog.each.setChecked(True)
+    jobs = dialog.all_options()
+    assert [j.archive.name for j in jobs] == ["a.rar", "a.jpg.rar", "b.rar.rar", "c.rar"]
+
+
+def test_all_volumes_selected_is_one_archive(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    names = [f"v.part{n}.rar" for n in (1, 2, 3)]
+    for name in names:
+        (window.disk / name).touch()
+    load(qtbot, window, window.disk)
+    select(window, *names)
+    assert window._archives() == [window.disk / names[0]]

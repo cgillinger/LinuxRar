@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 from collections.abc import Sequence
 from enum import Enum
 from pathlib import Path
@@ -19,7 +18,7 @@ from day41.backends.base import Capability
 from day41.core.models import ErrorKind
 from day41.core.operations import CreateOptions
 from day41.ui.entry_model import escape_text
-from day41.ui.flows import suggested_archive
+from day41.ui.flows import one_per_set, suggested_archive
 from day41.ui.jobs import Outcome
 from day41.ui.main_window import MainWindow
 from day41.ui.messages import error_text
@@ -70,17 +69,6 @@ def parse_arguments(arguments: Sequence[str]) -> tuple[Action | None, list[Path]
     if args.action is not None and not files:
         parser.error(f"--{args.action.value} needs at least one file")
     return args.action, files
-
-
-def one_per_set(archives: list[Path]) -> list[Path]:
-    """Selecting every volume of a set must not extract the set once per volume."""
-    first: dict[object, tuple[int, Path]] = {}
-    for path in dict.fromkeys(archives):
-        part = re.fullmatch(r"(.*)\.part(\d+)\.rar", path.name, re.IGNORECASE)
-        key, number = ((path.parent, part[1]), int(part[2])) if part else (path, 0)
-        if key not in first or number < first[key][0]:
-            first[key] = number, path
-    return [path for _, path in first.values()]
 
 
 class ShellJob(QObject):

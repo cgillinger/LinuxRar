@@ -6,6 +6,7 @@ import os
 import re
 import threading
 from datetime import datetime
+from itertools import chain, count
 from pathlib import Path
 
 from PySide6.QtCore import QDate, QDateTime, Qt, QTime
@@ -561,16 +562,27 @@ class AddDialog(QDialog):
             keep_linux_metadata=self.metadata.isChecked(),
         )
 
+    def _separate_name(self, source: Path, folder: Path, taken: set[Path]) -> Path:
+        """ "a.txt" gives a.rar, and a.txt.rar if that name is taken."""
+        stem = source.name if source.is_dir() else source.stem
+        numbered = (f"{source.name}({number})" for number in count(1))
+        for name in chain((stem, source.name), numbered):
+            path = self._with_date(folder / f"{name}.rar")
+            if path not in taken:
+                break
+        return path
+
     def all_options(self) -> list[CreateOptions]:
         """One job, or one per source with "separate archive"."""
         first = self.options()
         if not self.each.isChecked():
             return [first]
         jobs = []
+        taken = set(self.sources)  # an archive must not be added to itself either
         for source in self.sources:
             job = self.options()
-            stem = source.name if source.is_dir() else source.stem
-            job.archive = self._with_date(first.archive.parent / f"{stem}.rar")
+            job.archive = self._separate_name(source, first.archive.parent, taken)
+            taken.add(job.archive)
             job.sources = [source]
             jobs.append(job)
         return jobs

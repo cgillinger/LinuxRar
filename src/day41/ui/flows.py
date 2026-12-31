@@ -44,6 +44,17 @@ def volume_set(archive: Path) -> list[Path]:
     return sorted(p for p in archive.parent.iterdir() if re.fullmatch(pattern, p.name))
 
 
+def one_per_set(archives: list[Path]) -> list[Path]:
+    """Selecting every volume of a set must not extract the set once per volume."""
+    first: dict[object, tuple[int, Path]] = {}
+    for path in dict.fromkeys(archives):
+        part = re.fullmatch(r"(.*)\.part(\d+)\.rar", path.name, re.IGNORECASE)
+        key, number = ((path.parent, part[1]), int(part[2])) if part else (path, 0)
+        if key not in first or number < first[key][0]:
+            first[key] = number, path
+    return [path for _, path in first.values()]
+
+
 def clean(report: Report) -> bool:
     return report.ok and not report.problems
 
