@@ -57,6 +57,7 @@ It is less mysterious than it sounds:
 - **Other formats too:** creates ZIP, 7z and TAR (GZ, BZ2, XZ, ZST), changes ZIP, and opens ISO, CAB, ARJ, LZH, CPIO, DEB and RPM. These need no `rar` and no license. [Details](docs/architecture/0011-other-formats.md).
 - **Extract and test:** everything or selected files, with overwrite prompts, pause and cancel
 - **Work inside archives:** view, open, edit, delete, rename, comment, lock, copy and paste (RAR; ZIP has all but lock; other formats can be viewed and copied from)
+- **Find:** search by name, text or hex, in folders and inside archives
 - **Repair (RAR):** recovery records, recovery volumes, repair of damaged archives and rebuilding of missing volumes, with a plain answer to what was saved
 - **Sandbox:** `rar` and the programs for other formats can only reach what they need for the job (Linux 6.2 or later), so a malicious archive that you open or extract cannot change your other files. [How it works and its limits](docs/architecture/0010-sandbox.md).
 - **Encryption:** AES-256 for RAR, ZIP and 7z. RAR and 7z can hide the file names too. Passwords stay out of process lists and logs. Day 41 can make a password of random words that you can remember, and warns about ones that are easy to guess.
@@ -72,7 +73,7 @@ It is less mysterious than it sounds:
 
 Not there yet:
 
-- the Wizard, searching inside files, and the settings window
+- the Wizard, favorites, a folder tree and reports
 - volumes for ZIP and 7z, and changing existing 7z and TAR archives (ZIP can be changed)
 - dragging files out of an archive with the mouse (copy and paste works)
 - a right-click menu in GNOME's Files (Nautilus)

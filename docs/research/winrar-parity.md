@@ -52,7 +52,7 @@ Next round:
 
 ## Stage 5: tools, view and settings
 - [ ] Wizard
-- [ ] Find files: masks, text and hex content, in folders and in archives, results window
+- [x] Find files: masks, text and hex content, in folders and in archives, results window
 - [ ] Info for files and folders, with an estimate of compression
 - [ ] Convert archives, Generate report (HTML, text), Benchmark
 - [ ] Scan for viruses with an installed scanner
@@ -61,7 +61,7 @@ Next round:
 - [ ] Folder tree (Ctrl+T), flat view (Ctrl+H), comment pane, list view, column choice
 - [ ] Disk list (F4, Ctrl+D), root (Ctrl+\), select by mask, invert
 - [ ] Default password (Ctrl+P) and key icon; saved passwords in the desktop's keyring
-- [ ] Settings: General, Compression, Paths, File list, Viewer, Security, Integration
+- [ ] Settings: General, Compression, Paths, File list and Viewer have the choices that matter so far; Security and Integration are not done
 - [ ] Choose and order toolbar buttons, themes, export and import settings
 - [ ] Name encoding for old archives, error log, Help topics
 

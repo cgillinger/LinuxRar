@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Find (F3): search for files by name, text or hex, in folders and in archives. F3 used to jump to the filter field, which is still there.
+- Settings (Ctrl+S): language, default profile or format and compression, suggested folders, hidden files, sizes in bytes, and how the viewer starts.
+
 ## 0.4.0 – 2026-12-31
 
 - ZIP: open, extract, test, create, change and encrypt.
