@@ -125,39 +125,72 @@ def name_filter(text: str) -> Callable[[str], bool]:
     return lambda name: match(name.casefold()) is not None
 
 
-def content_pattern(options: FindOptions) -> tuple[re.Pattern[bytes], int] | None:
-    """What to look for in the bytes, and the longest it can be."""
+@dataclass(frozen=True, slots=True)
+class _Content:
+    """What to look for in the bytes. ``pattern`` decides; every match also holds one of
+    ``literals``, which are much faster to look for."""
+
+    pattern: re.Pattern[bytes]
+    longest: int
+    literals: tuple[bytes, ...]
+    fold: bool  # the literals are for bytes in lower case (A to Z only)
+
+    def within(self, data: bytes) -> bool:
+        folded = data.lower() if self.fold else data
+        return any(x in folded for x in self.literals) and self.pattern.search(data) is not None
+
+
+def _literals(forms: list[set[bytes]]) -> list[bytes]:
+    """All ways to write the piece of the text that is best to look for first."""
+    best: list[bytes] = []
+    for start in range(len(forms)):
+        ways = [b""]
+        for form in forms[start : start + 8]:
+            longer = [way + f for way in ways for f in sorted(form)]
+            if len(longer) > 4 and ways != [b""]:
+                break
+            ways = longer
+        if not best or min(map(len, ways)) > min(map(len, best)):
+            best = ways
+    return best
+
+
+def _content(options: FindOptions) -> _Content | None:
     if options.hex.strip():
         wanted = parse_hex(options.hex)
-        return re.compile(re.escape(wanted), re.DOTALL), len(wanted)
+        return _Content(re.compile(re.escape(wanted)), len(wanted), (wanted,), False)
     if not options.text:
         return None
-    ways: dict[bytes, int] = {}
+    fold = not options.match_case
+    patterns: list[bytes] = []
+    literals: list[bytes] = []
+    longest = 0
     for encoding in _ENCODINGS:
-        parts, longest = [], 0
+        ways: list[set[bytes]] = []
         for char in options.text:
-            forms = [char] if options.match_case else [char, char.lower(), char.upper()]
-            encoded = set()
-            for form in forms:
-                try:
-                    encoded.add(form.encode(encoding))
-                except UnicodeEncodeError:
-                    continue
-            if not encoded:
-                break  # this encoding cannot hold the text
-            longest += max(map(len, encoded))
-            escaped = [re.escape(e) for e in sorted(encoded, key=lambda e: (-len(e), e))]
-            parts.append(escaped[0] if len(escaped) == 1 else b"(?:" + b"|".join(escaped) + b")")
-        else:
-            ways[b"".join(parts)] = longest
-    if not ways:  # lone surrogates only
+            same = {char, char.lower(), char.upper()} if fold else {char}
+            ways.append({way for form in same if (way := _encoded(form, encoding))})
+        if not all(ways):
+            continue  # this encoding cannot hold the text
+        longest = max(longest, sum(max(map(len, way)) for way in ways))
+        patterns.append(b"".join(b"(?:" + b"|".join(map(re.escape, w)) + b")" for w in ways))
+        literals += _literals([{w.lower() for w in way} if fold else way for way in ways])
+    if not patterns:  # lone surrogates only
         raise ValueError("text that no encoding can hold")
-    return re.compile(b"|".join(ways), re.DOTALL), max(ways.values())
+    pattern = re.compile(b"|".join(patterns))
+    return _Content(pattern, longest, tuple(dict.fromkeys(literals)), fold)
+
+
+def _encoded(text: str, encoding: str) -> bytes:
+    try:
+        return text.encode(encoding)
+    except UnicodeEncodeError:
+        return b""
 
 
 def check(options: FindOptions) -> None:
     """Raise ``ValueError`` for hex or text that cannot be searched for."""
-    content_pattern(options)
+    _content(options)
 
 
 class _Stop(Exception):
@@ -181,7 +214,7 @@ class _Search:
         self.on_place = on_place
         self.cancel = cancel
         self.wanted = name_filter(options.names)
-        self.content = content_pattern(options)
+        self.content = _content(options)
         self.summary = FindSummary()
 
     def run(self) -> FindSummary:
@@ -243,24 +276,28 @@ class _Search:
 
     def _disk_item(self, item: os.DirEntry[str], info: os.stat_result, is_dir: bool) -> None:
         regular = stat.S_ISREG(info.st_mode)
+        volume = bool(_LATER_VOLUME.search(item.name))
+        archive = (
+            regular
+            and self.options.archives
+            and info.st_size > 0
+            and not is_document(item.name)
+            and (volume or self.reader.can_open(Path(item.path)))
+        )
+        # Text is looked for in what an archive holds, not in its packed bytes.
+        raw = regular and not (archive and not self.options.hex.strip())
         if self.wanted(item.name) and (
-            self.content is None or (regular and self._holds(item.path, item.path))
+            self.content is None or (raw and self._holds(item.path, item.path))
         ):
             size = info.st_size if regular else 0
             self._hit(Hit(item.path, "", is_dir, size, info.st_mtime_ns))
-        if (
-            regular
-            and self.options.archives
-            and info.st_size
-            and not is_document(item.name)
-            and not _LATER_VOLUME.search(item.name)
-            and self.reader.can_open(Path(item.path))
-        ):
+        if archive and not volume:
             self._archive(item.path, None, "")
 
     def _holds(self, path: str, shown: str) -> bool:
-        assert self.content is not None
-        pattern, longest = self.content
+        if self.content is None:
+            return True
+        overlap = self.content.longest - 1
         try:
             fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
             with os.fdopen(fd, "rb", buffering=0) as stream:
@@ -270,9 +307,9 @@ class _Search:
                 while chunk := stream.read(_CHUNK):
                     self._check()
                     data = tail + chunk
-                    if pattern.search(data):
+                    if self.content.within(data):
                         return True
-                    tail = data[-(longest - 1) :] if longest > 1 else b""
+                    tail = data[-overlap:] if overlap else b""
         except OSError:
             self._skip(shown, Skip.UNREADABLE)
         return False
