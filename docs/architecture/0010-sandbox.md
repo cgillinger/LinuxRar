@@ -29,6 +29,7 @@ Status: accepted by the product owner 2026-12-31; built, not yet released.
 
 - Other files in the archive's own folder can still be read.
 - Updating an existing archive reads everything, although that archive may be hostile.
+  A plain update works directly on the archive, so the files beside it can be changed too.
 - UDP and named local sockets are not blocked.
 - Day 41 itself, which parses the engine's output, is not confined.
 
