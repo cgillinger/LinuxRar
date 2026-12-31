@@ -3,6 +3,11 @@
 ## Unreleased
 
 - "When done" can also play a sound or show a notification.
+- `rar` runs in a sandbox (Linux 6.2 or later): a malicious archive that exploits a bug in it cannot change your other files, or read those outside the archive's folder. Adding files is less strict, see ADR 0010.
+
+### Fixed
+- A rare crash when a window closed while background work was ending.
+- Updating an archive put a temporary file among the files being packed.
 
 ## 0.2.1 – 2026-12-31
 

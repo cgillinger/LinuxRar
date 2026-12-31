@@ -25,6 +25,9 @@ Desktop
 Progress
 - Delete, rename, comment and lock show 0 % while the archive is copied, which is long for archives of several GB.
 
+File systems
+- Creating an archive on an rclone mount fails: it has neither rename-without-replace nor hard links. Older than the sandbox. NFS, SMB and sshfs are not tested.
+
 Open questions
 - Extracting into a folder the user has replaced with a link; today it is left alone and reported
 - Dragging files from Day 41 to another program has not been tried by hand

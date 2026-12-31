@@ -1,6 +1,7 @@
 # A sandbox around `rar`
 
-Status: measured 2026-12-31 with a throwaway prototype. **Nothing is built.**
+Status: measured 2026-12-31 with a throwaway prototype, before anything was built.
+The decision and the result are in ADR 0010.
 
 Question: can `rar` be kept away from the user's other files without breaking it?
 

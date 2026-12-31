@@ -57,6 +57,7 @@ It is less mysterious than it sounds:
 - **Extract and test:** everything or selected files, with overwrite prompts, pause and cancel
 - **Work inside archives:** view, open, edit, delete, rename, comment, lock, copy and paste
 - **Repair:** recovery records, recovery volumes, repair of damaged archives and rebuilding of missing volumes, with a plain answer to what was saved
+- **Sandbox:** `rar` can only reach what it needs for the job (Linux 6.2 or later), so a malicious archive cannot change your other files. [How it works and its limits](docs/architecture/0010-sandbox.md).
 - **Encryption:** AES-256, with file names too if you like. Passwords stay out of process lists and logs. Day 41 can make a password of random words that you can remember, and warns about ones that are easy to guess.
 - **Better than plain RAR on Linux:** can keep file tags, extra permissions and sparse files, which `rar` drops without a word
 - **Your own license:** imports your existing WinRAR key (`rarreg.key`)
