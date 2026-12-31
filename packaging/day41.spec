@@ -21,6 +21,9 @@ Requires:       hicolor-icon-theme
 Requires:       shared-mime-info
 # notify-send, for telling when a long job is done.
 Requires:       libnotify
+# For the sound when a job is done; without them the desktop's beep is used.
+Recommends:     pipewire-utils
+Recommends:     sound-theme-freedesktop
 # The icons are SVG files.
 Requires:       qt6-qtsvg
 

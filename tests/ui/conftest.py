@@ -32,6 +32,7 @@ def told(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
     sent: list[tuple[str, str]] = []
     monkeypatch.setattr("day41.ui.jobs.Awake", Lock)
     monkeypatch.setattr("day41.ui.attention.notify", lambda *texts: sent.append(texts))
+    monkeypatch.setattr("day41.ui.attention.play_sound", lambda: sent.append(("sound", "")))
     return sent
 
 

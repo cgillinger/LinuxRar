@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- "When done" can also play a sound or show a notification.
+
 ## 0.2.1 – 2026-12-31
 
 - The computer does not go to sleep by itself while a job is working (KDE Plasma).

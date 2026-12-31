@@ -1572,18 +1572,22 @@ class MainWindow(QMainWindow):
         if job is not None:
             self._run(job)
             return
-        self._notify_done(outcome)
         action, ok = self.when_done, self._all_ok
+        self._tell_done(outcome, action)
         self.when_done, self._all_ok = "", True
-        if action and ok:
+        if action in ("sleep", "shutdown") and ok:
             self._count_down(action)
 
-    def _notify_done(self, outcome: Outcome) -> None:
-        """Only for a long run that ended while the user was in another program."""
+    def _tell_done(self, outcome: Outcome, action: str) -> None:
+        """What was asked for, also after problems. Unasked, a notification only for a
+        long run that ended while the user was in another program."""
         began, self._run_began = self._run_began, None
-        if began is None or time.monotonic() - began < attention.LONG_JOB:
+        if outcome.cancelled:
             return
-        if self.jobs.watched or outcome.cancelled:
+        if action == "sound":
+            attention.play_sound()
+        long = began is not None and time.monotonic() - began >= attention.LONG_JOB
+        if action != "notify" and (self.jobs.watched or not long):
             return
         text = self.tr("All jobs are done.") if self._all_ok else self.tr("Done, with problems.")
         attention.notify(self.tr("Day 41 is done"), text)

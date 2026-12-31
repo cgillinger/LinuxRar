@@ -6,9 +6,12 @@ import html
 import itertools
 import shutil
 import subprocess
+from pathlib import Path
 
 from PySide6.QtDBus import QDBus, QDBusConnection, QDBusMessage
+from PySide6.QtWidgets import QApplication
 
+_SOUND = Path("/usr/share/sounds/freedesktop/stereo/complete.oga")
 LONG_JOB = 10.0  # seconds; a shorter job ends while the user still remembers it
 _SERVICE = "org.freedesktop.PowerManagement"
 _numbers = itertools.count()
@@ -46,8 +49,23 @@ class Awake:
             self._name = ""
 
 
+def _start(command: list[str]) -> bool:
+    """A program of its own, so it goes on when the window closes at once."""
+    quiet = subprocess.DEVNULL
+    try:
+        subprocess.Popen(command, stdin=quiet, stdout=quiet, stderr=quiet)  # noqa: S603
+    except OSError:
+        return False
+    return True
+
+
+def play_sound() -> None:
+    player = shutil.which("pw-play") or shutil.which("paplay")
+    if player is None or not _SOUND.is_file() or not _start([player, str(_SOUND)]):
+        QApplication.beep()
+
+
 def notify(title: str, text: str) -> None:
-    """A program of its own, so the message survives when the window closes at once."""
     program = shutil.which("notify-send")
     if program is None:
         return
@@ -55,8 +73,4 @@ def notify(title: str, text: str) -> None:
     command.append("--hint=string:desktop-entry:io.github.cgillinger.day41")
     # Desktops read the text as markup, and a name in an archive is hostile.
     command += ["--", title, html.escape(text)]
-    quiet = subprocess.DEVNULL
-    try:
-        subprocess.Popen(command, stdin=quiet, stdout=quiet, stderr=quiet)  # noqa: S603
-    except OSError:
-        pass
+    _start(command)

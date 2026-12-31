@@ -22,6 +22,9 @@ Small findings
 Desktop
 - Sleep is only held back where `org.freedesktop.PowerManagement` exists, as in KDE Plasma. GNOME needs its own call.
 
+Progress
+- Delete, rename, comment and lock show 0 % while the archive is copied, which is long for archives of several GB.
+
 Open questions
 - Extracting into a folder the user has replaced with a link; today it is left alone and reported
 - Dragging files from Day 41 to another program has not been tried by hand

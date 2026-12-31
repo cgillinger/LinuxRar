@@ -44,7 +44,7 @@ Next round:
 - [x] Profiles: built-in, save, organise, default (built-in names not confirmed against WinRAR; no passwords)
 - [ ] Copy and paste through the clipboard and copy full names: done. Dragging out of an archive: not done, Qt gives no reliable way to extract on the drop (files on disk can be dragged)
 - [x] Dropping files on an open archive adds them (tried by hand in KDE Plasma with 0.2.1)
-- [x] Job queue: further jobs wait, never run in parallel. When done: nothing, sleep, shut down
+- [x] Job queue: further jobs wait, never run in parallel. When done: nothing, sound, notification, sleep, shut down
 - [ ] Update mode "ask before overwrite"; allow absolute links, with a warning
 - [ ] Filter by age; time precision; archive time; long-range search; open shared files
 - [ ] Print; delete permanently on disk (Shift+Del); comment without opening the archive

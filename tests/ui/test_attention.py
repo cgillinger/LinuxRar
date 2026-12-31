@@ -72,3 +72,35 @@ def test_not_told(qtbot, window, backend, away, told, monkeypatch, why) -> None:
         window.jobs.cancel()
     finish(qtbot, window, backend)
     assert told == []
+
+
+@pytest.mark.parametrize("problems", [False, True])
+def test_asked_for_a_notification(qtbot, window, backend, told, problems) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    """Also for a short job, with the window in front, and after problems; only once."""
+    if problems:
+        backend.report = Report(worst=ErrorKind.CHECKSUM)
+    start_two(window, backend, "notify")
+    finish(qtbot, window, backend)
+    text = "Done, with problems." if problems else "All jobs are done."
+    assert told == [("Day 41 is done", text)]
+    assert window.when_done == "" and window.countdown is None
+
+
+def test_asked_for_a_sound(qtbot, window, backend, told) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    start_two(window, backend, "sound")
+    finish(qtbot, window, backend)
+    assert told == [("sound", "")] and window.countdown is None
+
+
+def test_sound_and_notification_when_away(qtbot, window, backend, away, told) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    start_two(window, backend, "sound")
+    finish(qtbot, window, backend)
+    assert told == [("sound", ""), ("Day 41 is done", "All jobs are done.")]
+
+
+def test_nothing_asked_for_after_cancel(qtbot, window, backend, told) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    start_two(window, backend, "notify")
+    window.queue.remove_button.click()
+    window.jobs.cancel()
+    finish(qtbot, window, backend)
+    assert told == []

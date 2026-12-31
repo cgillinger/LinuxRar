@@ -42,6 +42,8 @@ def when_done_box(value: str, changed: Callable[[str], None]) -> QWidget:
     combo = QComboBox()
     for text, action in (
         (box.tr("Nothing"), ""),
+        (box.tr("Play a sound"), "sound"),
+        (box.tr("Show a notification"), "notify"),
         (box.tr("Sleep"), "sleep"),
         (box.tr("Shut down"), "shutdown"),
     ):
