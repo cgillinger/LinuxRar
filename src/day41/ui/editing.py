@@ -289,8 +289,6 @@ class Editing(QObject):
         if self._asking or w.jobs.busy:
             return False
         for item in self.opened:
-            if not item.updatable:
-                continue
             try:
                 now = _stamp(item.path)
             except OSError:  # being saved, or removed
@@ -303,6 +301,9 @@ class Editing(QObject):
             if now == item.stamp or (settle and not stable) or not clean_path(item.stored):
                 continue
             item.stamp = now
+            if not item.updatable:
+                self._offer_copy(item)
+                return True
             self._asking = True
             text = w.tr("{name} was changed. Update it in the archive {archive}?").format(
                 name=escape_text(item.path.name), archive=escape_text(item.archive.name)

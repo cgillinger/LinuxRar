@@ -64,15 +64,17 @@ def create(
 ) -> Report:
     from day41.backends.libarchive.backend import editable, rebuild, verify
 
+    target = Path(os.path.abspath(options.archive))
+    existing = os.path.lexists(target)
     kind = formats.by_name(options.archive.name)
+    if existing and kind is None:
+        kind = formats.ZIP  # a .cbz or .jar; looked at before it is changed
     if kind is None or kind not in backend.creatable:
         raise ArchiveError(ErrorKind.USAGE, f"not a format to create: {options.archive.name}")
     if options.password and not kind.choices & Choice.PASSWORD:
         raise ArchiveError(ErrorKind.USAGE, f"{kind.name} has no encryption")
     if options.encrypt_names or options.volume_bytes:
         raise ArchiveError(ErrorKind.USAGE, f"{kind.name} cannot do that")
-    target = Path(os.path.abspath(options.archive))
-    existing = os.path.lexists(target)
     if existing and not kind.choices & Choice.UPDATE:
         raise ArchiveError(ErrorKind.CREATE, f"already exists: {target}")
     sources = find_sources(options)

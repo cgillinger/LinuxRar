@@ -4,12 +4,13 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT AND CC-BY-4.0</project_license>
   <name>Day 41</name>
-  <summary>Graphical manager for RAR archives</summary>
-  <summary xml:lang="sv">Grafisk hanterare för RAR-arkiv</summary>
+  <summary>Graphical manager for RAR and other archives</summary>
+  <summary xml:lang="sv">Grafisk hanterare för RAR och andra arkiv</summary>
   <description>
     <p>Day 41 creates, opens, extracts, tests and repairs RAR archives, with a
-    layout that users of WinRAR will recognise.</p>
-    <p>It needs RARLAB's rar program, which is proprietary, is not included and
+    layout that users of WinRAR will recognise. It also creates ZIP, 7z and TAR
+    archives, and opens several other formats.</p>
+    <p>RAR needs RARLAB's rar program, which is proprietary, is not included and
     has its own license. Get "RAR for Linux" from the download page at
     rarlab.com. After 40 days of evaluation its
     terms require a license, and Day 41 reminds you of that.</p>
@@ -25,6 +26,9 @@
   <provides>
     <binary>day41</binary>
     <mediatype>application/vnd.rar</mediatype>
+    <mediatype>application/zip</mediatype>
+    <mediatype>application/x-7z-compressed</mediatype>
+    <mediatype>application/x-compressed-tar</mediatype>
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>

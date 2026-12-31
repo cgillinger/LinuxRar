@@ -582,3 +582,11 @@ def test_formats_that_are_only_read(
     assert (listing.format_name, listing.warnings) == (shown, [])
     assert unpack(backend, archive, tmp_path / "ut").ok
     assert (tmp_path / "ut/brev.txt").read_bytes() == b"hej"
+
+
+def test_a_zip_by_another_name_can_be_added_to(
+    backend: Backends, archive: Path, tree: Path
+) -> None:
+    book = archive.rename(archive.with_suffix(".cbz"))
+    make(backend, book, tree / "@list")
+    assert "@list" in names(backend, book)

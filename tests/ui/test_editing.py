@@ -530,3 +530,17 @@ def test_every_tab_is_visible(qtbot, qapp, tmp_path) -> None:  # type: ignore[no
     dialog.show()
     bar = dialog.tabs.tabBar()
     assert bar.sizeHint().width() <= dialog.tabs.width()
+
+
+def test_a_change_in_a_format_that_cannot_be_updated(qtbot, window, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """It is offered as a copy, never lost without a word."""
+    reading = Capability.LIST | Capability.EXTRACT | Capability.TEST
+    monkeypatch.setattr(type(window._backend), "abilities", lambda *_: reading)
+    inside(qtbot, window)
+    window.view.setCurrentIndex(window.model.index(window.model.row_of("a.txt"), 0))
+    qtbot.keyClick(window.view, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: bool(window.opened_files), timeout=5000)
+    done(qtbot, window)
+    Path(window.opened_files[0].path).write_text("changed text")
+    assert window.editing.check_changes(settle=False)
+    assert "not in the archive" in window.message.text()
