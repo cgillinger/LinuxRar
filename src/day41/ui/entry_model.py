@@ -42,6 +42,11 @@ def format_size(size: int) -> str:
     return QLocale().formattedDataSize(size)
 
 
+def format_bytes(size: int) -> str:
+    """Every byte, grouped as the locale writes numbers."""
+    return QLocale().toString(size)
+
+
 def format_time(mtime_ns: int | None) -> str:
     if mtime_ns is None:
         return ""
@@ -112,6 +117,7 @@ class EntryModel(QAbstractTableModel):
         self._nodes: list[Row] = []
         self._show_path = False
         self.offset = 0  # 1 when the ".." row is shown
+        self._size = format_size
         self._column = NAME
         self._order = Qt.SortOrder.AscendingOrder
         self._folder_icon = theme_icon("folder", QStyle.StandardPixmap.SP_DirIcon)
@@ -134,6 +140,12 @@ class EntryModel(QAbstractTableModel):
         self.offset = int(parent_row)
         self._sort_nodes()
         self.endResetModel()
+
+    def set_exact_sizes(self, exact: bool) -> None:
+        self._size = format_bytes if exact else format_size
+        if self.rowCount():
+            last = self.index(self.rowCount() - 1, PACKED)
+            self.dataChanged.emit(self.index(0, SIZE), last)
 
     @property
     def rows(self) -> Sequence[Row]:
@@ -176,10 +188,10 @@ class EntryModel(QAbstractTableModel):
                 encrypted = not isinstance(node, DiskEntry) and node.entry is not None
                 return name + "*" if encrypted and node.entry.encrypted else name  # type: ignore[union-attr]
             if column == SIZE:
-                return "" if node.is_dir and isinstance(node, DiskEntry) else format_size(node.size)
+                return "" if node.is_dir and isinstance(node, DiskEntry) else self._size(node.size)
             if column == PACKED:
                 packed = _packed(node)
-                return "" if packed is None else format_size(packed)
+                return "" if packed is None else self._size(packed)
             if column == TYPE:
                 return type_name(node)
             if column == MODIFIED:

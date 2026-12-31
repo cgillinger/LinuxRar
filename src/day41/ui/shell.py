@@ -177,14 +177,15 @@ class ShellJob(QObject):
             return
         sources = [path for path, _ in found]
         folder = sources[0].parent
+        if action is Action.ADD:
+            w.flows.add_new(found, str(folder), self._close, beside_sources=True)
+            return
+        # The menu entry promised this name, so no setting changes it.
         creatable = w._backend.creatable
         target = suggested_archive(found, str(folder), creatable)
         while target in sources:  # never add an archive to itself
             bare = stem(target.name)
             target = target.with_name(f"{bare}_new{target.name[len(bare) :]}")
-        if action is Action.ADD:
-            w.flows._show_add(target, sources, existing=False, abandoned=self._close)
-            return
 
         def create() -> None:
             w.flows._create([CreateOptions(target, sources)], lock=False, to_trash=False)

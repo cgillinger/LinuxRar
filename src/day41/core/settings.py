@@ -1,0 +1,78 @@
+"""The user's settings. No Qt here, and never a password.
+
+Read whenever a value is needed, since another Day 41 may have changed the file.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+from day41.core import jsonfile
+from day41.core.formats import CREATABLE
+
+_PATH_LIMIT = 4096
+CHOICES = {
+    "language": ("system", "en", "sv"),
+    "viewer": ("auto", "text", "hex"),
+    "format": tuple(f.name for f in CREATABLE),
+}
+NUMBERS = {"level": (0, 5)}
+BOOLS = ("show_hidden", "exact_sizes")
+FOLDERS = ("add_folder", "extract_folder")  # "": beside the files or the archive
+
+Values = dict[str, "bool | int | str"]
+DEFAULTS: Values = {
+    "language": "system",
+    "viewer": "auto",
+    "format": "",  # the first that can be created
+    "level": 3,
+    "show_hidden": False,
+    "exact_sizes": False,
+    "add_folder": "",
+    "extract_folder": "",
+}
+
+
+def _sound(key: str, value: object) -> bool:
+    if key in BOOLS:
+        return type(value) is bool
+    if key in NUMBERS:
+        low, high = NUMBERS[key]
+        return type(value) is int and low <= value <= high
+    if not isinstance(value, str):
+        return False
+    if key in FOLDERS:
+        return value == "" or (
+            value.startswith("/") and "\0" not in value and len(value) <= _PATH_LIMIT
+        )
+    return value in CHOICES.get(key, ()) or (key == "format" and value == "")
+
+
+class SettingsStore:
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path or jsonfile.config_file("settings.json")
+
+    def _read(self) -> tuple[Values, bool]:
+        """What is understood, and whether the file holds more than that."""
+        try:
+            if not self.path.is_file():
+                return {}, os.path.lexists(self.path)
+            content: Any = jsonfile.read(self.path)
+            if not isinstance(content, dict):
+                raise ValueError("not a table")
+        except (OSError, ValueError, RecursionError):
+            return {}, True
+        found = {key: value for key, value in content.items() if _sound(key, value)}
+        return found, len(found) != len(content)
+
+    def load(self) -> Values:
+        """Every setting, with its default where the file has no sound value."""
+        return DEFAULTS | self._read()[0]
+
+    def save(self, changes: Values) -> None:
+        """Change only these, in the file as it is now. Raises ``OSError``."""
+        found, faulty = self._read()
+        found.update({key: value for key, value in changes.items() if _sound(key, value)})
+        jsonfile.write(self.path, found, faulty)

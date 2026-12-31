@@ -8,6 +8,7 @@ from test_commands import Fake
 
 from day41.core import find
 from day41.core.models import ArchiveEntry, ArchiveListing
+from day41.core.settings import SettingsStore
 from day41.ui.entry_model import NAME
 from day41.ui.find import FindDialog, make_row
 from day41.ui.main_window import MainWindow
@@ -104,6 +105,7 @@ def test_a_hidden_hit_turns_hidden_files_on(qtbot, window) -> None:  # type: ign
     with qtbot.waitSignal(window.listing_finished, timeout=5000):
         dialog.locate()
     assert window.hidden_action.isChecked() and current(window) == ".needle"
+    assert SettingsStore().load()["show_hidden"] is False
 
 
 def test_a_hit_in_the_open_archive(qtbot, window, folder) -> None:  # type: ignore[no-untyped-def]

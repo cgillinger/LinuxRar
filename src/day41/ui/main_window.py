@@ -79,6 +79,7 @@ from day41.core.operations import (
     RepairReport,
     Report,
 )
+from day41.core.settings import SettingsStore
 from day41.core.tree import ArchiveTree, Folder, Node
 from day41.license.api import EVALUATION_DAYS, LicenseService, LicenseState
 from day41.ui import attention
@@ -91,6 +92,7 @@ from day41.ui.entry_model import (
     CHECKSUM,
     NAME,
     PACKED,
+    SIZE,
     EntryModel,
     escape_text,
     format_size,
@@ -110,6 +112,7 @@ from day41.ui.recovery import (
     RepairDialog,
     RepairResultDialog,
 )
+from day41.ui.settings import SettingsDialog
 from day41.ui.tempstore import TempStore
 from day41.ui.viewer import printable
 
@@ -409,6 +412,7 @@ class MainWindow(QMainWindow):
         self.password_dialog: PasswordDialog | None = None
         self.info_dialog: QDialog | None = None
         self.find_dialog: FindDialog | None = None
+        self.settings_dialog: SettingsDialog | None = None
         self.about_dialog: QDialog | None = None
         self.add_dialog: AddDialog | None = None
         self.extract_dialog: ExtractDialog | None = None
@@ -445,6 +449,7 @@ class MainWindow(QMainWindow):
         self._signals = _Signals()
         self._signals.done.connect(self._on_done, Qt.ConnectionType.QueuedConnection)
 
+        values = SettingsStore().load()
         self.model = EntryModel(self)
         self.view = _EntryView()
         self.view.setModel(self.model)
@@ -461,6 +466,8 @@ class MainWindow(QMainWindow):
         for column, width in enumerate((340, 90, 90, 180, 150, 90)):
             header.resizeSection(column, width)
         header.setStretchLastSection(True)
+        if values["exact_sizes"]:
+            self.set_exact_sizes(True)
         self.view.activated.connect(self._activate)
         self.view.up_requested.connect(self.go_up)
         self.view.setDragEnabled(True)
@@ -470,6 +477,7 @@ class MainWindow(QMainWindow):
         self.view.customContextMenuRequested.connect(self._context_menu)
 
         self._make_actions()
+        self.hidden_action.setChecked(bool(values["show_hidden"]))
 
         up_button = QToolButton()
         up_button.setDefaultAction(self.up_action)
@@ -758,6 +766,11 @@ class MainWindow(QMainWindow):
         self.hidden_action = QAction(self.tr("Show &hidden files"), self)
         self.hidden_action.setCheckable(True)
         self.hidden_action.toggled.connect(lambda _: self._toggle_hidden())
+        # Only the user's own choice is stored, not a change made to show something.
+        self.hidden_action.triggered.connect(self._save_hidden)
+        self.settings_action = QAction(self.tr("Settings…"), self)
+        self.settings_action.setShortcut(QKeySequence("Ctrl+S"))
+        self.settings_action.triggered.connect(lambda _=False: self.show_settings())
         about = QAction(self.tr("&About {name}").format(name=APP_NAME), self)
         about.triggered.connect(lambda _=False: self.show_about())
 
@@ -784,7 +797,7 @@ class MainWindow(QMainWindow):
                 self.tr("T&ools"),
                 [self.repair_action, self.reconstruct_action, self.find_action, self.info_action],
             ),
-            (self.tr("Option&s"), [self.hidden_action]),
+            (self.tr("Option&s"), [self.hidden_action, self.settings_action]),
             (self.tr("&Help"), [self.import_action, about]),
         )
         for title, actions in menus:
@@ -852,6 +865,32 @@ class MainWindow(QMainWindow):
         self.background.wait(timeout)
         if self.find_dialog is not None:
             self.find_dialog.background.wait(timeout)
+
+    def show_settings(self) -> None:
+        if self.settings_dialog is not None:
+            return
+        dialog = SettingsDialog(self)
+        self.settings_dialog = dialog
+
+        def finished(_: int) -> None:
+            self.settings_dialog = None
+            dialog.deleteLater()
+
+        dialog.finished.connect(finished)
+        dialog.open()
+
+    def _save_hidden(self, shown: bool) -> None:
+        try:
+            SettingsStore().save({"show_hidden": shown})
+        except OSError:
+            self._tell(self.tr("Settings"), self.tr("The settings could not be saved."))
+
+    def set_exact_sizes(self, exact: bool) -> None:
+        self.model.set_exact_sizes(exact)
+        if exact:  # the numbers are longer than "1.5 GiB"
+            header = self.view.horizontalHeader()
+            for column in (SIZE, PACKED):
+                header.resizeSection(column, max(header.sectionSize(column), 130))
 
     def show_find(self) -> None:
         if self.find_dialog is None:
