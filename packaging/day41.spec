@@ -76,6 +76,9 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_metainfodir}/%{app_id}.metainfo.xml
 
 %changelog
+* Thu Dec 31 2026 cgillinger <https://github.com/cgillinger/day41> - 0.4.0-1
+- ZIP, 7z, TAR and other formats
+
 * Thu Dec 31 2026 cgillinger <https://github.com/cgillinger/day41> - 0.3.1-1
 - Progress while an archive is copied, and support for rclone mounts
 

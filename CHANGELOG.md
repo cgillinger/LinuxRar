@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 – 2026-12-31
 
 - ZIP: open, extract, test, create, change and encrypt.
 - 7z and TAR (plain, GZ, BZ2, XZ, ZST): open, extract, test and create.
