@@ -7,7 +7,7 @@ name = "day41"
 description = "Native Linux GUI for RAR archives on top of RARLAB's rar engine"
 readme = "README.md"
 requires-python = ">=3.12"
-license = "MIT"
+license = "MIT AND CC-BY-4.0"
 license-files = ["LICENSE"]
 dynamic = ["version"]
 dependencies = ["PySide6-Essentials>=6.7"]
@@ -25,7 +25,7 @@ version = { attr = "day41.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-day41 = ["resources/*.svg", "resources/icons/*.svg", "resources/sv.json"]
+day41 = ["resources/*.svg", "resources/icons/*.svg", "resources/sv.json", "resources/eff_large_wordlist.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

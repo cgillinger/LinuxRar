@@ -1,4 +1,8 @@
 {
+  "This password may be easy to guess. A longer one, or random words, protects better.": "Lösenordet kan vara lätt att gissa. Ett längre, eller slumpade ord, skyddar bättre.",
+  "&Make a memorable password": "&Skapa ett lösenord som går att minnas",
+  "words": "ord",
+  "Write the password down: files with a lost password cannot be recovered.": "Skriv upp lösenordet: går det förlorat kan filerna inte räddas.",
   "RAR reads * and ? in names as “any characters”, so it could have taken other files too. Nothing was changed. Use a name without * and ?.": "RAR läser * och ? i namn som ”vilka tecken som helst” och kunde därför ha tagit med andra filer också. Ingenting har ändrats. Använd ett namn utan * och ?.",
   "A file name contains characters that RAR cannot store. Rename the file shown under details, or leave it out, and try again.": "Ett filnamn innehåller tecken som RAR inte kan lagra. Byt namn på filen som visas under detaljer, eller utelämna den, och försök igen.",
   "Get RAR": "Skaffa RAR",

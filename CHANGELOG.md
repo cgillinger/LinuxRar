@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 – 2026-12-31
 
+- Password help: a memorable password of random words, and a warning for easy ones.
 - Files dropped on an open archive are added to it; a single archive is opened.
 
 ### Fixed

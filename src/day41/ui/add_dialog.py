@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 
 from day41.core.metadata import MetadataFinding, find_metadata
 from day41.core.operations import AfterArchiving, CreateOptions, PathMode, UpdateMode
+from day41.core.passwords import MAX_WORDS, MIN_WORDS, WORDS, easy_to_guess, memorable
 from day41.core.profiles import ProfileStore
 from day41.ui.dialogs import _ok_cancel, _PathEdit, _plain
 from day41.ui.entry_model import escape_text, format_size
@@ -287,6 +288,35 @@ class AddDialog(QDialog):
         self.password.textChanged.connect(lambda t: self.encrypt_names.setEnabled(bool(t)))
         inner.addRow(self.tr("Enter password:"), self.password)
         inner.addRow(self.tr("Reenter password:"), self.repeat)
+        self.weak = _plain(
+            self.tr(
+                "This password may be easy to guess. A longer one, or random words, "
+                "protects better."
+            )
+        )
+        self.weak.setWordWrap(True)
+        self.weak.hide()
+        self.password.textChanged.connect(
+            lambda t: self.weak.setVisible(bool(t) and easy_to_guess(t))
+        )
+        self.make = QPushButton(self.tr("&Make a memorable password"))
+        self.make.setAutoDefault(False)
+        self.make.clicked.connect(lambda _=False: self._make_password())
+        self.words = QSpinBox()
+        self.words.setRange(MIN_WORDS, MAX_WORDS)
+        self.words.setValue(WORDS)
+        self.words.setSuffix(" " + self.tr("words"))
+        row = QHBoxLayout()
+        row.addWidget(self.make)
+        row.addWidget(self.words)
+        row.addStretch()
+        lost = _plain(
+            self.tr("Write the password down: files with a lost password cannot be recovered.")
+        )
+        lost.setWordWrap(True)
+        inner.addRow(self.weak)
+        inner.addRow(row)
+        inner.addRow(lost)
         inner.addRow(self.show_password)
         inner.addRow(self.encrypt_names)
         form.addRow(group)
@@ -451,6 +481,14 @@ class AddDialog(QDialog):
                 name = self.tr("(each file's name)") + date_text(self.mask_edit.text(), self.now)
             text = self.tr("Resulting name: {name}").format(name=escape_text(name))
         self.preview.setText(text)
+
+    def _make_password(self) -> None:
+        """Shown, or nobody could write it down."""
+        password = memorable(self.words.value())
+        self.password.setText(password)
+        self.repeat.setText(password)
+        self.show_password.setChecked(True)
+        self.password.setCursorPosition(0)
 
     def _toggle(self, shown: bool) -> None:
         mode = QLineEdit.EchoMode.Normal if shown else QLineEdit.EchoMode.Password

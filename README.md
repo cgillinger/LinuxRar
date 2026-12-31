@@ -3,6 +3,7 @@
 # Day 41 – native RAR archive manager GUI for Linux
 
 [![Status: public beta](https://img.shields.io/badge/status-public%20beta-yellow)](#project-status)
+[![Latest beta](https://img.shields.io/github/v/release/cgillinger/day41?include_prereleases&label=latest%20beta&color=yellow)](https://github.com/cgillinger/day41/releases)
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux%20x86--64-blue?logo=linux&logoColor=white)](#what-it-does)
 [![Primary target: Fedora](https://img.shields.io/badge/primary%20target-Fedora-51A2DA?logo=fedora&logoColor=white)](#what-it-does)
 [![Tested with: a real WinRAR key (obviously)](https://img.shields.io/badge/tested%20with-a%20real%20WinRAR%20key%20(obviously)-8455bd)](#wait-how-on-earth-does-that-work)
@@ -17,7 +18,7 @@
 >
 > Now it's time again: this Linux version works with your WinRAR key. In fact, it even **requires** it! (like old WinRAR did)
 
-**The first public beta is out:** [download the RPM for Fedora](https://github.com/cgillinger/day41/releases) or [run it from source](#run-it-from-source).
+**The beta is out, and you are welcome to test it:** [download Day 41 0.2.0 beta for Fedora 44](https://github.com/cgillinger/day41/releases/tag/v0.2.0) or [run it from source](#run-it-from-source). Tell us what breaks in an [issue](https://github.com/cgillinger/day41/issues).
 
 ![Day 41 showing the contents of a RAR archive, with the buttons Add, Extract To, Test, Find and Info](docs/images/main-window.png)
 
@@ -56,7 +57,7 @@ It is less mysterious than it sounds:
 - **Extract and test:** everything or selected files, with overwrite prompts, pause and cancel
 - **Work inside archives:** view, open, edit, delete, rename, comment, lock, copy and paste
 - **Repair:** recovery records, recovery volumes, repair of damaged archives and rebuilding of missing volumes, with a plain answer to what was saved
-- **Encryption:** AES-256, with file names too if you like. Passwords stay out of process lists and logs.
+- **Encryption:** AES-256, with file names too if you like. Passwords stay out of process lists and logs. Day 41 can make a password of random words that you can remember, and warns about ones that are easy to guess.
 - **Better than plain RAR on Linux:** can keep file tags, extra permissions and sparse files, which `rar` drops without a word
 - **Your own license:** imports your existing WinRAR key (`rarreg.key`)
 - **Desktop:** application menu and a right-click menu in KDE's Dolphin
@@ -65,7 +66,7 @@ It is less mysterious than it sounds:
 
 ## Project status
 
-**The first public beta is [ready to try](https://github.com/cgillinger/day41/releases).** This is a hobby project. The functions above are tested against RARLAB's RAR 7.30 on Fedora 44. Use copies of important files until the beta has proved itself.
+**Day 41 is in public beta. The latest version is [0.2.0](https://github.com/cgillinger/day41/releases/tag/v0.2.0).** This is a hobby project. The functions above are tested against RARLAB's RAR 7.30 on Fedora 44. Use copies of important files until the beta has proved itself.
 
 Not there yet:
 
@@ -83,7 +84,7 @@ The package adds Day 41 to the application menu and a "Day 41" submenu to Dolphi
 Download the `.rpm` file from [the releases page](https://github.com/cgillinger/day41/releases) and install it:
 
 ```sh
-sudo dnf install ~/Downloads/day41-0.1.1-1.fc44.noarch.rpm
+sudo dnf install ~/Downloads/day41-0.2.0-1.fc44.noarch.rpm
 ```
 
 The package is built for Fedora 44 and is not signed. To build it yourself from a checkout (needs `rpm-build`, `python3-devel`, `pyproject-rpm-macros`, `python3-setuptools`, `python3-pyside6`, `desktop-file-utils`, `appstream`):
@@ -154,7 +155,7 @@ Ideas and use cases are welcome as [issues](https://github.com/cgillinger/day41/
 
 ## License
 
-Day 41's own code is released under the [MIT License](LICENSE). RARLAB's `rar` program is separate, proprietary software with its own license.
+Day 41's own code is released under the [MIT License](LICENSE). The word list for passwords is [EFF's long word list](https://www.eff.org/dice) by the Electronic Frontier Foundation, unchanged, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). RARLAB's `rar` program is separate, proprietary software with its own license.
 
 ## Disclaimer
 

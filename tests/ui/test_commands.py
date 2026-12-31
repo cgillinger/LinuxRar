@@ -416,3 +416,19 @@ def test_key_import(qtbot, window, licence, tmp_path) -> None:  # type: ignore[n
     window.show_about()
     texts = [w.text() for w in window.about_dialog.findChildren(QLabel)]
     assert "Registered to Ada <b>" in texts
+
+
+def test_password_help(qtbot, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    dialog = AddDialog(tmp_path / "x.rar", [tmp_path], str(tmp_path))
+    qtbot.addWidget(dialog)
+    assert dialog.weak.isHidden()
+    dialog.password.setText("abc123")
+    dialog.repeat.setText("abc123")
+    assert not dialog.weak.isHidden()
+    assert dialog.problem() == ""  # a warning, never a block
+    dialog.words.setValue(7)
+    dialog.make.click()
+    assert dialog.weak.isHidden() and dialog.show_password.isChecked()
+    password = dialog.options().password
+    assert password is not None and len(password.split(" ")) == 7
+    assert dialog.problem() == ""

@@ -6,7 +6,8 @@ Name:           day41
 Version:        %{pkg_version}
 Release:        1%{?dist}
 Summary:        Graphical manager for RAR archives
-License:        MIT
+# The word list for passwords is CC-BY-4.0.
+License:        MIT AND CC-BY-4.0
 URL:            https://github.com/cgillinger/day41
 Source0:        %{name}-%{version}.tar.gz
 
@@ -66,6 +67,9 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_metainfodir}/%{app_id}.metainfo.xml
 
 %changelog
+* Thu Dec 31 2026 cgillinger <https://github.com/cgillinger/day41> - 0.2.0-1
+- Password help, adding by drag and drop, and small fixes
+
 * Thu Dec 31 2026 cgillinger <https://github.com/cgillinger/day41> - 0.1.1-1
 - Show the Day 41 menu directly in Dolphin's right-click menu
 
