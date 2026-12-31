@@ -149,6 +149,15 @@ No. RAR is proprietary software. You download it yourself from the [official RAR
 
 No. Day 41 does not reimplement, modify or circumvent RAR's compression or license validation.
 
+### Does the password maker give everyone the same words?
+
+No. Every press of the button draws new words at random, with the operating system's secure random generator. What everyone shares is the list they are drawn from: 7,776 English words, published by the Electronic Frontier Foundation.
+
+The list is meant to be public. The strength comes from the draw, and is counted as if an attacker already has the list. The standard six words give about 220 thousand billion billion combinations (77 bits).
+
+- **Use the words as they come.** Swapping in your own, or pressing until you like the result, makes the password easier to guess.
+- **Write it down.** Day 41 does not save it, and files with a lost password cannot be recovered.
+
 ## Contributing
 
 Ideas and use cases are welcome as [issues](https://github.com/cgillinger/day41/issues). Never attach a `rarreg.key` file, a password or a private archive to an issue.
