@@ -15,6 +15,8 @@ Password help
 - The words are English. No Swedish word list with a clear free license has been found.
 
 Small findings
+- `test_copy_from_archive_extracts_first` timed out once in about 290 runs, and could not
+  be provoked again. Cause unknown; look here if copying ever does nothing.
 - ZIP, 7z and TAR files get both Add and Extract in Dolphin, in no fixed order.
 - No Day 41 menu in Dolphin when RAR archives and other files are selected together.
   Offering Add for archives too would solve it, but KIO does not sort menu files, so
