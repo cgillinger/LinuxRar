@@ -50,7 +50,7 @@ def quiet(_: Progress) -> None:
 
 @pytest.fixture
 def backend() -> Backends:
-    return Backends(RarBackend(), LibarchiveBackend(), SevenZipBackend())
+    return Backends(RarBackend(), SevenZipBackend(), LibarchiveBackend())
 
 
 @pytest.fixture
@@ -493,14 +493,32 @@ def _crc(data: bytes) -> int:
 
 
 @needs_7z
-def test_7z_in_volumes(backend: Backends, tree: Path, tmp_path: Path) -> None:
-    subprocess.run([SEVEN, "a", "-v100k", tmp_path / "v.7z", tree], capture_output=True, check=True)  # type: ignore[list-item]
-    first = tmp_path / "v.7z.001"
-    assert backend.list_archive(first).volume
+@pytest.mark.parametrize("kind", ["7z", "zip"])
+def test_volumes(backend: Backends, tree: Path, tmp_path: Path, kind: str) -> None:
+    name = tmp_path / f"v.{kind}"
+    subprocess.run([SEVEN, "a", f"-t{kind}", "-v100k", name, tree], capture_output=True, check=True)  # type: ignore[list-item]
+    first = tmp_path / f"v.{kind}.001"
+    listing = backend.list_archive(first)
+    assert (listing.volume, listing.warnings) == (True, [])
+    assert not backend.abilities(listing.format_name) & Capability.EDIT
     result = unpack(backend, first, tmp_path / "ut", delete_archive=True)
     assert (tmp_path / "ut/mapp å/sub/b.bin").stat().st_size == 300_000
     assert first.exists()
     assert not result.ok  # it says that the archive was kept
+
+
+@needs_7z
+def test_a_name_cannot_forge_entries_in_a_7z(backend: Backends, tmp_path: Path) -> None:
+    folder = tmp_path / "in"
+    folder.mkdir()
+    (folder / "a\n\nPath = falsk\nSize = 1").write_text("x")
+    (folder / "b\r\n----------").write_text("x")
+    subprocess.run(
+        [SEVEN, "a", tmp_path / "a.7z", "."], cwd=folder, capture_output=True, check=True
+    )  # type: ignore[list-item]
+    files = [e for e in backend.list_archive(tmp_path / "a.7z").entries if not e.is_dir]
+    assert len(files) == 2
+    assert "falsk" not in {e.path for e in files}
 
 
 @pytest.mark.parametrize("suffix", CREATED)
@@ -590,3 +608,32 @@ def test_a_zip_by_another_name_can_be_added_to(
     book = archive.rename(archive.with_suffix(".cbz"))
     make(backend, book, tree / "@list")
     assert "@list" in names(backend, book)
+
+
+def test_what_the_programs_cannot_reach(tree: Path, tmp_path: Path) -> None:
+    from day41.backends.libarchive.client import ask
+    from day41.process import landlock
+
+    if not landlock.supported():
+        pytest.skip("no Landlock")
+    stage, beside = tmp_path / "stage", tmp_path / "beside"
+    stage.mkdir()
+    beside.mkdir()
+    request = {"do": "create", "format": "tar", "filter": "", "options": [], "total": 1}
+    request["items"] = [[str(tree / "@list"), "a"]]
+    for folder in (stage, beside):
+        job = request | {"out": str(folder / "a.tar")}
+        if folder == stage:
+            ask(job, ["/"], [str(stage)], cwd=stage)
+        else:
+            with pytest.raises(ArchiveError):
+                ask(job, ["/"], [str(stage)], cwd=stage)
+    assert (stage / "a.tar").exists()
+    assert not list(beside.iterdir())
+    if SEVEN:
+        engine = SevenZipBackend()
+        hidden = tmp_path / "hidden.7z"
+        subprocess.run([SEVEN, "a", hidden, tree], capture_output=True, check=True)
+        arguments = ["l", "-spd", "--", str(hidden)]
+        assert engine._run(arguments, None, [str(hidden)], [])[0].exit_code == 0
+        assert engine._run(arguments, None, [str(stage)], [])[0].exit_code != 0

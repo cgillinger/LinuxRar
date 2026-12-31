@@ -15,6 +15,7 @@ Password help
 - The words are English. No Swedish word list with a clear free license has been found.
 
 Small findings
+- ZIP, 7z and TAR files get both Add and Extract in Dolphin, in no fixed order.
 - No Day 41 menu in Dolphin when RAR archives and other files are selected together.
   Offering Add for archives too would solve it, but KIO does not sort menu files, so
   Add could end up above Extract. Needs one menu file for both, or a KIO plugin.
@@ -22,7 +23,8 @@ Small findings
 Other formats
 - Not possible yet: volumes for ZIP and 7z, changing 7z and TAR, ACE.
 - Tags and extended attributes in TAR archives are neither stored nor restored.
-- CAB and LZH are only covered by libarchive's own support; no sample has been tried.
+- CAB, LZH and DEB are only covered by libarchive's own support; no real sample has been tried.
+- Nothing limits how much ZIP, 7z and TAR archives may unpack to, except the disk.
 
 Desktop
 - Sleep is only held back where `org.freedesktop.PowerManagement` exists, as in KDE Plasma. GNOME needs its own call.

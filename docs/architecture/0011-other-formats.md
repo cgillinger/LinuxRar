@@ -14,8 +14,8 @@ Status: accepted by the product owner 2026-12-31.
 | 7z, also encrypted | `7z` | yes, AES-256 | no |
 | ARJ, first volume of 7z and ZIP sets (`.001`) | `7z` | no | no |
 
-- `backends/router.py` asks each backend by the content of the file, RAR first. The
-  window asks what can be done with the format of the open archive.
+- `backends/router.py` asks each backend by the content of the file, RAR first, then
+  `7z`, which knows volumes by their name. The window asks what can be done with the format of the open archive.
 - ACE is left out: no free program that unpacks it was known to us.
 
 ## libarchive runs in a process of its own
@@ -46,6 +46,10 @@ Status: accepted by the product owner 2026-12-31.
 
 ## Limits
 
+- Nothing limits how much an archive may unpack to, as `-limd` does for `rar`. A bomb
+  stops when the disk is full, and what was unpacked is then removed.
+- Opening an ISO, DEB, RPM, JAR or office file from the list starts its own program.
+  "Open archive" and the address field show what is inside.
 - Names in old ZIP files without the UTF-8 mark are read as UTF-8 if valid, else as DOS
   code page 437. That is right for å, ä and ö from Swedish Windows, not for Cyrillic.
 - ZIP keeps times in whole seconds. Encrypted ZIP files show their names.

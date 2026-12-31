@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from day41.backends.libarchive.client import Answer, ask
+from day41.backends.libarchive.client import SYSTEM, Answer, ask
 from day41.backends.shared.after import Snapshot, snapshot
 from day41.backends.shared.choose import choose
 from day41.backends.shared.files import rename_new
@@ -136,7 +136,7 @@ def create(
                 plain, made = made, stage / "out.zip"
                 request = {"do": "change", "archive": str(plain), "out": str(made)}
                 request["comment"] = options.comment
-                ask(request, [str(stage)], [str(stage)], cwd=stage, control=control)
+                ask(request, [*SYSTEM, str(stage)], [str(stage)], cwd=stage, control=control)
             check(made)
             if control.cancel.is_set():
                 raise ArchiveError(ErrorKind.CANCELLED)

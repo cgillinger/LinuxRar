@@ -79,8 +79,10 @@ Next round:
 
 ## Stage 7: other formats
 - [x] Create, update and extract ZIP
-- [x] Extract 7z, TAR, GZ, BZ2, XZ, ZST, ISO and the older formats WinRAR opens
-      (ACE is left out; CAB and LZH have not been tried with a sample)
+- [x] Extract 7z, TAR, GZ, BZ2, XZ, ZST, ISO, ARJ, RPM (ISO and ARJ tried with small
+      samples made for the tests)
+- [ ] CAB, LZH and DEB: read by libarchive, not tried with a real sample
+- [ ] ACE: no free program known to unpack it
 
 ## Better than WinRAR on Linux
 - [x] Keep tags, comments, access lists and holes in sparse files (ADR 0007)

@@ -241,15 +241,17 @@ class SevenZipBackend(NoRecovery):
         if result.cancelled or (result.exit_code != 0 and not entries):
             raise _failure(result, text, password)
         warnings = [] if result.exit_code == 0 else ["the archive is damaged"]
-        kind = about.get("Type", "?")
+        volume = _FIRST_VOLUME.search(path.name)
+        # A name of its own: what can be done with a whole ZIP cannot be done here.
+        kind = volume[0][1:].upper() if volume else about.get("Type", "?")
         return ArchiveListing(
             archive=archive,
-            format_name={"7z": "7z", "Arj": "ARJ", "Split": "7z"}.get(kind, kind.upper()),
+            format_name={"7z": "7z", "Arj": "ARJ"}.get(kind, kind.upper()),
             entries=entries,
             solid=about.get("Solid") == "+",
             # The window only passes a password on when the list could not be read without.
             headers_encrypted=password is not None,
-            volume=_FIRST_VOLUME.search(path.name) is not None,
+            volume=volume is not None,
             warnings=warnings,
         )
 

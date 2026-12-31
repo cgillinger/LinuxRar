@@ -24,8 +24,9 @@ def main() -> int:
     install_language(app)
     backend = Backends(
         importlib.import_module("day41.backends.rar.backend").RarBackend(),
-        importlib.import_module("day41.backends.libarchive.backend").LibarchiveBackend(),
+        # Before libarchive, which would take the first volume of a ZIP for all of it.
         importlib.import_module("day41.backends.sevenzip.backend").SevenZipBackend(),
+        importlib.import_module("day41.backends.libarchive.backend").LibarchiveBackend(),
     )
     license_service = importlib.import_module("day41.license.service").RarLicense()
     installer = importlib.import_module("day41.backends.rar.install").RarInstaller()
