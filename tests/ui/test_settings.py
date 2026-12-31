@@ -1,0 +1,239 @@
+"""Each setting, what it changes and what it leaves alone."""
+
+from pathlib import Path
+
+import pytest
+from PySide6.QtGui import QAction
+from test_commands import Fake
+
+from day41.backends.base import Capability
+from day41.core.formats import CREATABLE, Format
+from day41.core.profiles import ProfileStore
+from day41.core.settings import SettingsStore
+from day41.ui import language
+from day41.ui.entry_model import SIZE
+from day41.ui.main_window import MainWindow
+from day41.ui.settings import SettingsDialog
+from day41.ui.shell import Action, ShellJob
+from day41.ui.viewer import Content, ViewerDialog
+
+
+class Many(Fake):
+    creatable: tuple[Format, ...] = CREATABLE
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.capabilities = Fake.capabilities | Capability.EDIT
+
+
+@pytest.fixture
+def folder(tmp_path: Path) -> Path:
+    (tmp_path / "work").mkdir()
+    (tmp_path / "work" / "report.txt").write_bytes(b"x" * 12345)
+    (tmp_path / "work" / ".secret").write_text("x")
+    (tmp_path / "fixed").mkdir()
+    (tmp_path / "a.rar").write_bytes(b"x")
+    return tmp_path
+
+
+def start(qtbot, folder: Path) -> MainWindow:  # type: ignore[no-untyped-def]
+    window = MainWindow(Many())
+    qtbot.addWidget(window)
+    window.show()
+    with qtbot.waitSignal(window.listing_finished, timeout=5000):
+        window.open_path(folder / "work")
+    return window
+
+
+def settings(window: MainWindow) -> SettingsDialog:
+    window.settings_action.trigger()
+    assert window.settings_dialog is not None
+    return window.settings_dialog
+
+
+def add(qtbot, window: MainWindow) -> tuple[str, int]:  # type: ignore[no-untyped-def]
+    window.view.selectRow(window.model.row_of("report.txt"))
+    window.add_files()
+    qtbot.waitUntil(lambda: window.add_dialog is not None)
+    dialog = window.add_dialog
+    assert dialog is not None
+    found = str(dialog.archive_path()), dialog.level.currentData()
+    dialog.reject()
+    return found
+
+
+def extract(qtbot, window: MainWindow, archive: Path) -> str:  # type: ignore[no-untyped-def]
+    window.flows.extract_to([archive])
+    qtbot.waitUntil(lambda: window.extract_dialog is not None)
+    dialog = window.extract_dialog
+    assert dialog is not None
+    found = dialog.destination.path()
+    dialog.reject()
+    return found
+
+
+def test_ok_saves_only_what_changed(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, folder)
+    dialog = settings(window)
+    SettingsStore().save({"level": 5})  # another Day 41, while the window is open
+    dialog.viewer.setCurrentIndex(dialog.viewer.findData("hex"))
+    dialog.accept()
+    values = SettingsStore().load()
+    assert values["level"] == 5 and values["viewer"] == "hex"
+
+
+def test_format_and_method_for_new_archives(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, folder)
+    work = folder / "work"
+    assert add(qtbot, window) == (str(work / "report.rar"), 3)
+    dialog = settings(window)
+    dialog.format.setCurrentIndex(dialog.format.findData("ZIP"))
+    dialog.level.setCurrentIndex(5)
+    dialog.accept()
+    assert add(qtbot, window) == (str(work / "report.zip"), 5)
+    # A default profile decides instead.
+    dialog = settings(window)
+    dialog.profile.setCurrentIndex(dialog.profile.findData("Files backup"))
+    assert not dialog.format.isEnabled() and not dialog.level.isEnabled()
+    assert not dialog.why.isHidden()
+    dialog.accept()
+    assert ProfileStore().default == "Files backup"
+    name, level = add(qtbot, window)  # the profile's own mask adds a date
+    assert name.startswith(str(work / "report")) and name.endswith(".rar") and level == 3
+
+
+def test_the_menu_entry_with_a_name_keeps_its_promise(qtbot, folder, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    SettingsStore().save({"format": "ZIP", "add_folder": str(folder / "fixed")})
+    window = start(qtbot, folder)
+    made: list[Path] = []
+    monkeypatch.setattr(
+        window.flows, "_create", lambda jobs, **_: made.extend(j.archive for j in jobs)
+    )
+    source = folder / "work" / "report.txt"
+    ShellJob(window, Action.ADD_TO_NAME, [source])._add(Action.ADD_TO_NAME, [(source, False)])
+    qtbot.waitUntil(lambda: bool(made))
+    assert made == [folder / "work" / "report.rar"]
+
+
+def test_fixed_folders(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
+    fixed = folder / "fixed"
+    window = start(qtbot, folder)
+    dialog = settings(window)
+    for choice in (dialog.add_folder, dialog.extract_folder):
+        choice.fixed.setChecked(True)
+        choice.path.setText("relative")
+    dialog.accept()
+    assert dialog.error.text() and window.settings_dialog is dialog
+    for choice in (dialog.add_folder, dialog.extract_folder):
+        choice.path.setText(str(fixed))
+    dialog.accept()
+    assert add(qtbot, window)[0] == str(fixed / "report.rar")
+    assert extract(qtbot, window, folder / "a.rar") == str(fixed / "a")
+    direct: list[Path] = []
+    window.flows._extract = lambda jobs, **_: direct.extend(j.destination for j in jobs)  # type: ignore[method-assign]
+    window.flows.extract_now([folder / "a.rar"])
+    window.flows.extract_now([folder / "a.rar"], here=True)
+    assert direct == [folder / "a", folder]
+    fixed.rmdir()
+    assert add(qtbot, window)[0] == str(folder / "work" / "report.rar")
+    assert extract(qtbot, window, folder / "a.rar") == str(folder / "a")
+
+
+def test_hidden_files_and_bytes(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, folder)
+    size = lambda w: w.model.index(w.model.row_of("report.txt"), SIZE).data()  # noqa: E731
+    short = size(window)
+    dialog = settings(window)
+    dialog.show_hidden.setChecked(True)
+    dialog.exact_sizes.setChecked(True)
+    dialog.accept()
+    assert window.hidden_action.isChecked() and window.model.row_of(".secret") >= 0
+    assert "".join(c for c in size(window) if c.isdigit()) == "12345" and size(window) != short
+    again = start(qtbot, folder)
+    assert again.hidden_action.isChecked() and size(again) == size(window)
+    again.hidden_action.trigger()
+    assert SettingsStore().load()["show_hidden"] is False
+    again.hidden_action.setChecked(True)  # not the user's choice: not stored
+    assert SettingsStore().load()["show_hidden"] is False
+
+
+def test_large_exact_sizes(qtbot) -> None:  # type: ignore[no-untyped-def]
+    from day41.ui.entry_model import format_bytes
+
+    assert "".join(c for c in format_bytes(5 * 1024**3) if c.isdigit()) == "5368709120"
+
+
+@pytest.mark.parametrize(
+    ("chosen", "data", "hexed"),
+    [("auto", b"a", False), ("auto", b"\0", True), ("text", b"\0", False), ("hex", b"a", True)],
+)
+def test_viewer_start(qtbot, chosen: str, data: bytes, hexed: bool) -> None:  # type: ignore[no-untyped-def]
+    SettingsStore().save({"viewer": chosen})
+    dialog = ViewerDialog("f", Content(data, len(data)))
+    qtbot.addWidget(dialog)
+    assert dialog.as_hex.isChecked() is hexed
+
+
+@pytest.mark.parametrize(
+    ("chosen", "system", "swedish"),
+    [("sv", "en-US", True), ("en", "sv-SE", False), ("system", "sv-SE", True)],
+)
+def test_language(qapp, monkeypatch, chosen: str, system: str, swedish: bool) -> None:  # type: ignore[no-untyped-def]
+    class Locale:
+        @staticmethod
+        def system() -> "Locale":
+            return Locale()
+
+        def uiLanguages(self) -> list[str]:
+            return [system]
+
+    installed: list[object] = []
+    monkeypatch.setattr(language, "QLocale", Locale)
+    monkeypatch.setattr(qapp, "installTranslator", installed.append)
+    SettingsStore().save({"language": chosen})
+    language.install_language(qapp)
+    assert any(isinstance(t, language.SwedishTranslator) for t in installed) is swedish
+
+
+def test_unsaved_settings_are_told(qtbot, folder, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, folder)
+
+    def fail(self, changes):  # type: ignore[no-untyped-def]
+        raise OSError("full")
+
+    monkeypatch.setattr(SettingsStore, "save", fail)
+    dialog = settings(window)
+    dialog.exact_sizes.setChecked(True)
+    dialog.accept()
+    assert window.message is not None and window.message.isVisible()
+
+
+def test_shortcuts_are_unique(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, folder)
+    used = [key.toString() for action in window.findChildren(QAction) for key in action.shortcuts()]
+    assert "Ctrl+S" in used and len(used) == len(set(used))
+    options = window.menuBar().actions()[3].menu()
+    assert options.actions()[-1] is window.settings_action  # type: ignore[union-attr]
+
+
+def test_an_existing_archive_is_left_alone(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
+    SettingsStore().save({"format": "ZIP", "level": 5, "add_folder": str(folder / "fixed")})
+    window = start(qtbot, folder)
+    with qtbot.waitSignal(window.listing_finished, timeout=5000):
+        window.open_path(folder / "a.rar")
+    window.flows.add_to_open_archive([str(folder / "work" / "report.txt")])
+    dialog = window.add_dialog
+    assert dialog is not None
+    assert dialog.archive_path() == folder / "a.rar" and dialog.level.currentData() == 3
+    dialog.reject()
+
+
+def test_a_format_that_cannot_be_created_is_ignored_and_kept(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
+    SettingsStore().save({"format": "ZIP"})
+    window = MainWindow(Fake())
+    qtbot.addWidget(window)
+    with qtbot.waitSignal(window.listing_finished, timeout=5000):
+        window.open_path(folder / "work")
+    assert add(qtbot, window)[0] == str(folder / "work" / "report.rar")
+    settings(window).accept()
+    assert SettingsStore().load()["format"] == "ZIP"

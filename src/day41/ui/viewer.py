@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from day41.core.settings import SettingsStore
 from day41.ui.dialogs import _plain
 from day41.ui.entry_model import escape_text, format_size
 
@@ -80,7 +81,9 @@ class ViewerDialog(QDialog):
         layout.addWidget(buttons)
         self.resize(760, 520)
         binary = b"\0" in content.data[:8192]
-        (self.as_hex if binary else self.as_text).setChecked(True)
+        start = SettingsStore().load()["viewer"]
+        hexed = start == "hex" or (start == "auto" and binary)
+        (self.as_hex if hexed else self.as_text).setChecked(True)
         self.as_hex.toggled.connect(lambda _: self._show())
         self._show()
 

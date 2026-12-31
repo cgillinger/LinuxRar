@@ -32,6 +32,7 @@ def main() -> int:
     installer = importlib.import_module("day41.backends.rar.install").RarInstaller()
     window = MainWindow(backend, license_service=license_service, installer=installer)
     app.aboutToQuit.connect(lambda: window.jobs.stop_and_wait(3.0))
+    app.aboutToQuit.connect(window.stop_finding)
     app.aboutToQuit.connect(window.temp.close)
     window.background.run(window.temp.sweep, lambda _: None)
     app.setWindowIcon(window.windowIcon())

@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from day41.backends.base import Capability
 from day41.core.disk import DiskEntry
-from day41.core.formats import RAR, Choice, Format, by_name
+from day41.core.formats import RAR, Choice, Format, by_name, stem
 from day41.core.operations import (
     ConflictCallback,
     CreateOptions,
@@ -22,6 +24,8 @@ from day41.core.operations import (
     ProgressCallback,
     Report,
 )
+from day41.core.profiles import ProfileStore
+from day41.core.settings import SettingsStore
 from day41.ui.add_dialog import AddDialog
 from day41.ui.dialogs import ExtractDialog, default_name
 from day41.ui.editing import trash
@@ -31,6 +35,9 @@ from day41.ui.jobs import Task
 if TYPE_CHECKING:
     from day41.ui.main_window import MainWindow
 
+
+# How long a fixed folder on a mount that does not answer may hold a dialog back.
+FOLDER_WAIT_MS = 1500
 
 # "name.7z.001" and "name.zip.001": the name, then the number.
 _SPLIT = re.compile(r"(.*\.(?:7z|zip))\.(\d{3})", re.IGNORECASE)
@@ -108,9 +115,55 @@ class Flows:
             if not entries:
                 return
             found = [(Path(e.path), e.is_dir) for e in entries]
-            sources = [path for path, _ in found]
-            target = suggested_archive(found, w.cwd, w._backend.creatable)
-            self._show_add(target, sources, existing=False)
+            self.add_new(found, w.cwd)
+
+    def add_new(
+        self,
+        found: list[tuple[Path, bool]],
+        folder: str,
+        abandoned: Callable[[], object] | None = None,
+        beside_sources: bool = False,
+    ) -> None:
+        """The Add window for a new archive of (path, is a folder) sources.
+
+        ``beside_sources``: never suggest one of the sources themselves.
+        """
+        w = self.w
+        values = SettingsStore().load()
+        formats, level = w._backend.creatable, None
+        if not ProfileStore().default:
+            level = int(values["level"])
+            formats = tuple(sorted(formats, key=lambda f: f.name != values["format"]))
+        sources = [path for path, _ in found]
+
+        def show(fixed: str) -> None:
+            if w.add_dialog is not None:
+                return
+            target = suggested_archive(found, folder, formats)
+            if fixed:
+                target = Path(fixed, target.name)
+            while beside_sources and target in sources:  # never add an archive to itself
+                bare = stem(target.name)
+                target = target.with_name(f"{bare}_new{target.name[len(bare) :]}")
+            self._show_add(target, sources, existing=False, abandoned=abandoned, level=level)
+
+        self._with_folder(str(values["add_folder"]), show)
+
+    def _with_folder(self, folder: str, then: Callable[[str], None]) -> None:
+        """``then`` gets the fixed folder if it is there, else "". At once if none is set."""
+        if not folder:
+            then("")
+            return
+        waiting = [True]
+
+        def answer(there: object) -> None:
+            if waiting:
+                waiting.clear()
+                then(folder if there is True else "")
+
+        # Not os.path.isdir: that would be asked in this thread.
+        self.w.background.run(lambda: stat.S_ISDIR(os.stat(folder).st_mode), answer)
+        QTimer.singleShot(FOLDER_WAIT_MS, self.w, lambda: answer(False))
 
     def paste_into_archive(self, sources: list[Path], folder: str) -> None:
         """Into the folder of the open archive that the list shows."""
@@ -162,6 +215,7 @@ class Flows:
         existing: bool,
         into: str = "",
         abandoned: Callable[[], object] | None = None,
+        level: int | None = None,
     ) -> None:
         w = self.w
         can = w._backend.capabilities
@@ -182,6 +236,8 @@ class Flows:
             formats,
         )
         w.add_dialog = dialog
+        if level is not None:
+            dialog.level.setCurrentIndex(dialog.level.findData(level))
         hidden = existing and w.listing is not None and w.listing.headers_encrypted
         secret = w._password if hidden else None
 
@@ -282,8 +338,25 @@ class Flows:
             entries, base = w._entries(), self._base()
         if not archives or w.extract_dialog is not None:
             return
+        chosen = archives
+
+        def show(fixed: str) -> None:
+            if w.extract_dialog is None:
+                self._show_extract(chosen, entries, base, fixed, abandoned)
+
+        self._with_folder(str(SettingsStore().load()["extract_folder"]), show)
+
+    def _show_extract(
+        self,
+        archives: list[Path],
+        entries: list[str] | None,
+        base: str,
+        fixed: str,
+        abandoned: Callable[[], object] | None,
+    ) -> None:
+        w = self.w
         several = len(archives) > 1
-        destination = archives[0].parent
+        destination = Path(fixed) if fixed else archives[0].parent
         if not several:
             destination /= default_name(archives[0])
         dialog = ExtractDialog(str(destination), w, several, entries is not None)

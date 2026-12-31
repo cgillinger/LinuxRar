@@ -7,16 +7,14 @@ is not fully understood is copied aside before anything is written over it.
 
 from __future__ import annotations
 
-import json
 import os
-import tempfile
 from dataclasses import dataclass, field
-from itertools import count
 from pathlib import Path
+from typing import Any
 
+from day41.core import jsonfile
 from day41.core.formats import CREATABLE
 
-_LIMIT = 256 * 1024
 NAME_LIMIT = 100
 _TEXT_LIMIT = 4096
 
@@ -73,8 +71,7 @@ def builtin() -> list[Profile]:
 
 
 def default_path() -> Path:
-    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-    return Path(config, "day41", "profiles.json")
+    return jsonfile.config_file("profiles.json")
 
 
 def clean_settings(raw: object) -> Settings:
@@ -110,11 +107,7 @@ class ProfileStore:
             if not self.path.is_file():
                 self.faulty = os.path.lexists(self.path)
                 return
-            with self.path.open("rb") as stream:
-                data = stream.read(_LIMIT + 1)
-            if len(data) > _LIMIT:
-                raise ValueError("too large")
-            content = json.loads(data)
+            content: Any = jsonfile.read(self.path)
             listed = content["profiles"]
             if not isinstance(listed, list):
                 raise ValueError("not a list")
@@ -176,25 +169,5 @@ class ProfileStore:
             "default": self.default,
             "profiles": [{"name": p.name, "settings": p.settings} for p in self.profiles],
         }
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        if self.faulty:
-            self._set_aside()
-        fd, name = tempfile.mkstemp(prefix=".profiles-", dir=self.path.parent)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                json.dump(content, stream, indent=2)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(name, self.path)
-        finally:
-            Path(name).unlink(missing_ok=True)
+        jsonfile.write(self.path, content, self.faulty)
         self.faulty = False
-
-    def _set_aside(self) -> None:
-        """Keep the file we did not fully understand. A new name, never replacing."""
-        for number in count(1):
-            try:
-                os.link(self.path, self.path.with_name(f"{self.path.name}.bad-{number}"))
-                return
-            except FileExistsError:
-                continue
