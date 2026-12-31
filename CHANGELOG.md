@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 – 2027-01-01
 
 - Find (F3): search for files by name, text or hex, in folders and in archives. F3 used to jump to the filter field, which is still there.
 - Settings (Ctrl+S): language, default profile or format and compression, suggested folders, hidden files, sizes in bytes, and how the viewer starts.
