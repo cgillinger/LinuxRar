@@ -4,6 +4,7 @@ MimeType=all/all;
 ExcludeServiceTypes=application/vnd.rar,application/x-rar,application/x-rar-compressed
 Actions=add;addToName;
 X-KDE-Submenu=Day 41
+X-KDE-Priority=TopLevel
 X-KDE-Protocols=file
 
 [Desktop Action add]

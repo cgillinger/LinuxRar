@@ -3,6 +3,7 @@ Type=Service
 MimeType=application/vnd.rar;application/x-rar;application/x-rar-compressed;
 Actions=extract;extractHere;extractToFolder;test;
 X-KDE-Submenu=Day 41
+X-KDE-Priority=TopLevel
 X-KDE-Protocols=file
 
 [Desktop Action extract]

@@ -204,3 +204,12 @@ def test_stays_open_for_shut_down_when_done(qtbot, launch, folder) -> None:  # t
     assert window.isVisible() and asked == []
     window.countdown.reject()
     assert asked == []
+
+
+def test_menus_are_directly_in_the_right_click_menu() -> None:
+    folder = Path(__file__).parents[2] / "data" / "servicemenus"
+    menus = list(folder.glob("*.desktop"))
+    assert len(menus) == 2
+    for menu in menus:
+        # KIO puts a submenu without this under Actions.
+        assert "\nX-KDE-Priority=TopLevel\n" in menu.read_text(encoding="utf-8")

@@ -65,7 +65,7 @@ It is less mysterious than it sounds:
 
 ## Project status
 
-**The first public beta, 0.1.0, is [ready to try](https://github.com/cgillinger/day41/releases).** This is a hobby project. The functions above are tested against RARLAB's RAR 7.30 on Fedora 44. Use copies of important files until the beta has proved itself.
+**The first public beta is [ready to try](https://github.com/cgillinger/day41/releases).** This is a hobby project. The functions above are tested against RARLAB's RAR 7.30 on Fedora 44. Use copies of important files until the beta has proved itself.
 
 Not there yet:
 
@@ -83,7 +83,7 @@ The package adds Day 41 to the application menu and a "Day 41" submenu to Dolphi
 Download the `.rpm` file from [the releases page](https://github.com/cgillinger/day41/releases) and install it:
 
 ```sh
-sudo dnf install ~/Downloads/day41-0.1.0-1.fc44.noarch.rpm
+sudo dnf install ~/Downloads/day41-0.1.1-1.fc44.noarch.rpm
 ```
 
 The package is built for Fedora 44 and is not signed. To build it yourself from a checkout (needs `rpm-build`, `python3-devel`, `pyproject-rpm-macros`, `python3-setuptools`, `python3-pyside6`, `desktop-file-utils`, `appstream`):

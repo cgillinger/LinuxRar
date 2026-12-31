@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 – 2026-12-31
+
+### Fixed
+- The Day 41 menu in Dolphin was hidden under Actions; it is now directly in the right-click menu.
+
 ## 0.1.0 – 2026-12-31 (first public beta)
 
 - Browse folders and RAR archives in one window.
