@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 – 2026-12-31
 
 - The computer does not go to sleep by itself while a job is working (KDE Plasma).
 - A notification when a job of at least 10 seconds ends while you are in another program.
