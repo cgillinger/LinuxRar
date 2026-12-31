@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 – 2026-12-31
 
 ### Fixed
 - Deleting, renaming, commenting and locking stood at 0 % while the archive was copied. The copying is now shown, and can be paused.
