@@ -30,6 +30,7 @@ Small findings from the beta test of 2026-12-31
 - Unclear messages when the engine cannot single out a name with `*` or `?`, and
   when a name is not valid UTF-8 (one such name stops the whole job)
 - Files dropped on an open archive are opened, not added
+- No Day 41 menu in Dolphin when RAR archives and other files are selected together
 
 Open questions
 - Extracting into a folder the user has replaced with a link; today it is left alone and reported

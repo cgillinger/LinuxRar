@@ -65,13 +65,12 @@ Next round:
 - [ ] Name encoding for old archives, error log, Help topics
 
 ## Stage 6: desktop integration
-- [ ] File associations, menu entry, icon in the menu (in the RPM; not yet tried
-      on an installed system)
+- [ ] File associations, menu entry, icon in the menu (in the RPM)
 - [ ] Notifications
 - [ ] Dolphin menu with WinRAR's choices: Extract files, Extract Here, Extract to
-      folder, Add to archive, Add to "name.rar", Test archive (the commands are
-      tested; the menu has not been tried in Dolphin, and a static menu cannot
-      show the archive's name in its labels)
+      folder, Add to archive, Add to "name.rar", Test archive (adding
+      and testing tried by hand in Dolphin with 0.1.1, the other commands only by
+      automatic tests; a static menu cannot show the archive's name in its labels)
 - [ ] The same menu for Nautilus
 - [x] Swedish translation, chosen by the system's language (some technical
       details are still in English)
