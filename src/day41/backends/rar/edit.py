@@ -11,12 +11,12 @@ from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
-from day41.backends.rar import linux
 from day41.backends.rar.common import failure
 from day41.backends.rar.engine import RarEngine
 from day41.backends.rar.job import run_engine
 from day41.backends.rar.member import encode_comment, read_extra, write_extra
-from day41.backends.rar.swap import PrivateCopy, private_copy
+from day41.backends.shared import linux
+from day41.backends.shared.swap import PrivateCopy, private_copy
 from day41.core.metadata import MEMBER_NAME
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import JobControl, ProgressCallback, Report

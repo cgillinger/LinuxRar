@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from day41.backends.rar import linux
 from day41.backends.rar.common import failure
 from day41.backends.rar.engine import RarEngine
 from day41.backends.rar.job import run_engine
+from day41.backends.shared import linux
 from day41.core.metadata import MEMBER_NAME
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import JobControl, Progress

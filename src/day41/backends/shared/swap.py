@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from day41.backends.rar.files import remove_tree
+from day41.backends.shared.files import remove_tree
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import JobControl, Progress, ProgressCallback
 

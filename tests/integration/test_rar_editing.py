@@ -15,9 +15,9 @@ from pathlib import Path
 import pytest
 
 from day41.backends.base import Capability
-from day41.backends.rar import linux
 from day41.backends.rar.backend import RarBackend
 from day41.backends.rar.engine import RarEngine, locate
+from day41.backends.shared import linux
 from day41.core.metadata import MEMBER_NAME, MetadataFinding, find_metadata
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (

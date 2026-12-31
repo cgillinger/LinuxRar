@@ -4,22 +4,21 @@ from __future__ import annotations
 
 import os
 import re
-import stat
 import tempfile
 import time
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from collections.abc import Callable
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from day41.backends.rar import linux
-from day41.backends.rar.after import Snapshot, remove_sources, snapshot
 from day41.backends.rar.common import check_password, failure, report
 from day41.backends.rar.engine import RarEngine
-from day41.backends.rar.files import remove_tree, rename_new
 from day41.backends.rar.job import run_engine
 from day41.backends.rar.member import encode_comment, read_extra, write_extra
-from day41.backends.rar.swap import private_copy
+from day41.backends.shared import linux
+from day41.backends.shared.after import Snapshot, remove_sources, snapshot
+from day41.backends.shared.files import remove_tree, rename_new
+from day41.backends.shared.sources import Sources, find_sources, shown, stored_as
+from day41.backends.shared.swap import private_copy
 from day41.core.metadata import MEMBER_NAME
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
@@ -54,31 +53,6 @@ def available_memory() -> int | None:
     return int(found[1]) * 1024 if found else None
 
 
-def _walk(source: str) -> Iterator[str]:
-    yield source
-    if stat.S_ISDIR(os.lstat(source).st_mode):
-        with os.scandir(source) as found:
-            for item in found:
-                yield from _walk(item.path)
-
-
-def _check_name(path: str) -> bool:
-    """False for a pipe, socket or device. The engine leaves out names that are
-    not UTF-8 and still reports success."""
-    try:
-        path.encode()
-    except UnicodeEncodeError:
-        raise ArchiveError(
-            ErrorKind.ENCODING, f"the name is not valid UTF-8: {_shown(path)}"
-        ) from None
-    mode = os.lstat(path).st_mode
-    return stat.S_ISREG(mode) or stat.S_ISDIR(mode) or stat.S_ISLNK(mode)
-
-
-def _shown(path: str) -> str:
-    return path.encode("utf-8", "backslashreplace").decode()
-
-
 def _check_wildcard(base: str, name: str) -> None:
     """rar expands * and ? in names and has no way to escape them."""
     folder = base
@@ -93,59 +67,6 @@ def _check_wildcard(base: str, name: str) -> None:
                     f"{part!r} would also match other names; add its folder or rename it",
                 )
         folder = os.path.join(folder, part)
-
-
-@dataclass(slots=True)
-class _Sources:
-    base: str
-    names: list[str]  # relative to base
-    items: list[str]  # every file, folder and link below them
-    special: list[str]
-
-
-def _sources(options: CreateOptions) -> _Sources:
-    if not options.sources:
-        raise ArchiveError(ErrorKind.NO_FILES, "nothing to add")
-    archive = os.path.realpath(options.archive)
-    paths = list(dict.fromkeys(os.path.abspath(source) for source in options.sources))
-    items: list[str] = []
-    special: list[str] = []
-    kept: list[str] = []
-    try:
-        for path in paths:
-            if path == os.sep:
-                raise ArchiveError(ErrorKind.USAGE, "the whole file system cannot be a source")
-            for item in _walk(path):
-                (items if _check_name(item) else special).append(item)
-            if not os.path.islink(path) and os.path.realpath(path) == archive:
-                raise ArchiveError(ErrorKind.USAGE, "the archive cannot be added to itself")
-            if path not in special:
-                kept.append(path)
-        if not kept:
-            raise ArchiveError(ErrorKind.NO_FILES, "nothing that can be archived")
-        base = os.path.commonpath([os.path.dirname(path) for path in kept])
-        names = [os.path.relpath(path, base) for path in kept]
-        for name in names:
-            _check_wildcard(base, name)
-        if options.update_mode is UpdateMode.SYNCHRONIZE:
-            # What the engine cannot read it would remove from the archive.
-            for item in items:
-                if os.path.isfile(item) and not os.path.islink(item):
-                    with open(item, "rb"):
-                        pass
-    except OSError as error:
-        raise ArchiveError(ErrorKind.OPEN, f"{error.strerror}: {error.filename!r}") from error
-    return _Sources(base, names, items, special)
-
-
-def stored_as(path: str, base: str, mode: PathMode, into: str = "") -> str:
-    if into:
-        return f"{into.strip('/')}/{stored_as(path, base, mode)}"
-    if mode is PathMode.FULL:
-        return path.lstrip(os.sep)
-    if mode is PathMode.NONE:
-        return os.path.basename(path)
-    return os.path.relpath(path, base)
 
 
 def _date(stamp_ns: int) -> str:
@@ -248,8 +169,10 @@ def create(
 ) -> Report:
     secret = check_password(options.password)
     switches = _switches(options, secret)
-    sources = _sources(options)
+    sources = find_sources(options)
     base, names = sources.base, sources.names
+    for name in names:
+        _check_wildcard(base, name)
     target = Path(os.path.abspath(options.archive))
     command = _COMMANDS.get(options.update_mode, "a")
     # The engine asks twice when creating, and once more to test.
@@ -350,7 +273,7 @@ def create(
             raise ArchiveError(ErrorKind.DELETE, f"{error.strerror}: {error.filename}") from error
     if sources.special:
         outcome.problems += [
-            f"not archived, a pipe, socket or device: {_shown(path)}" for path in sources.special
+            f"not archived, a pipe, socket or device: {shown(path)}" for path in sources.special
         ]
         outcome.worst = outcome.worst or ErrorKind.WARNING
     return outcome
@@ -360,7 +283,7 @@ def _remove(
     engine: RarEngine,
     options: CreateOptions,
     target: Path,
-    sources: _Sources,
+    sources: Sources,
     before: Snapshot,
     outcome: Report,
     existing: bool,
@@ -409,7 +332,7 @@ def _first_part(name: str, stem: str) -> bool:
 def _create_new(
     options: CreateOptions,
     target: Path,
-    sources: _Sources,
+    sources: Sources,
     extra: Path | None,
     holder: str,
     call: Callable[[Path, list[str], str, list[str]], Report],

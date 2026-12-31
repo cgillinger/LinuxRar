@@ -17,7 +17,7 @@ from PySide6.QtCore import QMimeData, QUrl
 from PySide6.QtWidgets import QApplication
 
 from day41.backends.base import Capability
-from day41.backends.rar.files import rename_new
+from day41.backends.shared.files import rename_new
 from day41.core.disk import DiskEntry
 from day41.core.operations import (
     ConflictCallback,

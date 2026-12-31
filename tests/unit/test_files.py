@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from day41.backends.rar import files
-from day41.backends.rar.swap import private_copy
+from day41.backends.shared import files
+from day41.backends.shared.swap import private_copy
 from day41.core.operations import JobControl, Progress
 
 

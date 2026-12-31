@@ -23,12 +23,12 @@ from pathlib import Path
 
 from day41.backends.rar.common import clean, failure
 from day41.backends.rar.engine import RarEngine
-from day41.backends.rar.extract import stored_name
-from day41.backends.rar.files import remove_tree, rename_new
 from day41.backends.rar.job import run_engine
 from day41.backends.rar.progress import ProgressParser
 from day41.backends.rar.sandbox import run
-from day41.backends.rar.swap import private_copy
+from day41.backends.shared.files import remove_tree, rename_new
+from day41.backends.shared.stage import stored_name
+from day41.backends.shared.swap import private_copy
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     JobControl,

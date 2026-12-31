@@ -20,6 +20,7 @@ from day41.backends.rar.libarchive_names import NamedEntry, read_names
 from day41.backends.rar.listing import ESCAPE, ListingParser, ParsedListing
 from day41.backends.rar.member import COMMENT_LIMIT
 from day41.backends.rar.sandbox import run
+from day41.backends.shared.stage import free_space
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     ConflictCallback,
@@ -72,7 +73,7 @@ class RarBackend:
         self,
         engine: RarEngine | None = None,
         license: LicenseService | None = None,
-        free_space: Callable[[Path], int] = extract.free_space,
+        free_space: Callable[[Path], int] = free_space,
     ) -> None:
         self._engine = engine
         self._license = license or RarLicense(lambda: self.engine)
