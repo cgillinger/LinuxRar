@@ -1,4 +1,4 @@
-"""Find RARLAB's engine on the user's system. It is never bundled."""
+"""Find RARLAB's engine on the user's system. It is never bundled (ADR 0008)."""
 
 from __future__ import annotations
 
@@ -27,6 +27,17 @@ class RarEngine:
         return self.version < MINIMUM_SAFE_VERSION
 
 
+def private_folder() -> Path:
+    """Where Day 41 puts the engine when the user lets it fetch one."""
+    root = os.environ.get("XDG_DATA_HOME", "")
+    base = Path(root) if os.path.isabs(root) else Path.home() / ".local" / "share"
+    return base / "day41" / "rar"
+
+
+def _fallback_folders() -> list[Path]:
+    return [*(Path(folder).expanduser() for folder in _FALLBACK_DIRS), private_folder()]
+
+
 def _is_program(path: Path) -> bool:
     return path.is_file() and os.access(path, os.X_OK)
 
@@ -43,8 +54,8 @@ def _find(explicit: Path | None) -> Path:
         found = shutil.which(name)
         if found:
             return Path(found).absolute()
-        for directory in _FALLBACK_DIRS:
-            path = Path(directory).expanduser() / name
+        for folder in _fallback_folders():
+            path = folder / name
             if _is_program(path):
                 return path
     raise ArchiveError(ErrorKind.ENGINE_MISSING, "neither rar nor unrar was found")
@@ -68,7 +79,7 @@ def locate_unrar(rar: RarEngine) -> RarEngine:
     beside = rar.path.with_name("unrar")
     found = str(beside) if _is_program(beside) else shutil.which("unrar")
     if found is None:
-        fallbacks = (Path(folder).expanduser() / "unrar" for folder in _FALLBACK_DIRS)
+        fallbacks = (folder / "unrar" for folder in _fallback_folders())
         found = next((str(path) for path in fallbacks if _is_program(path)), None)
     if found is None:
         raise ArchiveError(ErrorKind.ENGINE_MISSING, "unrar was not found")

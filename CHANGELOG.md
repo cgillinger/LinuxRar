@@ -11,6 +11,7 @@
 - Compression profiles, copy and paste of files, a job queue, and sleep or shut down when done.
 - Swedish user interface.
 - RPM package, menu entry and a Dolphin menu with the usual choices.
+- If RARLAB's `rar` is missing, a link to the download page, and installation of the downloaded file.
 - Import a WinRAR key; a reminder when the 40-day evaluation period is over.
 
 ### Fixed

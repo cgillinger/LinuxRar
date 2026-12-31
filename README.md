@@ -78,7 +78,7 @@ The goal is everything WinRAR does that makes sense on Linux. The [checklist](do
 
 ### Install the RPM (Fedora)
 
-The package adds Day 41 to the application menu and a "Day 41" submenu to Dolphin's right-click menu. It does not include RARLAB's `rar`: download "RAR for Linux" from [rarlab.com](https://www.rarlab.com/download.htm) and copy `rar` and `unrar` to `/usr/local/bin` or `~/.local/bin`.
+The package adds Day 41 to the application menu and a "Day 41" submenu to Dolphin's right-click menu. It does not include RARLAB's `rar`. If you do not have it, Day 41 opens RARLAB's download page for you at the first start, finds the file you downloaded, shows you RARLAB's license, and installs it in your home folder if you accept. You can also download "RAR for Linux" from [rarlab.com](https://www.rarlab.com/download.htm) yourself and copy `rar` and `unrar` to `/usr/local/bin` or `~/.local/bin`.
 
 A ready-made package comes with the first beta. Until then, build it from a checkout and install it (needs `rpm-build`, `python3-devel`, `pyproject-rpm-macros`, `python3-setuptools`, `python3-pyside6`, `desktop-file-utils`, `appstream`):
 
@@ -89,7 +89,7 @@ sudo dnf install ~/rpms/day41-*.noarch.rpm
 
 ### Run it from source
 
-You need Python 3.12 or later, PySide6, and RARLAB's `rar` and `unrar` in your `PATH` ([download](https://www.rarlab.com/download.htm)).
+You need Python 3.12 or later and PySide6. If you do not have RARLAB's `rar`, Day 41 helps you get it.
 
 ```sh
 git clone https://github.com/cgillinger/day41.git
@@ -136,7 +136,7 @@ RARLAB publishes RAR for Linux as a command-line program, not as a graphical app
 
 ### Does Day 41 include the RAR engine?
 
-No. RAR is proprietary software. You install it yourself from the [official RARLAB download page](https://www.rarlab.com/download.htm), and its own license terms apply.
+No. RAR is proprietary software. You download it yourself from the [official RARLAB download page](https://www.rarlab.com/download.htm), and its own license terms apply. Day 41 can put the downloaded file in place for you.
 
 ### Does it bypass the RAR license?
 

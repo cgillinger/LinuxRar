@@ -83,6 +83,7 @@ from day41.ui.add_dialog import AddDialog
 from day41.ui.clipboard import Clipboard, file_data
 from day41.ui.dialogs import ExtractDialog, default_name
 from day41.ui.editing import Editing
+from day41.ui.engine_setup import EngineDialog, Installer
 from day41.ui.entry_model import (
     CHECKSUM,
     NAME,
@@ -371,6 +372,7 @@ class MainWindow(QMainWindow):
         license_service: LicenseService | None = None,
         temp_root: Path | None = None,
         power: Callable[[str], None] | None = None,
+        installer: Installer | None = None,
     ) -> None:
         super().__init__()
         self._backend = backend
@@ -406,6 +408,8 @@ class MainWindow(QMainWindow):
         self._show_when_done: Path | None = None
         self._quitting = False
         self._license = license_service
+        self.installer = installer
+        self.engine_dialog: EngineDialog | None = None
         self.license_state: LicenseState | None = None
         self.background = Background(self)
         self.jobs = JobController(self._ask_job_password, self)
@@ -484,6 +488,10 @@ class MainWindow(QMainWindow):
         self.repair_button.clicked.connect(lambda _=False: self._repair_offered())
         self.repair_button.hide()
         notice_row.addWidget(self.repair_button)
+        self.engine_button = QPushButton(self.tr("Get RAR…"))
+        self.engine_button.clicked.connect(lambda _=False: self.offer_engine())
+        self.engine_button.hide()
+        notice_row.addWidget(self.engine_button)
         notice_row.addWidget(self.details_button)
         notice_row.addWidget(close)
         notice_layout = QVBoxLayout(self.notice)
@@ -955,12 +963,38 @@ class MainWindow(QMainWindow):
         self._repair_target = repair
         offer = repair is not None and bool(self._backend.capabilities & Capability.REPAIR)
         self.repair_button.setVisible(offer)
+        self.engine_button.setVisible(False)
         self.notice_label.setText(text)
         self.details.setPlainText(details)
         self.details_button.setChecked(False)
         self.details_button.setVisible(bool(details))
         self.details.hide()
         self.notice.setVisible(bool(text))
+
+    def tell_engine_missing(self) -> None:
+        self._set_notice(error_text(ErrorKind.ENGINE_MISSING))
+        self.engine_button.setVisible(self.installer is not None and self.installer.supported())
+
+    def offer_engine(self, then: Callable[[bool], object] | None = None) -> None:
+        """``then`` hears whether the engine was installed."""
+        if self.installer is None or self.engine_dialog is not None:
+            return
+        dialog = EngineDialog(self.installer, self)
+        self.engine_dialog = dialog
+
+        def finished(result: int) -> None:
+            self.engine_dialog = None
+            installed = result == QDialog.DialogCode.Accepted
+            if installed:
+                self._set_notice("")
+                self._update_actions()
+            if then is not None:
+                then(installed)
+            elif installed:
+                self.refresh_license()
+
+        dialog.finished.connect(finished)
+        dialog.open()
 
     def _no_folder(self, path: str) -> str:
         return self.tr("No such folder: {path}").format(path=escape_text(path))

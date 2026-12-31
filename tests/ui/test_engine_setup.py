@@ -1,0 +1,166 @@
+"""Getting the engine. Small stand-ins take the place of RARLAB's package."""
+
+import hashlib
+import io
+import tarfile
+from pathlib import Path
+
+import pytest
+from test_commands import Fake
+
+from day41.backends.base import Capability
+from day41.backends.rar import engine, install
+from day41.backends.rar.install import InstallError, RarInstaller
+from day41.ui import engine_setup
+from day41.ui.main_window import MainWindow
+from day41.ui.shell import Action, ShellJob
+
+PROGRAM = b"#!/bin/sh\necho 7.30\n"
+
+
+@pytest.fixture(autouse=True)
+def no_engine(monkeypatch, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.delenv("DAY41_RAR", raising=False)
+    monkeypatch.setenv("PATH", "/nonexistent")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setattr(engine, "_FALLBACK_DIRS", ())
+    monkeypatch.setattr("platform.machine", lambda: "x86_64")
+
+
+def package(path: Path, program: bytes = PROGRAM, **extra: bytes) -> bytes:
+    files = {"rar": program, "unrar": program, "license.txt": b"THE TERMS", **extra}
+    with tarfile.open(path, "w:gz") as made:
+        for name, data in files.items():
+            info = tarfile.TarInfo(f"rar/{name}")
+            info.size, info.mode = len(data), 0o755
+            made.addfile(info, io.BytesIO(data))
+    return path.read_bytes()
+
+
+class Backend(Fake):
+    @property
+    def capabilities(self):  # type: ignore[no-untyped-def,override]
+        reading = Capability.LIST | Capability.TEST | Capability.EXTRACT
+        return reading if RarInstaller().missing() else Fake.capabilities
+
+
+@pytest.fixture
+def saved(tmp_path, monkeypatch) -> Path:  # type: ignore[no-untyped-def]
+    """The desktop's download folder."""
+    folder = tmp_path / "Hämtningar"
+    folder.mkdir()
+    monkeypatch.setattr(engine_setup, "downloads", lambda: folder)
+    monkeypatch.setattr(engine_setup, "LOOK_MS", 20)
+    return folder
+
+
+def start(qtbot, action, path):  # type: ignore[no-untyped-def]
+    window = MainWindow(Backend(), installer=RarInstaller())
+    qtbot.addWidget(window)
+    window.show()
+    ShellJob(window, action, [path]).start()
+    qtbot.waitUntil(lambda: window.engine_dialog is not None, timeout=5000)
+    return window
+
+
+def shown(qtbot, dialog) -> None:  # type: ignore[no-untyped-def]
+    qtbot.waitUntil(lambda: dialog.license.toPlainText() == "THE TERMS", timeout=5000)
+
+
+def test_download_is_found_and_installed(qtbot, tmp_path, saved, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    pages = []
+    monkeypatch.setattr(
+        engine_setup.QDesktopServices, "openUrl", lambda url: pages.append(url.toString())
+    )
+    window = start(qtbot, None, tmp_path)
+    dialog = window.engine_dialog
+    dialog.page.click()
+    assert pages == ["https://www.rarlab.com/download.htm"]
+    whole = package(tmp_path / "p.tgz")
+    target = saved / "rarlinux-x64-731(1).tar.gz"
+    target.write_bytes(whole[: len(whole) // 2])  # still being downloaded
+    qtbot.wait(150)
+    assert dialog.license.isHidden() and dialog.install.isHidden()
+    target.write_bytes(whole)
+    shown(qtbot, dialog)
+    installer = RarInstaller()
+    assert not installer.folder.exists() and installer.missing()
+    assert not dialog.install.isDefault() and dialog.no.isDefault()
+    assert "does not know" in dialog.text.text()
+    dialog.install.click()
+    qtbot.waitUntil(lambda: window.engine_dialog is None, timeout=5000)
+    assert engine.locate().path == installer.folder / "rar"
+    assert engine.locate_unrar(engine.locate()).path == installer.folder / "unrar"
+    assert window.notice.isHidden() and target.exists()
+    window.wait_for_jobs()
+
+
+def test_known_package_has_no_warning(qtbot, tmp_path, saved, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    data = package(saved / "rarlinux-x64-730.tar.gz")
+    monkeypatch.setattr(install, "KNOWN", {hashlib.sha256(data).hexdigest()})
+    window = start(qtbot, None, tmp_path)
+    shown(qtbot, window.engine_dialog)
+    assert "does not know" not in window.engine_dialog.text.text()
+    window.engine_dialog.reject()
+    window.wait_for_jobs()
+
+
+def test_file_manager_job_goes_on_after_installing(qtbot, tmp_path, saved) -> None:  # type: ignore[no-untyped-def]
+    (tmp_path / "n.txt").touch()
+    package(saved / "rarlinux-x64-730.tar.gz")
+    window = start(qtbot, Action.ADD_TO_NAME, tmp_path / "n.txt")
+    shown(qtbot, window.engine_dialog)
+    window.engine_dialog.install.click()
+    qtbot.waitUntil(lambda: not window.isVisible(), timeout=5000)
+    assert [kind for kind, _ in window._backend.calls] == ["create"]
+
+
+def test_file_saved_elsewhere(qtbot, tmp_path, saved) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, None, tmp_path)
+    window.engine_dialog.no.click()
+    assert window.notice.isVisible() and window.engine_button.isVisible()
+    window.engine_button.click()
+    dialog = window.engine_dialog
+    (tmp_path / "wrong.tar.gz").write_bytes(b"something else")
+    dialog.use(tmp_path / "wrong.tar.gz")
+    qtbot.waitUntil(lambda: "not a complete" in dialog.error.text(), timeout=5000)
+    package(tmp_path / "any name")
+    dialog.use(tmp_path / "any name")
+    shown(qtbot, dialog)
+    assert dialog.error.isHidden()
+    dialog.no.click()  # the license is not accepted
+    assert not RarInstaller().folder.exists()
+    window.wait_for_jobs()
+
+
+def test_program_that_does_not_run_is_not_installed(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    installer = RarInstaller()
+    package(tmp_path / "p.tgz", b"#!/bin/sh\nexit 1\n")
+    with pytest.raises(InstallError):
+        installer.install(installer.read(tmp_path / "p.tgz"))
+    assert not installer.folder.exists() and not list(installer.folder.parent.iterdir())
+
+
+def test_links_and_bombs_are_refused(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    path = tmp_path / "p.tgz"
+    package(path)
+    RarInstaller().read(path)
+    monkeypatch.setattr(install, "_CONTENT_LIMIT", 1000)
+    package(path, big=bytes(2000))
+    with pytest.raises(InstallError):
+        RarInstaller().read(path)
+    with tarfile.open(path, "w:gz") as made:
+        link = tarfile.TarInfo("rar/rar")
+        link.type, link.linkname = tarfile.SYMTYPE, "/bin/sh"
+        made.addfile(link)
+    with pytest.raises(InstallError):
+        RarInstaller().read(path)
+
+
+def test_not_offered_when_it_cannot_help(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    assert RarInstaller().supported()
+    monkeypatch.setenv("DAY41_RAR", "/somewhere/rar")
+    assert not RarInstaller().supported()
+    monkeypatch.delenv("DAY41_RAR")
+    monkeypatch.setattr("platform.machine", lambda: "aarch64")
+    assert not RarInstaller().supported()

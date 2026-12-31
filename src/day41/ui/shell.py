@@ -94,11 +94,21 @@ class ShellJob(QObject):
         if self._started:
             return
         self._started = True
+        installer = self.w.installer
+        if installer is not None and installer.supported() and installer.missing():
+            self.w.offer_engine(self._go)
+        else:
+            self._go(False)
+
+    def _go(self, installed: bool) -> None:
+        """With whatever engine there is now."""
         if self.action is None:
             self.w.refresh_license(self.w.remind)
+            if installed and self.files:  # opening it failed without the engine
+                self.w.open_path(self.files[0])
             # Without rar most buttons are grey; say why.
-            if self.w.notice.isHidden() and not self._can_create():
-                self.w._set_notice(error_text(ErrorKind.ENGINE_MISSING))
+            elif not self._can_create() and (self.w.notice.isHidden() or not self._any_engine()):
+                self.w.tell_engine_missing()
             return
         files, action = self.files, self.action
 
@@ -115,6 +125,9 @@ class ShellJob(QObject):
                 self._run(action, found)
 
         self.w.background.run(look, looked)
+
+    def _any_engine(self) -> bool:
+        return self.w.installer is None or not self.w.installer.missing()
 
     def _can_create(self) -> bool:
         return bool(self.w._backend.capabilities & Capability.CREATE)
