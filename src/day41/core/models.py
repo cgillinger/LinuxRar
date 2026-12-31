@@ -58,6 +58,7 @@ class ErrorKind(Enum):
     LIMIT = auto()
     CANCELLED = auto()
     ENGINE_MISSING = auto()
+    TOOL_MISSING = auto()  # 7z or libarchive, which come from the distribution
     UNKNOWN = auto()
 
 

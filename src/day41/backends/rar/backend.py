@@ -21,6 +21,7 @@ from day41.backends.rar.listing import ESCAPE, ListingParser, ParsedListing
 from day41.backends.rar.member import COMMENT_LIMIT
 from day41.backends.rar.sandbox import run
 from day41.backends.shared.stage import free_space
+from day41.core.formats import RAR, Format
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     ConflictCallback,
@@ -97,7 +98,15 @@ class RarBackend:
         if not writes:
             return reading
         writing = Capability.CREATE | Capability.UPDATE | Capability.RECOVERY_RECORD
-        return reading | writing | Capability.REPAIR | Capability.RECOVERY_VOLUMES | Capability.EDIT
+        edit = Capability.EDIT | Capability.LOCK
+        return reading | writing | Capability.REPAIR | Capability.RECOVERY_VOLUMES | edit
+
+    def abilities(self, format_name: str) -> Capability:
+        return self.capabilities
+
+    @property
+    def creatable(self) -> tuple[Format, ...]:
+        return (RAR,) if self.capabilities & Capability.CREATE else ()
 
     def _reader(self) -> RarEngine:
         """rar while licensed, else the free unrar if there is one (ADR 0004)."""

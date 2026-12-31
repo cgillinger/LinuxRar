@@ -6,6 +6,7 @@ from enum import Flag, auto
 from pathlib import Path
 from typing import Protocol
 
+from day41.core.formats import Format
 from day41.core.models import ArchiveListing
 from day41.core.operations import (
     ConflictCallback,
@@ -32,12 +33,24 @@ class Capability(Flag):
     REPAIR = auto()
     RECOVERY_RECORD = auto()
     RECOVERY_VOLUMES = auto()
-    EDIT = auto()  # delete, rename, comment and lock
+    EDIT = auto()  # delete, rename and comment
+    LOCK = auto()
 
 
 class ArchiveBackend(Protocol):
     @property
-    def capabilities(self) -> Capability: ...
+    def capabilities(self) -> Capability:
+        """What can be done with some archive."""
+        ...
+
+    def abilities(self, format_name: str) -> Capability:
+        """What can be done with an archive that ``list_archive`` gave this format."""
+        ...
+
+    @property
+    def creatable(self) -> tuple[Format, ...]:
+        """The formats that can be created now, the preferred one first."""
+        ...
 
     def can_open(self, archive: Path) -> bool:
         """Decide from file content, not from the extension."""
