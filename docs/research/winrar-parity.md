@@ -66,7 +66,7 @@ Next round:
 
 ## Stage 6: desktop integration
 - [ ] File associations, menu entry, icon in the menu (in the RPM)
-- [ ] Notifications (a long job is done; not yet tried by hand)
+- [x] Notifications: a long job is done (tried by hand in KDE Plasma with 0.2.1)
 - [ ] Dolphin menu with WinRAR's choices: Extract files, Extract Here, Extract to
       folder, Add to archive, Add to "name.rar", Test archive (adding
       and testing tried by hand in Dolphin with 0.1.1, the other commands only by
