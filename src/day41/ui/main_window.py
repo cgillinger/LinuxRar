@@ -102,6 +102,7 @@ from day41.ui.entry_model import (
     format_size,
     theme_icon,
 )
+from day41.ui.favorites import Favorites
 from day41.ui.find import FindDialog
 from day41.ui.flows import Flows, one_per_set
 from day41.ui.jobs import Background, JobController, Outcome, ProgressWindow, Task
@@ -829,8 +830,10 @@ class MainWindow(QMainWindow):
         about = QAction(self.tr("&About {name}").format(name=APP_NAME), self)
         about.triggered.connect(lambda _=False: self.show_about())
 
+        self.favorites = Favorites(self)
+
         # The mnemonics avoid the letters that are Alt shortcuts in WinRAR.
-        menus = (
+        menus: tuple[tuple[str, list[QAction]], ...] = (
             (
                 self.tr("&File"),
                 [
@@ -852,12 +855,17 @@ class MainWindow(QMainWindow):
                 self.tr("T&ools"),
                 [self.repair_action, self.reconstruct_action, self.find_action, self.info_action],
             ),
-            (self.tr("Option&s"), [self.hidden_action, self.settings_action]),
+            (self.tr("Favorite&s"), []),  # filled by self.favorites
+            (self.tr("Optio&ns"), [self.hidden_action, self.settings_action]),
             (self.tr("&Help"), [self.engine_action, self.import_action, about]),
         )
         for title, actions in menus:
             made = self.menuBar().addMenu(title)
             made.addActions(actions)
+            if quit_action in actions:
+                self.favorites.fill_history(made, quit_action)
+            if not actions:
+                self.favorites.fill_menu(made)
             if self.settings_action in actions:
                 self.encoding_menu = self._make_encoding_menu()
                 self.encoding_menu.setEnabled(False)  # until an archive is open
@@ -1105,6 +1113,7 @@ class MainWindow(QMainWindow):
         self._back.clear()
         self._forward.clear()
         self._password = password
+        self.favorites.opened(self.archive)
         warnings = plain_warnings(
             [w for w in listing.warnings if not (result.missing and "volume is missing" in w)]
         )

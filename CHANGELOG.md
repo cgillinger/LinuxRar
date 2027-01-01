@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Favorites menu: add the folder or archive shown (Ctrl+F), organise the list, and open the first ten with Ctrl+1 to Ctrl+0.
+- The File menu lists the last ten archives that were opened, with “Clear history”.
+
 ## 0.8.0 – 2027-01-01
 
 ### Added

@@ -212,7 +212,7 @@ def test_shortcuts_are_unique(qtbot, folder) -> None:  # type: ignore[no-untyped
     window = start(qtbot, folder)
     used = [key.toString() for action in window.findChildren(QAction) for key in action.shortcuts()]
     assert "Ctrl+S" in used and len(used) == len(set(used))
-    options = window.menuBar().actions()[3].menu()
+    options = window.menuBar().actions()[4].menu()
     assert options.actions()[-1] is window.settings_action  # type: ignore[union-attr]
 
 
