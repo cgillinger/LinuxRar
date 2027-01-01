@@ -21,8 +21,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from day41.backends.base import Capability
 from day41.core.disk import DiskEntry
-from day41.core.models import ArchiveError, ErrorKind
+from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     ConflictCallback,
     CreateOptions,
@@ -38,6 +39,7 @@ from day41.ui.add_dialog import CommentEdit
 from day41.ui.dialogs import _ok_cancel, _plain
 from day41.ui.entry_model import escape_text, format_size
 from day41.ui.jobs import Outcome, Task
+from day41.ui.messages import error_text
 from day41.ui.tempstore import TempStore
 from day41.ui.viewer import ViewerDialog, read_content
 
@@ -425,9 +427,13 @@ class Editing(QObject):
 
     # Delete, rename, comment, lock
 
-    def _edit(self, kind: str, title: str, work: Work) -> None:
+    def _edit(
+        self, kind: str, title: str, work: Work, path: Path | None = None, secret: str | None = None
+    ) -> None:
+        """On the open archive, or on ``path`` with its ``secret``."""
         w = self.w
-        archive = Path(w.archive)
+        archive = path or Path(w.archive)
+        password = secret if path else w._password
 
         def run(
             password: str | None,
@@ -437,7 +443,7 @@ class Editing(QObject):
         ) -> Report:
             return work(password, progress, control)
 
-        task = Task(f"{title} {archive.name}", archive.name, run, w._password)
+        task = Task(f"{title} {archive.name}", archive.name, run, password)
         w._start(kind, [task])
 
     def delete(self) -> None:
@@ -579,12 +585,66 @@ class Editing(QObject):
 
         self.w.background.run(rename, done)
 
+    def comment_target(self) -> Path | None:
+        """The one archive selected on disk that may take a comment, judged by name."""
+        nodes = self.w._selected()
+        if self.w.in_archive or len(nodes) != 1:
+            return None
+        node = nodes[0]
+        if not isinstance(node, DiskEntry) or node.is_dir:
+            return None
+        return Path(node.path) if node.name.lower().endswith((".rar", ".zip")) else None
+
     def comment(self) -> None:
         w = self.w
-        if w.listing is None or w.jobs.busy:
+        if w.jobs.busy:
             return
-        archive = Path(w.archive)
-        old = w.listing.comment
+        if not w.in_archive:
+            target = self.comment_target()
+            if target is not None:
+                self._read_comment(target, None)
+        elif w.listing is not None:
+            self._comment_dialog(Path(w.archive), w.listing.comment, w._password)
+
+    def _read_comment(self, archive: Path, password: str | None) -> None:
+        """The comment of an archive that is not open."""
+        w = self.w
+        folder = w.cwd
+
+        def look() -> object:
+            try:
+                return w._backend.list_archive(archive, password)
+            except ArchiveError as error:
+                return error
+
+        def looked(found: object) -> None:
+            if w.in_archive or w.cwd != folder or self.comment_dialog is not None:
+                return  # the user has gone on to something else
+            title = w.tr("Archive comment")
+            if isinstance(found, ArchiveListing):
+                if found.locked:
+                    w._tell(title, error_text(ErrorKind.LOCKED))
+                elif not w._backend.abilities(found.format_name) & Capability.EDIT:
+                    w._tell(title, w.tr("This archive cannot be given a comment."))
+                else:
+                    self._comment_dialog(archive, found.comment, password)
+                return
+            kind = found.kind if isinstance(found, ArchiveError) else ErrorKind.READ
+            if kind in (ErrorKind.PASSWORD_REQUIRED, ErrorKind.WRONG_PASSWORD):
+
+                def answer(given: str | None) -> None:
+                    if given is not None:
+                        self._read_comment(archive, given)
+
+                wrong = kind is ErrorKind.WRONG_PASSWORD
+                w._ask_job_password(archive.name, wrong, answer)
+            else:
+                w._tell(title, f"{escape_text(archive.name)}: {error_text(kind)}")
+
+        w.background.run(look, looked)
+
+    def _comment_dialog(self, archive: Path, old: str, password: str | None) -> None:
+        w = self.w
         dialog = QDialog(w)
         dialog.setWindowTitle(w.tr("Archive comment"))
         editor = CommentEdit(old)
@@ -605,7 +665,7 @@ class Editing(QObject):
             def work(p: str | None, progress: ProgressCallback, c: JobControl) -> Report:
                 return w._backend.set_comment(archive, text, p, progress, c)
 
-            self._edit("comment", w.tr("Writing the comment of"), work)
+            self._edit("comment", w.tr("Writing the comment of"), work, archive, password)
 
         dialog.finished.connect(finished)
         dialog.open()

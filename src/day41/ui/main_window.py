@@ -1442,7 +1442,11 @@ class MainWindow(QMainWindow):
                 not inside or bool(can & Capability.EDIT),
                 len(nodes) == 1 and (not inside or editable),
             ),
-            (self.comment_action, bool(can & Capability.EDIT), inside and editable),
+            (
+                self.comment_action,
+                bool(can & Capability.EDIT),
+                editable if inside else self.editing.comment_target() is not None,
+            ),
             (
                 self.lock_action,
                 bool(can & Capability.LOCK),

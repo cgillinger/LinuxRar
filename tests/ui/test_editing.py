@@ -10,7 +10,7 @@ from PySide6.QtGui import QDropEvent
 from test_commands import Fake, done, load, select
 
 from day41.backends.base import Capability
-from day41.core.models import ArchiveEntry, ArchiveListing, ErrorKind
+from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     AfterArchiving,
     ExtractMode,
@@ -69,6 +69,7 @@ class Editor(Fake):
 
     def set_comment(self, archive, comment, password, progress, control):  # type: ignore[no-untyped-def]
         self.calls.append(("comment", comment))
+        self.calls.append(("commented", (archive, password)))
         return Report()
 
     def lock(self, archive, password, progress, control):  # type: ignore[no-untyped-def]
@@ -643,3 +644,32 @@ def test_no_question_after_problems(qtbot, window) -> None:  # type: ignore[no-u
     qtbot.waitUntil(lambda: bool(calls(window, "extract")), timeout=5000)
     settle(qtbot, window)
     assert not window.flows.deciding
+
+
+def test_comment_without_opening(qtbot, window, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    real = window.backend.list_archive
+
+    def locked_list(archive, password=None):  # type: ignore[no-untyped-def]
+        if password != "s3cret":
+            raise ArchiveError(ErrorKind.PASSWORD_REQUIRED)
+        return real(archive, password)
+
+    monkeypatch.setattr(window.backend, "list_archive", locked_list)
+    select(window, "n.txt")
+    assert not window.comment_action.isEnabled()
+    select(window, "a.rar")
+    window.view.setFocus()
+    qtbot.keyClick(window, Qt.Key.Key_M, Qt.KeyboardModifier.AltModifier)
+    qtbot.waitUntil(lambda: window.password_dialog is not None, timeout=5000)
+    window.password_dialog.edit.setText("s3cret")
+    window.password_dialog.accept()
+    qtbot.waitUntil(lambda: window.editing.comment_dialog is not None, timeout=5000)
+    editor = window.editing.comment_dialog.editor
+    assert editor.text() == COMMENT
+    editor.edit.setPlainText("new")
+    window.editing.comment_dialog.accept()
+    qtbot.waitUntil(lambda: bool(calls(window, "commented")), timeout=5000)
+    settle(qtbot, window)
+    assert calls(window, "comment") == ["new"]
+    assert calls(window, "commented") == [(window.disk / "a.rar", "s3cret")]
+    assert not window.in_archive

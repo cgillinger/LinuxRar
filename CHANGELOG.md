@@ -9,6 +9,7 @@
 - Sets with old-style volume names (`.rar`, `.r00`, …) can be repaired the same way and are accepted by “Reconstruct missing volumes” (reconstruction with old-style names is not verified).
 - Shift+Del deletes files and folders on disk permanently, after asking.
 - Extract can ask, when everything was extracted, whether to move the archive to the trash.
+- Alt+M on a selected RAR or ZIP file edits its comment without opening the archive.
 
 ### Fixed
 

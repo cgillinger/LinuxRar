@@ -475,5 +475,6 @@
   "Delete {name} and its volumes now?": "Radera {name} och dess volymer nu?",
   "Delete {name} now?": "Radera {name} nu?",
   "It will be moved to the trash.": "Det flyttas till papperskorgen.",
-  "Keep": "Behåll"
+  "Keep": "Behåll",
+  "This archive cannot be given a comment.": "Det går inte att ge det här arkivet en kommentar."
 }
