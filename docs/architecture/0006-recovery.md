@@ -29,8 +29,15 @@ Ten stored files of 200 kB, 5 % recovery record, a handful of runs:
 
 ## Limits
 
-- Volumes are repaired with recovery volumes, not with Repair.
-- Old-style volume names (`.r00`) are not supported for reconstruction.
+- Repair on a volume set (2027-01-01) runs `rar r` on every volume and then tests
+  the set with the repaired copies in place; only copies are written. Missing
+  volumes are still the job of recovery volumes.
+- Old-style volume names (`.rar`, `.r00`, …) are accepted for repair and
+  reconstruction, computed from the names and the volume flag in the header
+  (`core/volumes.py`), never from the engine's text. rar 7.30 reads such sets but
+  cannot create them, so they are tested with renamed RAR5 sets, not real RAR4 ones.
+  The old-style name of a recovery volume is not in the manual; reconstruction with
+  old names is only proven to refuse safely.
 - A copy rebuilt from an archive that could not be listed is never called
   complete, since nobody can know what is missing.
 - Not verified: file systems without hard links (FAT, exFAT), sets of ten or
