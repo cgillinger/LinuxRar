@@ -7,6 +7,9 @@
 - The RPM recommends ClamAV, so Tools → Scan archive for viruses works after installing Day 41; the freshclam service keeps the signatures current.
 - Tools → Benchmark (Alt+B) measures compression and test speed of the installed engine on a fixed data set; the figures are Day 41's own and not comparable with WinRAR's.
 - Existing 7z and TAR (plain, GZ, BZ2, XZ, ZST) archives can be changed: delete, rename and add. A TAR archive is packed again as a whole, at the default level of its compression.
+- Settings → Toolbar chooses and orders the toolbar buttons, with large or small icons, with or without text; Reset restores WinRAR's order.
+- Settings → General → Theme: the system's colours, a light or a dark palette, or Fusion.
+- File → Export settings and Import settings carry settings, profiles and favorites in one file, without passwords or keys.
 
 ## 0.11.0 – 2027-01-01
 

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import shiboken6
 from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QAction, QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -24,13 +25,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from day41.core import errorlog, integration
+from day41.core import errorlog, integration, transfer
 from day41.core.profiles import ProfileStore
 from day41.core.settings import MASKS, SettingsStore, Values, sound_mask
 from day41.process import landlock
 from day41.ui.dialogs import _ok_cancel, _PathEdit, _plain
 from day41.ui.entry_model import escape_text
 from day41.ui.profiles import _shown
+from day41.ui.theme import apply_theme, has_fusion
+from day41.ui.toolbar import ToolbarChooser
 
 if TYPE_CHECKING:
     from day41.ui.main_window import MainWindow
@@ -100,6 +103,14 @@ class SettingsDialog(QDialog):
         _choose(self.language, values["language"])
         form.addRow(self.tr("Language:"), self.language)
         form.addRow(_plain(self.tr("The language is used the next time Day 41 starts.")))
+        self.theme = QComboBox()
+        self.theme.addItem(self.tr("System"), "system")
+        self.theme.addItem(self.tr("Light"), "light")
+        self.theme.addItem(self.tr("Dark"), "dark")
+        if has_fusion():
+            self.theme.addItem("Fusion", "fusion")
+        _choose(self.theme, values["theme"])
+        form.addRow(self.tr("Theme:"), self.theme)
         self.error_log = QCheckBox(self.tr("Log errors to a file"))
         self.error_log.setChecked(bool(values["error_log"]))
         self.open_log = QPushButton(self.tr("Open error log"))
@@ -178,6 +189,7 @@ class SettingsDialog(QDialog):
 
         self._security_page(values)
         self._integration_page()
+        self._toolbar_page(values)
 
         layout = QVBoxLayout(self)
         layout.addWidget(self.tabs)
@@ -224,6 +236,26 @@ class SettingsDialog(QDialog):
             self.tr("No absolute paths or links that lead outside the target folder."),
         ):
             form.addRow(_plain(text))
+
+    def _toolbar_page(self, values: Values) -> None:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        shown = cast("list[str]", values["toolbar"])
+        self.buttons = ToolbarChooser(self.w.toolbar_layout.actions(), shown)
+        layout.addLayout(self.buttons)
+        form = QFormLayout()
+        self.toolbar_icons = QComboBox()
+        self.toolbar_icons.addItem(self.tr("Large icons"), "large")
+        self.toolbar_icons.addItem(self.tr("Small icons"), "small")
+        _choose(self.toolbar_icons, values["toolbar_icons"])
+        form.addRow(self.tr("Icon size:"), self.toolbar_icons)
+        self.toolbar_text = QComboBox()
+        self.toolbar_text.addItem(self.tr("Text under icons"), "under")
+        self.toolbar_text.addItem(self.tr("Icons only"), "icons")
+        _choose(self.toolbar_text, values["toolbar_text"])
+        form.addRow(self.tr("Buttons show:"), self.toolbar_text)
+        layout.addLayout(form)
+        self.tabs.addTab(page, self.tr("Toolbar"))
 
     def _integration_page(self) -> None:
         form = self._page(self.tr("Integration"))
@@ -306,6 +338,10 @@ class SettingsDialog(QDialog):
             "viewer": self.viewer.currentData(),
             "error_log": self.error_log.isChecked(),
             "skip_masks": self._masks(),
+            "theme": self.theme.currentData(),
+            "toolbar": self.buttons.keys(),
+            "toolbar_icons": self.toolbar_icons.currentData(),
+            "toolbar_text": self.toolbar_text.currentData(),
         }
         if self.format.count():
             found["format"] = self.format.currentData()
@@ -342,5 +378,95 @@ class SettingsDialog(QDialog):
             self.w.hidden_action.setChecked(bool(changes["show_hidden"]))
         if "exact_sizes" in changes:
             self.w.set_exact_sizes(bool(changes["exact_sizes"]))
+        if "theme" in changes:
+            apply_theme(str(changes["theme"]))
+        if changes.keys() & {"toolbar", "toolbar_icons", "toolbar_text"}:
+            self.w.toolbar_layout.apply()
         self._make_default()
         super().accept()
+
+
+def transfer_actions(window: MainWindow) -> list[QAction]:
+    """File → Export settings and Import settings."""
+    found = []
+    for text, slot in (
+        (window.tr("Export settings…"), _export),
+        (window.tr("Import settings…"), _import),
+    ):
+        action = QAction(text, window)
+        action.triggered.connect(lambda _=False, s=slot: s(window))
+        found.append(action)
+    return found
+
+
+def _file_dialog(window: MainWindow, title: str) -> QFileDialog:
+    dialog = QFileDialog(window, title)
+    dialog.setNameFilter(window.tr("JSON files (*.json)"))
+    window.file_dialog = dialog
+    return dialog
+
+
+def _export(window: MainWindow) -> None:
+    dialog = _file_dialog(window, window.tr("Export settings"))
+    dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+    dialog.setDefaultSuffix("json")
+    dialog.selectFile("day41-settings.json")
+
+    def chosen(path: str) -> None:
+        try:
+            transfer.export_to(Path(path))
+        except OSError:
+            text = window.tr("The settings could not be exported.")
+            window._tell(window.tr("Export settings"), text)
+
+    dialog.fileSelected.connect(chosen)
+    dialog.open()
+
+
+def _import(window: MainWindow) -> None:
+    dialog = _file_dialog(window, window.tr("Import settings"))
+    dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
+    dialog.fileSelected.connect(lambda path: _confirm_import(window, Path(path)))
+    dialog.open()
+
+
+def _confirm_import(window: MainWindow, path: Path) -> None:
+    title = window.tr("Import settings")
+    try:
+        found = transfer.read(path)
+    except (OSError, ValueError):
+        window._tell(title, window.tr("This is not a settings file that Day 41 can read."))
+        return
+    text = window.tr(
+        "Replace the current settings, profiles and favorites with those in the file? "
+        "The language is used the next time Day 41 starts."
+    )
+    if found.dropped:
+        left_out = window.tr("{count} values that are not understood will be left out.")
+        text += "\n\n" + left_out.format(count=found.dropped)
+    window._ask(title, text, lambda: _apply_import(window, found))
+
+
+def _apply_import(window: MainWindow, found: transfer.Imported) -> None:
+    try:
+        transfer.apply(found)
+    except OSError:
+        text = window.tr("The settings could not be saved.")
+        window._tell(window.tr("Import settings"), text)
+    # What was saved, also after a failure part of the way.
+    _apply_live(window)
+
+
+def _apply_live(window: MainWindow) -> None:
+    values = SettingsStore().load()
+    apply_theme(str(values["theme"]))
+    window.hidden_action.setChecked(bool(values["show_hidden"]))
+    window.set_exact_sizes(bool(values["exact_sizes"]))
+    window.navigation.tree_action.setChecked(bool(values["folder_tree"]))
+    window.flat_action.setChecked(bool(values["flat_view"]))
+    window.comment_pane_action.setChecked(bool(values["comment_pane"]))
+    listed = window.list_action if values["list_view"] else window.details_action
+    listed.setChecked(True)
+    window.columns.reload()
+    window.favorites.reload()  # and with it Ctrl+1 to Ctrl+0
+    window.toolbar_layout.apply()

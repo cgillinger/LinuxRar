@@ -12,6 +12,7 @@ from day41.ui.clipboard import release
 from day41.ui.language import install_language
 from day41.ui.main_window import MainWindow
 from day41.ui.shell import ShellJob, parse_arguments
+from day41.ui.theme import apply_theme
 
 
 def main() -> int:
@@ -22,6 +23,7 @@ def main() -> int:
     app.setApplicationDisplayName("Day 41")
     app.setDesktopFileName("io.github.cgillinger.day41")
     install_language(app)
+    apply_theme()
     backend = Backends(
         importlib.import_module("day41.backends.rar.backend").RarBackend(),
         # Before libarchive, which would take the first volume of a ZIP for all of it.

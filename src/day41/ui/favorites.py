@@ -169,6 +169,10 @@ class Favorites(QObject):
         self._menu.addActions(self.favorite_actions)
         self._separator.setVisible(bool(self.favorite_actions))
 
+    def reload(self) -> None:
+        """Take the stored favorites again, shortcuts included."""
+        self._show_favorites()
+
     def _show_history(self) -> None:
         self._drop(self._file_menu, self.history_actions)
         for path in PlacesStore().load().history[:SHOWN_HISTORY]:

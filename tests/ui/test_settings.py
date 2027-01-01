@@ -3,7 +3,8 @@
 from pathlib import Path
 
 import pytest
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QPalette
+from PySide6.QtWidgets import QApplication
 from test_commands import Fake
 
 from day41.backends.base import Capability
@@ -11,6 +12,7 @@ from day41.core import errorlog, integration
 from day41.core.formats import CREATABLE, Format
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import Report
+from day41.core.places import PlacesStore
 from day41.core.profiles import ProfileStore
 from day41.core.settings import SettingsStore
 from day41.ui import language
@@ -18,6 +20,7 @@ from day41.ui.entry_model import SIZE
 from day41.ui.main_window import MainWindow
 from day41.ui.settings import SettingsDialog
 from day41.ui.shell import Action, ShellJob
+from day41.ui.theme import apply_theme
 from day41.ui.viewer import Content, ViewerDialog
 
 
@@ -245,7 +248,7 @@ def test_a_format_that_cannot_be_created_is_ignored_and_kept(qtbot, folder) -> N
 def test_security_and_integration_tabs(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
     dialog = settings(start(qtbot, folder))
     titles = [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())]
-    assert titles[-2:] == ["Security", "Integration"]
+    assert titles[-3:] == ["Security", "Integration", "Toolbar"]
     qtbot.waitUntil(lambda: not dialog.opens_note.isHidden())  # no xdg-mime here
     assert not any(box.isEnabled() for box in dialog.opens.values())
     dialog.skip_masks.setPlainText("a/b")
@@ -308,3 +311,68 @@ def test_failed_jobs_are_logged_when_asked(qtbot, folder) -> None:  # type: igno
             window.flows.extract_now([folder / "a.rar"])
         assert errorlog.log_file().exists() is on
     assert "BAD_ARCHIVE | extract | a.rar | broken" in errorlog.log_file().read_text()
+
+
+@pytest.fixture
+def system_theme(qapp):  # type: ignore[no-untyped-def]
+    """The application is shared by all tests: leave it as it was."""
+    yield
+    apply_theme("system")
+
+
+def test_dark_theme_is_applied_live_saved_and_undone(qtbot, folder, system_theme) -> None:  # type: ignore[no-untyped-def]
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    window = start(qtbot, folder)
+    role = QPalette.ColorRole.Window
+    before, style = app.palette().color(role), app.style().objectName()
+
+    for theme, dark in (("dark", True), ("light", False)):
+        dialog = settings(window)
+        dialog.theme.setCurrentIndex(dialog.theme.findData(theme))
+        dialog.accept()
+        assert (app.palette().color(role).lightness() < 128) is dark
+        assert SettingsStore().load()["theme"] == theme
+
+    dialog = settings(window)
+    dialog.theme.setCurrentIndex(dialog.theme.findData("system"))
+    dialog.accept()
+    assert app.palette().color(role) == before
+    assert app.style().objectName() == style
+
+
+def test_the_stored_theme_is_applied_at_start(qapp, system_theme) -> None:  # type: ignore[no-untyped-def]
+    SettingsStore().save({"theme": "dark"})
+    apply_theme()
+    assert qapp.palette().color(QPalette.ColorRole.Window).lightness() < 128
+
+
+def test_export_and_import_through_the_menu(qtbot, folder, system_theme) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, folder)
+    store, places = SettingsStore(), PlacesStore()
+    places.add_favorite("New", "/new")
+    store.save({"toolbar": ["test"], "columns": ["type"], "show_hidden": True, "theme": "dark"})
+    actions = {a.text(): a for a in window.findChildren(QAction)}
+    target = folder / "out.json"
+    actions["Export settings…"].trigger()
+    window.file_dialog.fileSelected.emit(str(target))
+    assert target.is_file()
+
+    store.save({"toolbar": ["add"], "columns": [], "show_hidden": False, "theme": "system"})
+    window.toolbar_layout.apply()
+    window.columns.reload()
+    places.set_favorites([{"name": "Old", "path": "/old"}])
+    window.favorites.reload()
+    actions["Import settings…"].trigger()
+    window.file_dialog.fileSelected.emit(str(target))
+    assert store.load()["toolbar"] == ["add"]  # nothing before the answer
+    next(b for b in window.message.buttons() if "Yes" in b.text().replace("&", "")).click()
+
+    assert store.load()["toolbar"] == ["test"]
+    assert window.toolbar.actions() == [window.test_action]
+    assert window.hidden_action.isChecked()
+    assert "type" in window.columns._hidden
+    assert [a.text() for a in window.favorites.favorite_actions] == ["New"]
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    assert app.palette().color(QPalette.ColorRole.Window).lightness() < 128

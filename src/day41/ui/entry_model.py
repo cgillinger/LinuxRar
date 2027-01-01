@@ -251,6 +251,11 @@ class ColumnChoice(QObject):
         header.customContextMenuRequested.connect(self._open_menu)
         self._set_widths()
 
+    def reload(self) -> None:
+        """Take the stored choice again, after settings were imported."""
+        self._hidden = set(cast("list[str]", SettingsStore().load()["columns"]))
+        self.apply(self._in_archive)
+
     def apply(self, in_archive: bool) -> None:
         self._in_archive = in_archive
         for column, key in enumerate(COLUMN_KEYS):
