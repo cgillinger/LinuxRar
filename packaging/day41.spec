@@ -83,6 +83,9 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_metainfodir}/%{app_id}.metainfo.xml
 
 %changelog
+* Fri Jan 01 2027 cgillinger <https://github.com/cgillinger/day41> - 0.8.0-1
+- Name encoding for old archives, ask before overwrite, volume set repair, unpack limits for ZIP/7z/TAR, Shift+Del, comment from disk
+
 * Fri Jan 01 2027 cgillinger <https://github.com/cgillinger/day41> - 0.7.0-1
 - Nautilus menu, drag out of archives, no sleep on GNOME, Dolphin menu order
 
