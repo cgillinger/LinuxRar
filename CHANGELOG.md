@@ -10,6 +10,7 @@
 - File → Print (Ctrl+Alt+P) prints the file list with its columns: the selected rows, or all.
 - Tools → Wizard guides through unpacking, creating and adding, as in WinRAR.
 - Tools → Convert archives (Alt+Q) turns archives into RAR, ZIP, 7z or TAR; the original is kept unless you ask to move it to the trash.
+- Tools → Convert archive to SFX (Alt+X) makes a Linux console self-extractor with RARLAB's module, and removes the module from one; Windows modules are not used.
 
 ## 0.10.0 – 2027-01-01
 

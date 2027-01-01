@@ -90,7 +90,7 @@ from day41.core.operations import (
 from day41.core.settings import SettingsStore
 from day41.core.tree import ArchiveTree, Folder, Node
 from day41.license.api import EVALUATION_DAYS, LicenseService, LicenseState
-from day41.ui import attention
+from day41.ui import attention, sfx
 from day41.ui import help as help_topics
 from day41.ui import report as reports
 from day41.ui.add_dialog import AddDialog
@@ -855,6 +855,7 @@ class MainWindow(QMainWindow):
             sp.SP_BrowserReload,
             self.reconstruct_volumes,
         )
+        self.sfx_action = sfx.action(self)
         self.view_action = add(
             self.tr("View file"),
             "document-preview",
@@ -1073,6 +1074,7 @@ class MainWindow(QMainWindow):
                     self.repair_action,
                     self.reconstruct_action,
                     self.convert_action,
+                    self.sfx_action,
                     self.find_action,
                     self.info_action,
                     self.scan_action,

@@ -61,7 +61,7 @@ Next round:
 - [ ] Benchmark
 - [x] Generate report (HTML, text) (tested offscreen)
 - [x] Scan for viruses with an installed scanner (clamscan only; tested with a fake scanner and, if present, the real one on EICAR)
-- [ ] Convert to SFX and remove SFX (the Linux module)
+- [x] Convert to SFX and remove SFX (Linux module only; tested with rar 7.30)
 - [x] Favorites with Ctrl+1 to Ctrl+0, archive history (menu placement not confirmed against WinRAR)
 - [x] Folder tree (Ctrl+T); menu placement not confirmed against WinRAR
 - [x] Address list (F4), disk list (Ctrl+D), root (Ctrl+\); menu placement not confirmed against WinRAR

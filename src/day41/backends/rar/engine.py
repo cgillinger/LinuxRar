@@ -13,6 +13,8 @@ from day41.process.runner import run
 
 MINIMUM_SAFE_VERSION = (7, 30)
 _FALLBACK_DIRS = ("~/.local/bin", "/usr/local/bin", "/usr/bin")
+# Where RAR for Linux itself looks for its module, after the home folder.
+_SFX_SYSTEM = (Path("/usr/local/lib/default.sfx"), Path("/usr/lib/default.sfx"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +38,21 @@ def private_folder() -> Path:
 
 def _fallback_folders() -> list[Path]:
     return [*(Path(folder).expanduser() for folder in _FALLBACK_DIRS), private_folder()]
+
+
+def sfx_module() -> Path | None:
+    """The Linux SFX module: our own folder's, the user's, then the system's.
+
+    Anything but a Linux program is passed over: Windows modules are not used."""
+    for path in (private_folder() / "default.sfx", Path.home() / "default.sfx", *_SFX_SYSTEM):
+        try:
+            if path.is_file():
+                with path.open("rb") as stream:
+                    if stream.read(4) == b"\x7fELF":
+                        return path.absolute()
+        except OSError:
+            continue
+    return None
 
 
 def _is_program(path: Path) -> bool:

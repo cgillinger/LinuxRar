@@ -11,10 +11,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from day41.backends.base import Capability
-from day41.backends.rar import create, edit, extract, recovery
+from day41.backends.rar import create, edit, extract, recovery, sfx
 from day41.backends.rar.common import check_password, failure, report
 from day41.backends.rar.common import error_kind as error_kind
-from day41.backends.rar.engine import RarEngine, locate, locate_unrar
+from day41.backends.rar.engine import RarEngine, locate, locate_unrar, sfx_module
 from day41.backends.rar.job import run_engine
 from day41.backends.rar.libarchive_names import NamedEntry, read_names
 from day41.backends.rar.listing import ESCAPE, ListingParser, ParsedListing
@@ -71,6 +71,26 @@ def reconcile(entries: list[ArchiveEntry], names: list[NamedEntry]) -> list[Arch
     ]
 
 
+def rar_kind(path: Path) -> str:
+    """ "rar", "sfx" (a program in front of the archive) or "" for anything else.
+
+    Judged by content. The file is only read, never run."""
+    try:
+        if not path.is_file():
+            return ""
+        with path.open("rb") as stream:
+            head = stream.read(8)
+            if head.startswith(_SIGNATURES):
+                return "rar"
+            # Self-extracting archives: an executable stub before the signature.
+            if not head.startswith(_SFX_PREFIXES):
+                return ""
+            data = head + stream.read(_SFX_LIMIT)
+    except OSError:
+        return ""
+    return "sfx" if any(signature in data for signature in _SIGNATURES) else ""
+
+
 class RarBackend:
     def __init__(
         self,
@@ -101,7 +121,8 @@ class RarBackend:
             return reading
         writing = Capability.CREATE | Capability.UPDATE | Capability.RECOVERY_RECORD
         edit = Capability.EDIT | Capability.LOCK
-        return reading | writing | Capability.REPAIR | Capability.RECOVERY_VOLUMES | edit
+        recovery_bits = Capability.REPAIR | Capability.RECOVERY_VOLUMES
+        return reading | writing | recovery_bits | edit | Capability.SFX
 
     def forget_engine(self) -> None:
         self._engine = None
@@ -136,20 +157,7 @@ class RarBackend:
             return engine
 
     def can_open(self, archive: Path) -> bool:
-        try:
-            if not archive.is_file():
-                return False
-            with archive.open("rb") as stream:
-                head = stream.read(8)
-                if head.startswith(_SIGNATURES):
-                    return True
-                # Self-extracting archives: an executable stub before the signature.
-                if not head.startswith(_SFX_PREFIXES):
-                    return False
-                data = head + stream.read(_SFX_LIMIT)
-        except OSError:
-            return False
-        return any(signature in data for signature in _SIGNATURES)
+        return bool(rar_kind(archive))
 
     def list_archive(
         self,
@@ -426,6 +434,43 @@ class RarBackend:
             self._free_space,
             progress,
             control,
+        )
+
+    def sfx_state(self, archive: Path) -> bool | None:
+        """Whether a RAR archive has an SFX module; None for other files."""
+        kind = rar_kind(archive)
+        return None if not kind else kind == "sfx"
+
+    def sfx_module(self) -> Path | None:
+        return sfx_module()
+
+    def convert_sfx(
+        self,
+        archive: Path,
+        executable: bool,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> sfx.SfxReport:
+        engine, path, secret, lister = self._editing(archive, password, control)
+        module = sfx_module()
+        if module is None:
+            raise ArchiveError(ErrorKind.ENGINE_MISSING, "the SFX module default.sfx was not found")
+        return sfx.convert(
+            engine, path, module, executable, secret, lister, rar_kind, self._free_space,
+            progress, control,
+        )  # fmt: skip
+
+    def remove_sfx(
+        self,
+        archive: Path,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> sfx.SfxReport:
+        engine, path, secret, lister = self._editing(archive, password, control)
+        return sfx.remove(
+            engine, path, secret, lister, rar_kind, self._free_space, progress, control
         )
 
     def _existing(self, archive: Path) -> Path:

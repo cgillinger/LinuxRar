@@ -13,6 +13,7 @@ Status: accepted by the product owner 2026-12-31; first released in 0.3.0.
 | Extract, repair, rebuild | the same | Day 41's private folder |
 | Delete, rename, comment, lock, recovery record | the same | the folder of the private copy |
 | Create, update | everything: the user chose the files | the target's folder |
+| Add or remove an SFX module | the archive's folder and the module | the folder of the private copy |
 
 - Also blocked: TCP connections, and signals and abstract sockets to other programs.
 - Calls without an archive (version, license) are not confined. They read nothing

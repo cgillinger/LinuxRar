@@ -170,3 +170,28 @@ class Backends:
         control: JobControl,
     ) -> Report:
         return self._rar.protect(archive, percent, password, progress, control)
+
+    def sfx_state(self, archive: Path) -> bool | None:
+        return self._rar.sfx_state(archive)
+
+    def sfx_module(self) -> Path | None:
+        return self._rar.sfx_module()
+
+    def convert_sfx(
+        self,
+        archive: Path,
+        executable: bool,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        return self._rar.convert_sfx(archive, executable, password, progress, control)
+
+    def remove_sfx(
+        self,
+        archive: Path,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        return self._rar.remove_sfx(archive, password, progress, control)

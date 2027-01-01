@@ -47,6 +47,7 @@ def assert_installed() -> None:
     found = engine.locate()
     assert found.path == engine.private_folder() / "rar"
     assert found.can_write and found.version >= (7, 30)
+    assert engine.sfx_module() == engine.private_folder() / "default.sfx"
 
 
 def install_real() -> None:
