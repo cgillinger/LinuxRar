@@ -24,12 +24,15 @@ def written(tmp_path: Path, content: object) -> Path:
 
 
 def test_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    SettingsStore().save({"theme": "dark", "toolbar": ["test", "add"], "level": 5})
+    SettingsStore().save(
+        {"theme": "dark", "toolbar": ["test", "add"], "level": 5, "addresses": ["/home/x/work"]}
+    )
     ProfileStore().add("Mine", {"solid": True, "exclude": "*.tmp"}, default=True)
     PlacesStore().add_favorite("Work", "/home/x/work")
     out = tmp_path / "out.json"
     transfer.export_to(out)
     assert json.loads(out.read_text())["day41"]["format"] == 1
+    assert "addresses" not in json.loads(out.read_text())["settings"]  # history stays here
 
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "other"))
     PlacesStore().remember("/home/x/old.rar")

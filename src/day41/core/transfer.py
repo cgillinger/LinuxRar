@@ -18,6 +18,8 @@ from day41.core.places import FAVORITE_LIMIT, Favorite, PlacesStore, _favorite
 from day41.core.profiles import NAME_LIMIT, Profile, ProfileStore, clean_settings
 from day41.core.settings import DEFAULTS, SettingsStore, Values, sound
 
+HISTORY_KEYS = frozenset({"addresses"})
+
 FORMAT = 1
 # Room for the three stores, each of which is read up to jsonfile.LIMIT.
 LIMIT = 4 * jsonfile.LIMIT
@@ -40,7 +42,8 @@ def export_to(path: Path) -> None:
     profiles = ProfileStore()
     content = {
         "day41": {"format": FORMAT, "version": __version__},
-        "settings": {key: settings[key] for key in DEFAULTS},
+        # The address list is history, which stays on this computer.
+        "settings": {key: settings[key] for key in DEFAULTS if key not in HISTORY_KEYS},
         "profiles": {
             "default": profiles.default,
             "profiles": [{"name": p.name, "settings": p.settings} for p in profiles.profiles],
