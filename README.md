@@ -54,7 +54,7 @@ It is less mysterious than it sounds:
 
 - **Feels like home:** layout, words and keyboard shortcuts that WinRAR users recognise. Folders and archives share one window.
 - **Create and update:** compression levels, dictionary size, solid archives, volumes, exclusions and saved profiles
-- **Other formats too:** creates ZIP, 7z and TAR (GZ, BZ2, XZ, ZST), changes ZIP, and opens ISO, CAB, ARJ, LZH, CPIO, DEB and RPM. These need no `rar` and no license. [Details](docs/architecture/0011-other-formats.md).
+- **Other formats too:** creates ZIP, 7z and TAR (GZ, BZ2, XZ, ZST), changes them, and opens ISO, CAB, ARJ, LZH, CPIO, DEB and RPM. These need no `rar` and no license. [Details](docs/architecture/0011-other-formats.md).
 - **Extract and test:** everything or selected files, with overwrite prompts, pause and cancel. An archive that would fill the disk is stopped, whatever its format.
 - **Work inside archives:** view, open, edit, delete, rename, comment, lock, copy and paste, drag files out to a file manager (RAR; ZIP has all but lock; other formats can be viewed and copied from)
 - **The window:** folder tree, flat view, details or names-only list, your choice of columns, favorites, recent archives, selection by mask, and a filter field for the open archive
@@ -78,7 +78,7 @@ It is less mysterious than it sounds:
 Not there yet:
 
 - Choosing the toolbar buttons
-- volumes for ZIP and 7z, and changing existing 7z and TAR archives (ZIP can be changed)
+- volumes for ZIP and 7z
 
 The goal is everything WinRAR does that makes sense on Linux. The [checklist](docs/research/winrar-parity.md) shows what is done and what is left.
 

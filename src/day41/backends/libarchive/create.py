@@ -13,11 +13,12 @@ from day41.backends.shared.after import Snapshot, snapshot
 from day41.backends.shared.choose import choose
 from day41.backends.shared.files import rename_new
 from day41.backends.shared.finish import delete_sources
+from day41.backends.shared.rewrite import below, contents
 from day41.backends.shared.sources import find_sources, shown, stored_as
 from day41.backends.shared.swap import new_folder, private_copy
 from day41.core import formats
 from day41.core.formats import Choice, Format
-from day41.core.models import ArchiveEntry, ArchiveError, ErrorKind
+from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import (
     AfterArchiving,
     CreateOptions,
@@ -43,7 +44,7 @@ _FILTERS = {
 _DEFLATE = (0, 1, 3, 6, 8, 9)
 
 
-def _packing(kind: Format, level: int) -> dict[str, Any]:
+def packing(kind: Format, level: int) -> dict[str, Any]:
     if kind is formats.ZIP:
         option = f"zip:compression-level={_DEFLATE[level]}" if level else "zip:compression=store"
         return {"format": "zip", "options": [option]}
@@ -61,13 +62,24 @@ def create(
     control: JobControl,
     free: Callable[[Path], int],
 ) -> Report:
-    from day41.backends.libarchive.backend import editable, rebuild, verify
+    from day41.backends.libarchive.backend import (
+        TARS,
+        check_links,
+        check_test,
+        editable,
+        rebuild,
+        rewrite,
+        verify,
+    )
 
     target = Path(os.path.abspath(options.archive))
     existing = os.path.lexists(target)
     kind = formats.by_name(options.archive.name)
-    if existing and kind is None:
-        kind = formats.ZIP  # a .cbz or .jar; looked at before it is changed
+    listing = None
+    if existing:
+        # What it holds decides, not its name: a .cbz or .jar is a ZIP.
+        listing = editable(backend, target, options.password, control)
+        kind = TARS.get(listing.format_name, formats.ZIP)
     if kind is None or kind not in backend.creatable:
         raise ArchiveError(ErrorKind.USAGE, f"not a format to create: {options.archive.name}")
     if options.password and not kind.choices & Choice.PASSWORD:
@@ -79,9 +91,7 @@ def create(
     if existing and options.update_mode is UpdateMode.ASK:
         raise ArchiveError(ErrorKind.USAGE, "what to replace has not been decided")
     sources = find_sources(options)
-    old: list[ArchiveEntry] | None = None
-    if existing:
-        old = editable(backend, target, options.password, control).entries
+    old = None if listing is None else listing.entries
     try:
         chosen = choose(options, sources, old)
         before: Snapshot = {}
@@ -95,7 +105,7 @@ def create(
         raise ArchiveError(ErrorKind.NO_FILES, "nothing to add")
 
     def pack(stage: Path, out: Path) -> Answer:
-        request = _packing(kind, options.level) | {
+        request = packing(kind, options.level) | {
             "do": "create",
             "out": str(out),
             "items": chosen.items,
@@ -112,7 +122,34 @@ def create(
                 raise ArchiveError(tested.worst or ErrorKind.CHECKSUM, "\n".join(tested.problems))
 
     outcome = Report()
-    if existing:
+    if existing and kind is not formats.ZIP:
+        with private_copy(target, control, free, progress, copy=False) as work:
+            drop = set(chosen.drop)
+            kept = [e for e in old or [] if not any(below(e.path, name) for name in drop)]
+            if not kept and not chosen.items:
+                raise ArchiveError(ErrorKind.NO_FILES, "this would empty the archive")
+            check_links(kept, chosen.drop)
+            request = packing(kind, options.level) | {
+                "drop": chosen.drop,
+                "items": chosen.items,
+                "follow": options.follow_symlinks,
+                "total": chosen.size,
+            }
+            report = rewrite(work, request, progress, control, ("/",))
+            outcome = Report(files_done=sum(not os.path.isdir(p) for p, _ in chosen.items))
+            outcome.problems, outcome.worst = report.problems, report.worst
+            after = backend.list_archive(work.path, cancel=control.cancel)
+            added = {name for _, name in chosen.items}
+            now = {e.path for e in after.entries}
+            # With a problem, a file that could not be read is missing.
+            short = not report.problems and (
+                len(after.entries) != len(kept) + len(chosen.items) or not added <= now
+            )
+            if after.warnings or contents(kept) - contents(after.entries) or short:
+                raise ArchiveError(ErrorKind.BAD_ARCHIVE, "the changed archive was not as expected")
+            check_test(backend, work.path, progress, control)
+            work.commit(control)
+    elif existing:
         with private_copy(target, control, free, progress, copy=False) as work:
             change: dict[str, Any] = {"drop": chosen.drop}
             wanted = [e for e in old or [] if e.path not in set(chosen.drop)]

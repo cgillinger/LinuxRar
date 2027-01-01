@@ -1162,7 +1162,8 @@ class MainWindow(QMainWindow):
         if self.listing is not None:
             can = self._backend.abilities(self.listing.format_name)
             # Editing reads the names as stored and could hit another entry (ADR 0013).
-            return can & ~Capability.EDIT if self.listing.name_encoding else can
+            changing = Capability.EDIT | Capability.COMMENT
+            return can & ~changing if self.listing.name_encoding else can
         return self._backend.capabilities
 
     # Name encoding
@@ -1881,7 +1882,7 @@ class MainWindow(QMainWindow):
             ),
             (
                 self.comment_action,
-                bool(can & Capability.EDIT),
+                bool(can & Capability.COMMENT),
                 editable if inside else self.editing.comment_target() is not None,
             ),
             (

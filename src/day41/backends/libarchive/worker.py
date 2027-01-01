@@ -131,6 +131,7 @@ def load() -> Any:
         "archive_write_new": (pointer, []),
         "archive_write_set_format_zip": (number, [pointer]),
         "archive_write_set_format_pax_restricted": (number, [pointer]),
+        "archive_write_set_format_pax": (number, [pointer]),
         "archive_write_set_options": (number, [pointer, text]),
         "archive_write_set_passphrase": (number, [pointer, text]),
         "archive_write_open_filename": (number, [pointer, text]),
@@ -232,7 +233,9 @@ class Reader:
         # The caller takes the name from a fixed list: a comma would add options.
         self.encoding = request.get("encoding", "")
         self.foreign = False  # some name was not stored as UTF-8
+        self.keep_root = False  # also hand over the folder "." of a tar
         self.trouble = ""
+        self.lost = False  # an entry could not be read
         self.handle = lib.archive_read_new()
         for name in (*_FORMATS, *(("rar",) if request.get("rar4") else ())):
             getattr(lib, f"archive_read_support_format_{name}")(ctypes.c_void_p(self.handle))
@@ -319,6 +322,7 @@ class Reader:
                 raise self.failure("CHECKSUM" if self.trouble else "BAD_ARCHIVE")
             if status == _FAILED:
                 say("x", [self.kind("BAD_ARCHIVE"), self.error()])
+                self.lost = True
                 continue
             family = self.lib.archive_format(self.handle) & _FAMILY
             self.is_zip, self.is_raw = family == _ZIP, family == _RAW
@@ -335,7 +339,7 @@ class Reader:
             if not self.is_raw and not _is_utf8(raw):
                 self.foreign = True
             self.name = self.single if self.is_raw else tidy(decode(raw, self.is_zip))
-            if self.name:  # else the folder "." of a tar
+            if self.name or self.keep_root:  # else the folder "." of a tar
                 return True
 
     def link(self) -> tuple[str | None, str | None]:
@@ -614,17 +618,44 @@ def create(lib: Any, request: dict[str, Any]) -> None:
             lib.archive_write_set_passphrase(writer, request["password"].encode())
     else:
         lib.archive_write_set_format_pax_restricted(writer)
-        if request["filter"]:
-            add = getattr(lib, f"archive_write_add_filter_{request['filter']}")
-            if add(ctypes.c_void_p(writer)) != _OK:
-                raise Failure("TOOL_MISSING", request["filter"])
+        _add_filter(lib, writer, request["filter"])
+    _open_writer(lib, writer, options, request["out"])
+    progress = Progress(request["total"])
+    done = _pack(lib, writer, request, progress, 0)
+    _close_writer(lib, writer)
+    say("end", {"done": done})
+
+
+def _add_filter(lib: Any, writer: Any, name: str) -> None:
+    if name:
+        add = getattr(lib, f"archive_write_add_filter_{name}")
+        if add(ctypes.c_void_p(writer)) != _OK:
+            raise Failure("TOOL_MISSING", name)
+
+
+def _open_writer(lib: Any, writer: Any, options: list[str], out: str) -> None:
     for option in options:
         # An older libarchive may not know "threads". Encryption is another matter.
         if lib.archive_write_set_options(writer, option.encode()) < _WARN:
             if "threads" not in option:
                 raise Failure("USAGE", f"{option}: {_text(lib, writer)}")
-    if lib.archive_write_open_filename(writer, encode(request["out"])) < _WARN:
+    if lib.archive_write_open_filename(writer, encode(out)) < _WARN:
         raise Failure("CREATE", _text(lib, writer))
+
+
+def _check(lib: Any, writer: Any, status: int) -> None:
+    if status < _WARN:
+        text = _text(lib, writer)
+        raise Failure("ENCODING" if "ranslate" in text else "WRITE", text)
+
+
+def _close_writer(lib: Any, writer: Any) -> None:
+    _check(lib, writer, lib.archive_write_close(writer))
+    lib.archive_write_free(writer)
+
+
+def _pack(lib: Any, writer: Any, request: dict[str, Any], progress: Progress, written: int) -> int:
+    """The files in ``items``, from disk. Returns how many were files."""
     disk = lib.archive_read_disk_new()
     follow = request.get("follow", False)
     if follow:
@@ -632,13 +663,10 @@ def create(lib: Any, request: dict[str, Any]) -> None:
     else:
         lib.archive_read_disk_set_symlink_physical(disk)
     lib.archive_read_disk_set_behavior(disk, _PLAIN_FILES)
-    progress = Progress(request["total"])
-    written = done = 0
+    done = 0
 
     def check(status: int) -> None:
-        if status < _WARN:
-            text = _text(lib, writer)
-            raise Failure("ENCODING" if "ranslate" in text else "WRITE", text)
+        _check(lib, writer, status)
 
     for path, name in request["items"]:
         entry = lib.archive_entry_new2(disk)
@@ -684,8 +712,88 @@ def create(lib: Any, request: dict[str, Any]) -> None:
         check(lib.archive_write_finish_entry(writer))
         lib.archive_entry_free(entry)
         done += not stat.S_ISDIR(info.st_mode)
-    check(lib.archive_write_close(writer))
-    lib.archive_write_free(writer)
+    return done
+
+
+# Rewriting a tar
+
+
+def rewrite_tar(lib: Any, request: dict[str, Any]) -> None:
+    """A new tar from the wanted entries of an old one, and files from disk after them.
+
+    libarchive's own entry is handed to the writer, so that what it read of the mode,
+    owner, times, links, extended attributes and access lists is written again.
+    ``drop`` names what is left out, with everything below it; ``rename`` is a pair.
+    """
+    drop = set(request.get("drop") or [])
+    old, new = request.get("rename") or (None, None)
+
+    def moved(name: str) -> str | None:
+        """The new name of what is renamed, as it was stored: "./" stays."""
+        plain = tidy(name)
+        if old is None or new is None or not (plain == old or plain.startswith(old + "/")):
+            return None
+        prefix = "./" if name.startswith("./") else ""
+        return f"{prefix}{new}{plain[len(old) :]}"
+
+    reader = Reader(lib, request)
+    reader.keep_root = True
+    writer = lib.archive_write_new()
+    lib.archive_write_set_format_pax(writer)
+    _add_filter(lib, writer, request["filter"])
+    _open_writer(lib, writer, request["options"], request["out"])
+    progress = Progress(reader.total + request.get("total", 0))
+    zeros = bytes(_BLOCK)
+    done = 0
+    while reader.next():
+        raw = lib.archive_entry_pathname(reader.entry)
+        if raw is None:
+            raise Failure("ENCODING", "a name cannot be read")
+        if reader.name and among(reader.name, drop):
+            continue
+        stored = raw.decode("utf-8", "surrogateescape")
+        name = moved(stored)
+        if name is not None:
+            lib.archive_entry_copy_pathname(reader.entry, encode(name))
+        link = lib.archive_entry_hardlink(reader.entry)
+        target = moved(link.decode("utf-8", "surrogateescape")) if link else None
+        if target is not None:
+            lib.archive_entry_copy_hardlink(reader.entry, encode(target))
+        _check(lib, writer, lib.archive_write_header(writer, reader.entry))
+        size = 0
+        if lib.archive_entry_size_is_set(reader.entry):
+            size = lib.archive_entry_size(reader.entry)
+        if size > 0:
+            position = 0
+
+            def fill(end: int) -> None:
+                """Holes of a sparse file are handed over as zeros."""
+                nonlocal position
+                while position < end:
+                    length = min(end - position, _BLOCK)
+                    if lib.archive_write_data(writer, zeros, length) < 0:
+                        _check(lib, writer, _FATAL)
+                    position += length
+
+            def copy(block: Any, length: int, offset: int) -> None:
+                nonlocal position
+                progress(reader.done, reader.name)
+                fill(offset)
+                data = ctypes.string_at(block, length)
+                if length and lib.archive_write_data(writer, data, length) < 0:
+                    _check(lib, writer, _FATAL)
+                position += length
+
+            if reader.data(copy) != _EOF or reader.trouble:
+                raise reader.failure("CHECKSUM")
+            fill(size)
+        _check(lib, writer, lib.archive_write_finish_entry(writer))
+        done += 1
+    if reader.lost:
+        raise reader.failure("BAD_ARCHIVE")
+    if request.get("items"):
+        done += _pack(lib, writer, request, progress, reader.total)
+    _close_writer(lib, writer)
     say("end", {"done": done})
 
 
@@ -875,6 +983,7 @@ _JOBS = {
     "extract": extract,
     "create": create,
     "change": change_zip,
+    "rewrite": rewrite_tar,
 }
 
 

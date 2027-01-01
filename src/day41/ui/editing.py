@@ -627,7 +627,7 @@ class Editing(QObject):
             if isinstance(found, ArchiveListing):
                 if found.locked:
                     w._tell(title, error_text(ErrorKind.LOCKED))
-                elif not w._backend.abilities(found.format_name) & Capability.EDIT:
+                elif not w._backend.abilities(found.format_name) & Capability.COMMENT:
                     w._tell(title, w.tr("This archive cannot be given a comment."))
                 else:
                     self._comment_dialog(archive, found.comment, password)

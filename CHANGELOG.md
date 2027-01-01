@@ -6,6 +6,7 @@
 
 - The RPM recommends ClamAV, so Tools → Scan archive for viruses works after installing Day 41; the freshclam service keeps the signatures current.
 - Tools → Benchmark (Alt+B) measures compression and test speed of the installed engine on a fixed data set; the figures are Day 41's own and not comparable with WinRAR's.
+- Existing 7z and TAR (plain, GZ, BZ2, XZ, ZST) archives can be changed: delete, rename and add. A TAR archive is packed again as a whole, at the default level of its compression.
 
 ## 0.11.0 – 2027-01-01
 

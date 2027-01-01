@@ -29,7 +29,9 @@ class Formats(Fake):
 
     def __init__(self) -> None:
         super().__init__()
-        self.capabilities = Fake.capabilities | Capability.EDIT | Capability.LOCK
+        self.capabilities = (
+            Fake.capabilities | Capability.EDIT | Capability.COMMENT | Capability.LOCK
+        )
 
     def can_open(self, archive):  # type: ignore[no-untyped-def]
         return archive.suffix in (".rar", ".zip", ".docx")
@@ -159,17 +161,18 @@ def test_actions_follow_the_open_archive(qtbot, window, tmp_path: Path) -> None:
         assert [a.isVisible() for a in actions] == [able] * 3
 
 
-def test_an_existing_tar_is_not_added_to(qtbot, window, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+def test_an_existing_tar_is_added_to_after_asking(qtbot, window, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
     target = tmp_path / "notes.tar.gz"
     target.write_bytes(b"old")
     window._backend.creatable = (TAR_GZ,)
     (tmp_path / "notes.txt").touch()
     ShellJob(window, Action.ADD_TO_NAME, [tmp_path / "notes.txt"]).start()
     qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
-    assert "cannot be added to a TAR.GZ archive" in window.message.text()
+    assert "Your files will be added to it" in window.message.text()
     assert window.isVisible() and not window._backend.calls
-    window.message.accept()
+    window.message.reject()
     qtbot.waitUntil(lambda: not window.isVisible(), timeout=5000)
+    assert not window._backend.calls
 
 
 @pytest.mark.parametrize(("name", "offered"), [("a.zip", False), ("a.rar", True)])

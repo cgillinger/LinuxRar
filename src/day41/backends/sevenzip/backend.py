@@ -53,6 +53,7 @@ from day41.process.landlock import SYSTEM_PATHS, Limits
 from day41.process.runner import RunResult, run
 
 _READ = Capability.LIST | Capability.TEST | Capability.EXTRACT
+_CHANGE = Capability.CREATE | Capability.UPDATE | Capability.EDIT
 _SIGNATURE = b"7z\xbc\xaf\x27\x1c"
 _ARJ = b"\x60\xea"
 _FIRST_VOLUME = re.compile(r"\.(?:7z|zip)\.001$", re.I)
@@ -242,7 +243,7 @@ class SevenZipBackend(NoRecovery):
         return _READ | (Capability.CREATE if self.creatable else Capability.NONE)
 
     def abilities(self, format_name: str) -> Capability:
-        return _READ
+        return _READ | _CHANGE if format_name == "7z" else _READ
 
     @property
     def creatable(self) -> tuple[Format, ...]:
@@ -431,6 +432,10 @@ class SevenZipBackend(NoRecovery):
         self, options: CreateOptions, progress: ProgressCallback, control: JobControl
     ) -> Report:
         target = Path(os.path.abspath(options.archive))
+        if os.path.lexists(target):
+            from day41.backends.sevenzip import edit
+
+            return edit.add(self, options, self._free_space, progress, control)
         if formats.by_name(target.name) is not formats.SEVEN_ZIP:
             raise ArchiveError(ErrorKind.USAGE, f"not a format to create: {target.name}")
         if options.volume_bytes or options.into or options.path_mode is PathMode.NONE:
@@ -503,14 +508,35 @@ class SevenZipBackend(NoRecovery):
                 ) from error
         return outcome
 
-    # The window does not offer these for 7z.
+    # Editing (edit.py), on a private copy that is checked before it is swapped in.
 
-    def _refuse(self, *_: object) -> Report:
-        raise ArchiveError(ErrorKind.USAGE, "only ZIP and RAR archives can be changed")
+    def delete(
+        self,
+        archive: Path,
+        entries: list[str],
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        from day41.backends.sevenzip import edit
 
-    delete: Callable[..., Report] = _refuse
-    rename: Callable[..., Report] = _refuse
-    set_comment: Callable[..., Report] = _refuse
+        return edit.delete(self, archive, entries, password, self._free_space, progress, control)
+
+    def rename(
+        self,
+        archive: Path,
+        old: str,
+        new: str,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        from day41.backends.sevenzip import edit
+
+        return edit.rename(self, archive, old, new, password, self._free_space, progress, control)
+
+    def set_comment(self, *_: object) -> Report:
+        raise ArchiveError(ErrorKind.USAGE, "7z archives have no comment")
 
 
 def _wanted(entries: list[str] | None) -> list[str]:

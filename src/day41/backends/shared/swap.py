@@ -19,10 +19,10 @@ _BLOCK = 1 << 20
 
 
 class PrivateCopy:
-    def __init__(self, original: Path, stage: Path) -> None:
+    def __init__(self, original: Path, stage: Path, name: str = "copy.rar") -> None:
         self.original = original
         self.stage = stage
-        self.path = stage / "copy.rar"
+        self.path = stage / name
         self._info = original.stat()
 
     def commit(self, control: JobControl) -> None:
@@ -54,6 +54,7 @@ def private_copy(
     progress: ProgressCallback,
     percent: int = 100,
     copy: bool = True,
+    name: str = "copy.rar",
 ) -> Iterator[PrivateCopy]:
     """``percent`` is the free space needed, relative to the archive's size. Without
     ``copy`` the caller makes the new archive at ``path`` itself."""
@@ -63,7 +64,7 @@ def private_copy(
     except OSError as error:
         raise ArchiveError(ErrorKind.CREATE, f"{error.strerror}: {real.parent}") from error
     try:
-        work = PrivateCopy(real, stage)
+        work = PrivateCopy(real, stage, name)
         size = real.stat().st_size
         if free(stage) < size * percent // 100:
             raise ArchiveError(ErrorKind.WRITE, "not enough space to work on a copy")

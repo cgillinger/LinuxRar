@@ -34,7 +34,8 @@ class Capability(Flag):
     REPAIR = auto()
     RECOVERY_RECORD = auto()
     RECOVERY_VOLUMES = auto()
-    EDIT = auto()  # delete, rename and comment
+    EDIT = auto()  # delete and rename
+    COMMENT = auto()  # set the archive comment
     LOCK = auto()
     SFX = auto()  # add and remove the module of a self-extracting archive
 

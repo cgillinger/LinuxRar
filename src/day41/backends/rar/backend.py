@@ -120,7 +120,7 @@ class RarBackend:
         if not writes:
             return reading
         writing = Capability.CREATE | Capability.UPDATE | Capability.RECOVERY_RECORD
-        edit = Capability.EDIT | Capability.LOCK
+        edit = Capability.EDIT | Capability.COMMENT | Capability.LOCK
         recovery_bits = Capability.REPAIR | Capability.RECOVERY_VOLUMES
         return reading | writing | recovery_bits | edit | Capability.SFX
 
