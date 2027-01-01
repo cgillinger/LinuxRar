@@ -712,7 +712,7 @@ def test_7z_is_stopped_while_it_writes(
     # Stands in for a 7z that would go on writing for a long time.
     body = {
         "bytes": "while :; do printf '%01048576d' 0 >> big; sleep 0.05; done",
-        "files": ": > a; : > b; : > c; exec sleep 60",
+        "files": ": > a; : > b; : > c; sleep 60",
     }[limit]
     fake = tmp_path / "7z"
     fake.write_text(f"#!/bin/sh\n{body}\n")
@@ -727,5 +727,6 @@ def test_7z_is_stopped_while_it_writes(
     with pytest.raises(ArchiveError) as caught:
         unpack(backend, archive, tmp_path / "out")
     assert caught.value.kind is ErrorKind.LIMIT
-    assert time.monotonic() - started < 20
+    assert time.monotonic() - started < 5
+    assert subprocess.run(["pgrep", "-f", str(fake)], capture_output=True).returncode == 1
     assert os.listdir(tmp_path / "out") == []
