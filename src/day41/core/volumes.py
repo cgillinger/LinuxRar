@@ -114,8 +114,8 @@ def is_volume(path: Path) -> bool | None:
     except OSError:
         return None
     if head.startswith(_RAR4):
-        # CRC (2), type (1), flags (2); MHD_VOLUME is the lowest flag.
-        if len(head) < 12 or head[9] != 0x73:
+        # CRC (2), type (1), flags (2), size (2); MHD_VOLUME is the lowest flag.
+        if len(head) < 14 or head[9] != 0x73:
             return None
         return bool(head[10] & 0x01)
     if not head.startswith(_RAR5):
