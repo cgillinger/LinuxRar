@@ -1,6 +1,12 @@
+from __future__ import annotations
+
+import gc
+import weakref
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from PySide6.QtDBus import QDBusConnection, QDBusMessage
 from PySide6.QtWidgets import QApplication
 from test_commands import backend, licence, opened, select, window  # noqa: F401
 from test_queue import finish, powered, start_two  # noqa: F401
@@ -104,3 +110,118 @@ def test_nothing_asked_for_after_cancel(qtbot, window, backend, told) -> None:  
     window.jobs.cancel()
     finish(qtbot, window, backend)
     assert told == []
+
+
+class FakeDesktop:
+    """The buses as attention.py sees them, with only the services named."""
+
+    def __init__(
+        self, monkeypatch: pytest.MonkeyPatch, *services: str, login: type | None = None
+    ) -> None:
+        self.calls: list[tuple[object, ...]] = []
+        self.descriptors: list[weakref.ref[object]] = []
+        desktop = self
+
+        class Bus:
+            BusType = QDBusConnection.BusType
+
+            @staticmethod
+            def connectToBus(*_: object) -> Bus:
+                return Bus()
+
+            @staticmethod
+            def systemBus() -> Bus:
+                return Bus()
+
+            @staticmethod
+            def disconnectFromBus(_: str) -> None:
+                desktop.calls.append(("disconnect",))
+
+            def isConnected(self) -> bool:
+                return True
+
+            def interface(self) -> object:
+                return SimpleNamespace(
+                    isServiceRegistered=lambda name: SimpleNamespace(value=lambda: name in services)
+                )
+
+            def call(self, message: QDBusMessage, *_: object) -> object:
+                desktop.calls.append((message.member(), *message.arguments()))
+                if message.service() == "org.freedesktop.login1" and login is not None:
+                    fd = login()
+                    desktop.descriptors.append(weakref.ref(fd))
+                    return SimpleNamespace(
+                        type=lambda: QDBusMessage.MessageType.ReplyMessage, arguments=lambda: [fd]
+                    )
+                return SimpleNamespace(type=lambda: QDBusMessage.MessageType.ErrorMessage)
+
+        class Session:
+            def __init__(self, *_: object) -> None:
+                pass
+
+            def isValid(self) -> bool:
+                return True
+
+            def setTimeout(self, _: int) -> None:
+                pass
+
+            def Inhibit(self, *args: object) -> int:
+                desktop.calls.append(("Inhibit", *args))
+                return 4000000001
+
+            def Uninhibit(self, cookie: int) -> None:
+                desktop.calls.append(("Uninhibit", cookie))
+
+        monkeypatch.setattr(attention, "QDBusConnection", Bus)
+        monkeypatch.setattr(attention, "QDBusInterface", Session)
+
+
+def test_power_management_comes_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    desktop = FakeDesktop(
+        monkeypatch, "org.freedesktop.PowerManagement", "org.gnome.SessionManager"
+    )
+    awake = attention.Awake()
+    awake.hold("why")
+    assert awake.method == "power-management"
+    awake.release()
+    assert desktop.calls == [("Inhibit", "Day 41", "why"), ("disconnect",)]
+    assert not awake.held
+
+
+def test_gnome_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    desktop = FakeDesktop(monkeypatch, "org.gnome.SessionManager")
+    awake = attention.Awake()
+    awake.hold("why")
+    awake.hold("why")
+    assert awake.method == "session-manager"
+    awake.release()
+    assert desktop.calls == [
+        ("Inhibit", "io.github.cgillinger.day41", 0, "why", 12),
+        ("Uninhibit", 4000000001),
+        ("disconnect",),
+    ]
+    assert not awake.held
+
+
+def test_logind_as_last_resort(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Descriptor:
+        pass
+
+    desktop = FakeDesktop(monkeypatch, login=Descriptor)
+    awake = attention.Awake()
+    awake.hold("why")
+    assert awake.method == "login1"
+    assert ("Inhibit", "sleep:idle", "Day 41", "why", "block") in desktop.calls
+    gc.collect()
+    assert desktop.descriptors[0]() is not None
+    awake.release()
+    gc.collect()
+    assert desktop.descriptors[0]() is None and not awake.held
+
+
+def test_nothing_to_hold(monkeypatch: pytest.MonkeyPatch) -> None:
+    FakeDesktop(monkeypatch)
+    awake = attention.Awake()
+    awake.hold("why")
+    assert not awake.held and awake.method == ""
+    awake.release()

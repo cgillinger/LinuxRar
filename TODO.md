@@ -118,7 +118,7 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
 - Nothing limits how much ZIP, 7z and TAR archives may unpack to, except the disk (pass C).
 
 ## Desktop
-- Sleep is only held back where `org.freedesktop.PowerManagement` exists, as in KDE Plasma. GNOME needs its own call (pass B).
+- Sleep is held back through PowerManagement (KDE), gnome-session or logind; not tried on GNOME. The logind fallback also blocks a sleep the user asks for (pass B).
 
 ## Find
 - Searching text in thousands of small packed files is slow: one or two programs are started for each (pass G).
