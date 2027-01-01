@@ -685,5 +685,22 @@
   "Remove SFX module": "Ta bort SFX-modulen",
   "&Remove": "&Ta bort",
   "SFX": "SFX",
-  "{name} was created.": "{name} har skapats."
+  "{name} was created.": "{name} har skapats.",
+  "Benchmark": "Prestandatest",
+  "&Benchmark…": "&Prestandatest…",
+  "Day 41's measurement, not comparable with WinRAR's figures.": "Day 41:s egen mätning, inte jämförbar med WinRAR:s siffror.",
+  "&Run": "&Kör",
+  "&Run again": "Kör &igen",
+  "&Copy": "&Kopiera",
+  "Engine: {name} {version}": "Motor: {name} {version}",
+  "Threads: {n}": "Trådar: {n}",
+  "Compression level: {n}": "Komprimeringsnivå: {n}",
+  "Compression speed: {speed} MB/s": "Komprimeringshastighet: {speed} MB/s",
+  "Test speed: {speed} MB/s": "Testhastighet: {speed} MB/s",
+  "Resulting ratio: {percent} %": "Resulterande komprimering: {percent} %",
+  "Data size: {n} MiB": "Datamängd: {n} MiB",
+  "Time: {seconds} s": "Tid: {seconds} s",
+  "Preparing the test data": "Förbereder testdata",
+  "Compressing": "Komprimerar",
+  "Testing": "Testar"
 }

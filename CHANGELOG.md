@@ -5,6 +5,7 @@
 ### Added
 
 - The RPM recommends ClamAV, so Tools → Scan archive for viruses works after installing Day 41; the freshclam service keeps the signatures current.
+- Tools → Benchmark (Alt+B) measures compression and test speed of the installed engine on a fixed data set; the figures are Day 41's own and not comparable with WinRAR's.
 
 ## 0.11.0 – 2027-01-01
 
