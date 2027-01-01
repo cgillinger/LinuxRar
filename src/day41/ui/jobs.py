@@ -111,7 +111,7 @@ class Task:
 
 @dataclass
 class Outcome:
-    kind: str  # "create", "extract", "test", "repair", "reconstruct" or "protect"
+    kind: str  # "create", "extract", "test", "scan", "repair", "reconstruct" or "protect"
     report: Report | None = None  # of the last task that finished
     files_done: int = 0
     files_skipped: int = 0
