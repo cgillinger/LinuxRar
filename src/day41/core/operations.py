@@ -178,6 +178,19 @@ class RepairReport(Report):
 
 
 @dataclass(slots=True)
+class VolumeRepairReport(Report):
+    """A volume set repaired one volume at a time. The originals are not changed."""
+
+    total: int = 0  # volumes on disk
+    repaired: list[str] = field(default_factory=list)  # names of the damaged volumes
+    outputs: list[Path] = field(default_factory=list)  # their repaired copies
+    failed: list[str] = field(default_factory=list)
+    unprotected: list[str] = field(default_factory=list)  # no recovery record
+    missing: str = ""  # the first volume that is not there
+    complete: bool = False  # the set, with the copies in place, tests fine
+
+
+@dataclass(slots=True)
 class ReconstructReport(Report):
     """``restored`` are new or replaced volumes; ``set_aside`` the damaged originals."""
 

@@ -13,8 +13,10 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from day41.backends.base import Capability
+from day41.core import volumes
 from day41.core.disk import DiskEntry
 from day41.core.formats import RAR, Choice, Format, by_name, stem
+from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import (
     ConflictCallback,
     CreateOptions,
@@ -45,17 +47,10 @@ _SPLIT = re.compile(r"(.*\.(?:7z|zip))\.(\d{3})", re.IGNORECASE)
 
 def volume_set(archive: Path) -> list[Path]:
     """Blocking. All files of the set that ``archive`` belongs to, judged by name."""
-    part = re.fullmatch(r"(.*)\.part\d+\.rar", archive.name, re.IGNORECASE)
     split = _SPLIT.fullmatch(archive.name)
-    if split:
-        pattern = re.escape(split[1]) + r"\.\d{3}"
-    elif part:
-        pattern = re.escape(part[1]) + r"\.part\d+\.rar"
-    elif archive.name.lower().endswith(".rar"):
-        stem = re.escape(archive.name[:-4])
-        pattern = stem + r"\.(rar|r\d\d)"
-    else:
-        return [archive]
+    if split is None:
+        return volumes.members(archive)
+    pattern = re.escape(split[1]) + r"\.\d{3}"
     return sorted(p for p in archive.parent.iterdir() if re.fullmatch(pattern, p.name))
 
 
@@ -63,9 +58,14 @@ def one_per_set(archives: list[Path]) -> list[Path]:
     """Selecting every volume of a set must not extract the set once per volume."""
     first: dict[object, tuple[int, Path]] = {}
     for path in dict.fromkeys(archives):
-        part = re.fullmatch(r"(.*)\.part(\d+)\.rar", path.name, re.IGNORECASE)
-        part = part or _SPLIT.fullmatch(path.name)
-        key, number = ((path.parent, part[1]), int(part[2])) if part else (path, 0)
+        split = _SPLIT.fullmatch(path.name)
+        volume = volumes.parse(path.name)
+        key: object = path
+        number = 0
+        if split:
+            key, number = (path.parent, split[1]), int(split[2])
+        elif volume:
+            key, number = (path.parent, volume.stem, volume.old), volume.number
         if key not in first or number < first[key][0]:
             first[key] = number, path
     return [path for _, path in first.values()]
@@ -97,6 +97,29 @@ def takes_files(name: str) -> bool:
 class Flows:
     def __init__(self, window: MainWindow) -> None:
         self.w = window
+        # Volumes found lacking by a job, until its report is shown. Appended by the
+        # worker thread.
+        self.missing: list[str] = []
+
+    def on_set(self, archive: Path, call: Callable[[Path], Report]) -> Report:
+        """Runs in the worker: ``call`` on the first volume of the set, and if that
+        fails note which volume is not there."""
+        start = volumes.first(archive)
+        try:
+            report = call(start)
+        except ArchiveError as error:
+            self._note_missing(start, error.kind)
+            raise
+        if not clean(report):
+            self._note_missing(start, report.worst)
+        return report
+
+    def _note_missing(self, archive: Path, kind: ErrorKind | None) -> None:
+        if kind is ErrorKind.CANCELLED:
+            return
+        name = volumes.missing_for(archive, reported=kind is ErrorKind.OPEN)
+        if name and name not in self.missing:
+            self.missing.append(name)
 
     # Add
 
@@ -406,7 +429,12 @@ class Flows:
             ) -> Report:
                 w._require_archive(options.archive)
                 options.password = password
-                report = w._backend.extract(options, progress, control, on_conflict)
+
+                def extract(start: Path) -> Report:
+                    options.archive = start
+                    return w._backend.extract(options, progress, control, on_conflict)
+
+                report = self.on_set(options.archive, extract)
                 if (
                     to_trash
                     and clean(report)

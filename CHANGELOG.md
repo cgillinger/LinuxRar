@@ -5,6 +5,13 @@
 ### Added
 
 - Long range search (RAR's -mcl) can be set in the Add dialog.
+- Repair works on a volume set: every volume is repaired from its own recovery record, with one summary. New copies are written; the originals are not changed.
+- Sets with old-style volume names (`.rar`, `.r00`, …) can be repaired the same way and are accepted by “Reconstruct missing volumes” (reconstruction with old-style names is not verified).
+
+### Fixed
+
+- Opening, testing or extracting a later volume now starts from the first volume of the set.
+- A missing volume is now named.
 
 ## 0.7.0 – 2027-01-01
 

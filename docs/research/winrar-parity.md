@@ -22,7 +22,7 @@ may be missing here too.
 ## Stage 3: recovery (done)
 - [x] Repair, Protect (recovery record on an existing archive)
 - [x] Recovery volumes, reconstruct missing volumes
-- [ ] Repair volumes one by one, and old `.r00` volume names
+- [ ] Repair volumes one by one, and old `.r00` volume names. Done and tested with automatic tests, not by hand: each volume repaired from its recovery record and the whole set tested; opening, listing, testing and repairing sets with `.r00` names (RAR5 sets renamed, since RAR 7.30 makes none). Not verified: a real old RAR4 set, and reconstruction with old-style recovery volumes
 
 ## Stage 4: archive editing and the full Add and Extract dialogs
 Done:

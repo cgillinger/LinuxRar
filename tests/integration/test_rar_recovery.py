@@ -11,6 +11,7 @@ import pytest
 from day41.backends.base import Capability
 from day41.backends.rar.backend import RarBackend
 from day41.backends.rar.engine import RarEngine, locate
+from day41.core import volumes as core_volumes
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import (
     CreateOptions,
@@ -20,6 +21,7 @@ from day41.core.operations import (
     RepairOptions,
     RepairReport,
     RepairResult,
+    VolumeRepairReport,
 )
 from day41.license.api import LicenseState
 
@@ -212,7 +214,7 @@ def volumes(backend: RarBackend, tmp_path: Path, rev: int = 2, **options: object
         ["big"],
         450_000,
         volume_bytes=150_000,
-        recovery_volumes=rev,
+        recovery_volumes=rev or None,
         **options,
     )
     return archive.parent
@@ -370,3 +372,107 @@ def test_license_and_capabilities(engine: RarEngine, tmp_path: Path) -> None:
             CreateOptions(tmp_path / "y.rar", [archive], recovery_volumes=1), ignore, JobControl()
         )
     assert caught.value.kind is ErrorKind.USAGE
+
+
+def volume_repair(
+    backend: RarBackend, volume: Path, password: str | None = None
+) -> VolumeRepairReport:
+    """Repair a set and check that no file beside it was changed."""
+    before = snapshot(volume.parent)
+    out = volume.parent.parent / "out"
+    report = backend.repair(RepairOptions(volume, out, password), ignore, JobControl())
+    assert snapshot(volume.parent) == before
+    assert isinstance(report, VolumeRepairReport)
+    assert sorted(os.listdir(out)) == sorted(p.name for p in report.outputs)
+    return report
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"password": PASSWORD}, {"password": PASSWORD, "encrypt_names": True}],
+    ids=["plain", "data", "headers"],
+)
+def test_repair_volumes_one_by_one(
+    backend: RarBackend, tmp_path: Path, options: dict[str, object]
+) -> None:
+    folder = volumes(backend, tmp_path, rev=0, recovery_percent=5, **options)
+    password = options.get("password")
+    clean = volume_repair(backend, folder / "x.part2.rar", password)  # type: ignore[arg-type]
+    assert clean.complete and clean.ok and not clean.repaired and not clean.failed
+    damage(folder / "x.part2.rar", 60_000, 1000)
+    report = volume_repair(backend, folder / "x.part2.rar", password)  # type: ignore[arg-type]
+    assert report.total == len(list(folder.iterdir()))
+    assert report.repaired == ["x.part2.rar"] and report.failed == []
+    assert report.complete and report.ok and not report.missing
+    assert [p.name for p in report.outputs] == ["fixed.x.part2.rar"]
+    # The copy, put in place, is a set that tests fine.
+    report.outputs[0].replace(folder / "x.part2.rar")
+    assert backend.test(folder / "x.part1.rar", password, ignore, JobControl()).ok  # type: ignore[arg-type]
+
+
+def test_repair_volumes_partly(backend: RarBackend, tmp_path: Path) -> None:
+    folder = volumes(backend, tmp_path, rev=0, recovery_percent=5)
+    damage(folder / "x.part1.rar", 60_000, 1000)
+    damage(folder / "x.part2.rar", 30_000, 40_000)
+    report = volume_repair(backend, folder / "x.part1.rar")
+    assert report.repaired == ["x.part1.rar"] and report.failed == ["x.part2.rar"]
+    assert not report.complete and report.worst is ErrorKind.CHECKSUM
+
+
+def test_repair_volumes_with_one_missing(backend: RarBackend, tmp_path: Path) -> None:
+    folder = volumes(backend, tmp_path, rev=0, recovery_percent=5)
+    (folder / "x.part2.rar").unlink()
+    report = volume_repair(backend, folder / "x.part1.rar")
+    assert report.missing == "x.part2.rar" and not report.complete and not report.ok
+
+
+def old_style(folder: Path) -> Path:
+    """RAR 7.30 makes no old-style names, so a set it made is renamed to them."""
+    parts = sorted(folder.glob("x.part*.rar"))
+    for number, part in enumerate(parts):
+        part.rename(folder / ("x.rar" if number == 0 else f"x.r{number - 1:02}"))
+    assert len(parts) > 2
+    return folder / "x.rar"
+
+
+def test_old_style_names(backend: RarBackend, tmp_path: Path) -> None:
+    folder = volumes(backend, tmp_path, rev=0, recovery_percent=5)
+    first = old_style(folder)
+    assert backend.list_archive(first).warnings == []
+    assert backend.test(first, None, ignore, JobControl()).ok
+    damage(folder / "x.r00", 60_000, 1000)
+    report = volume_repair(backend, folder / "x.r01")
+    assert report.repaired == ["x.r00"] and report.complete
+    (folder / "x.r00").unlink()
+    warnings = backend.list_archive(first).warnings
+    assert any("volume is missing" in warning for warning in warnings)
+    assert core_volumes.missing_for(first, reported=True) == "x.r00"
+
+
+def test_old_style_reconstruction(backend: RarBackend, tmp_path: Path) -> None:
+    folder = volumes(backend, tmp_path)  # with two recovery volumes
+    for rev in sorted(folder.glob("*.rev")):
+        rev.unlink()
+    first = old_style(folder)
+    with pytest.raises(ArchiveError) as caught:
+        rebuild(backend, first)
+    assert caught.value.kind is ErrorKind.NO_FILES
+    # Nothing here is a recovery volume that the engine can use with these names: it
+    # must refuse and leave everything as it was.
+    (folder / "x.rev").write_bytes(b"not a recovery volume")
+    (folder / "x.r00").unlink()
+    before = snapshot(folder)
+    with pytest.raises(ArchiveError) as caught:
+        rebuild(backend, first)
+    assert caught.value.kind is ErrorKind.CHECKSUM
+    assert snapshot(folder) == before
+
+
+def test_repair_volumes_without_record(backend: RarBackend, tmp_path: Path) -> None:
+    folder = volumes(backend, tmp_path, rev=0)
+    clean = volume_repair(backend, folder / "x.part1.rar")
+    assert clean.complete and clean.ok and not clean.failed and not clean.unprotected
+    damage(folder / "x.part2.rar", 60_000, 1000)
+    report = volume_repair(backend, folder / "x.part1.rar")
+    assert not report.complete and not report.repaired and not report.failed
+    assert "x.part2.rar" in report.unprotected
