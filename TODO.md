@@ -102,10 +102,10 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
   the README says "not yet available".
 - `test_copy_from_archive_extracts_first` timed out once in about 290 runs, and could not
   be provoked again. Cause unknown; look here if copying ever does nothing.
-- ZIP, 7z and TAR files get both Add and Extract in Dolphin, in no fixed order.
-- No Day 41 menu in Dolphin when RAR archives and other files are selected together.
-  Offering Add for archives too would solve it, but KIO does not sort menu files, so
-  Add could end up above Extract. Needs one menu file for both, or a KIO plugin (pass B).
+- No Day 41 menu in Dolphin when archives and other files are selected together, and
+  no archive name in the labels. KIO's static menus show a file only when every
+  selected file matches its MimeType and cannot filter per action; both need a C++
+  KAbstractFileItemActionPlugin, which cannot be in a noarch RPM. Nautilus has both.
 - Deleting an old-style volume set after extraction judges by the RAR4 header; tested
   against a hand-built header only, since rar 7.30 cannot write RAR4.
 - The warning about an old `rar` checks `rar` only; an old `unrar` beside a current

@@ -1,32 +1,46 @@
+# Shown when every selected file is an archive: all six commands, in this order.
+# KIO sorts a file's actions by key name, hence the digits.
 [Desktop Entry]
 Type=Service
 MimeType=application/vnd.rar;application/x-rar;application/x-rar-compressed;application/zip;application/x-zip-compressed;application/x-7z-compressed;application/x-tar;application/x-compressed-tar;application/x-bzip2-compressed-tar;application/x-bzip-compressed-tar;application/x-bzip1-compressed-tar;application/x-xz-compressed-tar;application/x-zstd-compressed-tar;application/x-lz4-compressed-tar;application/x-lzma-compressed-tar;application/x-lzip-compressed-tar;application/x-tarz;application/gzip;application/x-gzip;application/x-bzip2;application/x-bzip;application/x-bzip1;application/x-xz;application/zstd;application/x-lz4;application/x-lzma;application/x-lzip;application/x-compress;application/vnd.ms-cab-compressed;application/x-arj;application/x-lha;application/x-lzh-compressed;application/x-cpio;application/x-bcpio;application/x-sv4cpio;
 ExcludeServiceTypes=application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.wordprocessingml.template,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.spreadsheetml.template,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.presentationml.template,application/vnd.openxmlformats-officedocument.presentationml.slideshow,application/vnd.ms-word.document.macroEnabled.12,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.ms-powerpoint.presentation.macroEnabled.12,application/epub+zip,image/svg+xml-compressed
-Actions=extract;extractHere;extractToFolder;test;
+Actions=1extract;2extractHere;3extractToFolder;4test;5add;6addToName;
 X-KDE-Submenu=Day 41
 X-KDE-Priority=TopLevel
 X-KDE-Protocols=file
 
-[Desktop Action extract]
+[Desktop Action 1extract]
 Name=Extract files…
 Name[sv]=Packa upp filer…
 Icon=io.github.cgillinger.day41
 Exec=day41 --extract -- %F
 
-[Desktop Action extractHere]
+[Desktop Action 2extractHere]
 Name=Extract Here
 Name[sv]=Packa upp här
 Icon=io.github.cgillinger.day41
 Exec=day41 --extract-here -- %F
 
-[Desktop Action extractToFolder]
+[Desktop Action 3extractToFolder]
 Name=Extract to a folder named after the archive
 Name[sv]=Packa upp till en mapp med arkivets namn
 Icon=io.github.cgillinger.day41
 Exec=day41 --extract-to-folder -- %F
 
-[Desktop Action test]
+[Desktop Action 4test]
 Name=Test archive
 Name[sv]=Testa arkivet
 Icon=io.github.cgillinger.day41
 Exec=day41 --test -- %F
+
+[Desktop Action 5add]
+Name=Add to archive…
+Name[sv]=Lägg till i arkiv…
+Icon=io.github.cgillinger.day41
+Exec=day41 --add -- %F
+
+[Desktop Action 6addToName]
+Name=Add to an archive named after the selection
+Name[sv]=Lägg till i ett arkiv med markeringens namn
+Icon=io.github.cgillinger.day41
+Exec=day41 --add-to-name -- %F
