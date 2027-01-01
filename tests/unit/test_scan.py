@@ -107,6 +107,13 @@ def test_states(tmp_path, monkeypatch, script: str, verdict: scan.Verdict) -> No
         assert result.detail == "no database"
 
 
+def test_no_signatures_is_said_plainly(tmp_path: Path) -> None:
+    err = b"LibClamAV Error: cli_loaddbdir: No supported database files found in /var/lib/clamav\n"
+    result = scan.parse(tmp_path, Path("/s"), 2, b"", err)
+    assert (result.verdict, result.failure) == (scan.Verdict.FAILED, scan.Failure.NO_SIGNATURES)
+    assert result.detail == ""
+
+
 def test_a_name_with_a_line_break_stays_one(tmp_path: Path) -> None:
     out = b"/s/a\nb: x: Eicar FOUND\n"
     result = scan.parse(tmp_path, Path("/s"), 1, out, b"")

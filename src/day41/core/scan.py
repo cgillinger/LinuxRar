@@ -64,6 +64,7 @@ class Failure(Enum):
     INCOMPLETE = auto()  # not everything in it came out
     TIMEOUT = auto()
     SCANNER = auto()  # ``detail`` is its first line of complaint
+    NO_SIGNATURES = auto()  # ClamAV is installed but has no database yet
 
 
 @dataclass(slots=True)
@@ -146,6 +147,10 @@ def _failed(archive: Path, failure: Failure, detail: str = "") -> Result:
     return Result(archive, Verdict.FAILED, failure=failure, detail=detail)
 
 
+# What libclamav says when freshclam has not run yet (a fresh install, or no network).
+NO_DATABASE = "No supported database files found"
+
+
 def parse(archive: Path, folder: Path, code: int, out: bytes, err: bytes) -> Result:
     """The exit code decides; the lines only say where."""
     text = out.decode("utf-8", "surrogateescape")
@@ -154,6 +159,8 @@ def parse(archive: Path, folder: Path, code: int, out: bytes, err: bytes) -> Res
     if code != 1:
         lines = (err.decode("utf-8", "replace") + "\n" + text).strip().splitlines()
         detail = lines[0].replace(f"{folder}/", "") if lines else f"exit {code}"
+        if NO_DATABASE in detail:
+            return _failed(archive, Failure.NO_SIGNATURES)
         return _failed(archive, Failure.SCANNER, detail[:500])
     prefix = f"{folder}/"
     found: list[tuple[str, str]] = []

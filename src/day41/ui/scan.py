@@ -66,6 +66,13 @@ class ScanResultDialog(QDialog):
             lines.append(self.tr("Not everything in the archive could be unpacked."))
         elif result.failure is scan.Failure.TIMEOUT:
             lines.append(self.tr("The scanner did not finish in time."))
+        elif result.failure is scan.Failure.NO_SIGNATURES:
+            lines.append(
+                self.tr(
+                    "ClamAV has no virus signatures yet. The freshclam service downloads them, "
+                    "usually within minutes of installation; it needs a network connection."
+                )
+            )
         if result.error is not None:
             lines.append(error_text(result.error))
         if result.detail:
