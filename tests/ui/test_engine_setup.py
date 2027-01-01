@@ -15,9 +15,12 @@ from PySide6.QtCore import Qt
 from test_commands import Fake
 
 from day41.backends.base import Capability
+from day41.backends.libarchive.backend import LibarchiveBackend
 from day41.backends.rar import engine, install
 from day41.backends.rar.backend import RarBackend
 from day41.backends.rar.install import DoesNotRun, InstallError, RarInstaller
+from day41.backends.router import Backends
+from day41.backends.sevenzip.backend import SevenZipBackend
 from day41.core.models import ArchiveError, ErrorKind
 from day41.ui import engine_setup
 from day41.ui.main_window import MainWindow
@@ -89,6 +92,7 @@ def test_download_is_found_and_installed(qtbot, tmp_path, saved, monkeypatch) ->
     target.write_bytes(whole[: len(whole) // 2])  # still being downloaded
     qtbot.wait(150)
     assert dialog.license.isHidden() and dialog.install.isHidden()
+    assert dialog.error.isHidden()
     target.write_bytes(whole)
     shown(qtbot, dialog)
     installer = RarInstaller()
@@ -315,6 +319,7 @@ def test_download_folder(monkeypatch, location) -> None:  # type: ignore[no-unty
 def test_not_now_leaves_a_way_back(qtbot, tmp_path, saved) -> None:  # type: ignore[no-untyped-def]
     window = start(qtbot, None, tmp_path)
     window.engine_dialog.no.click()
+    assert not window.protect_action.isEnabled()
     assert "Help menu" in window.notice_label.text() and window.engine_button.isVisible()
     assert "/usr/local/bin" not in window.notice_label.text()
     window.notice.hide()  # "Dismiss"
@@ -326,6 +331,33 @@ def test_not_now_leaves_a_way_back(qtbot, tmp_path, saved) -> None:  # type: ign
     window.engine_dialog.install.click()
     qtbot.waitUntil(lambda: window.engine_dialog is None, timeout=5000)
     assert not window.engine_action.isVisible()
+    window.wait_for_jobs()
+
+
+def test_real_backends_without_rar(qtbot, tmp_path, saved, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("7z", "7zz", "bsdtar"):
+        if Path("/usr/bin", name).exists():
+            (tools / name).symlink_to(Path("/usr/bin", name))
+    if not list(tools.iterdir()):
+        pytest.skip("neither 7zip nor libarchive")
+    monkeypatch.setenv("PATH", str(tools))
+    (tmp_path / "a.rar").write_bytes(b"Rar!\x1a\x07\x01\x00")
+    with zipfile.ZipFile(tmp_path / "b.zip", "w") as made:
+        made.writestr("inside.txt", "x")
+    backends = Backends(RarBackend(), SevenZipBackend(), LibarchiveBackend())
+    window = MainWindow(backends, installer=RarInstaller())
+    qtbot.addWidget(window)
+    window.show()
+    ShellJob(window, None, [tmp_path / "a.rar"]).start()
+    qtbot.waitUntil(lambda: window.engine_dialog is not None, timeout=5000)
+    window.engine_dialog.no.click()
+    qtbot.waitUntil(lambda: window.cwd == str(tmp_path), timeout=5000)
+    assert "Help menu" in window.notice_label.text() and window.engine_button.isVisible()
+    with qtbot.waitSignal(window.listing_finished, timeout=5000):
+        window.open_path(tmp_path / "b.zip")
+    assert window.archive == str(tmp_path / "b.zip") and window.notice.isHidden()
     window.wait_for_jobs()
 
 
