@@ -47,6 +47,7 @@ NUMBERS = {
     "recovery_volumes": (0, 999),
     "threads": (0, 64),
     "quick": (0, 2),
+    "long_range": (0, 2),
     "mode": (1, 100),
     "paths": (1, 100),
     "version_count": (0, 9999),

@@ -105,6 +105,7 @@ _SETTINGS = (
             "keep_versions",
             "quick_open",
             "blake2",
+            "long_range",
             "identical_as_references",
             "hard_links",
             "store_owner",
@@ -391,6 +392,12 @@ class AddDialog(QDialog):
         self.threads.setRange(0, 64)
         self.threads.setSpecialValueText(self.tr("Default"))
         form.addRow(self.tr("Threads:"), self.threads)
+        self.long_range = QComboBox()
+        for text, number in ((self.tr("Automatic"), 0), (self.tr("On"), 1), (self.tr("Off"), 2)):
+            self.long_range.addItem(text, number)
+        form.addRow(self.tr("Long range search:"), self.long_range)
+        for combo in (self.level, self.dictionary):
+            combo.currentIndexChanged.connect(lambda _: self._update_state())
 
     def _options(self) -> None:
         form = _page(self.tabs, self.tr("Options"))
@@ -566,6 +573,11 @@ class AddDialog(QDialog):
         for choice, widgets in groups:
             for widget in widgets:
                 widget.setEnabled(bool(has & choice))
+        # Store compresses nothing, and over 4 GB RAR cannot turn the search off.
+        searching = self.level.currentData() != 0 and self.dictionary.currentData() * _KB <= 4 * _GB
+        self.long_range.setEnabled(rar and searching)
+        if not searching:
+            self.long_range.setCurrentIndex(0)
         self.percent.setEnabled(rar and self.recovery.isChecked())
         self.recovery_volumes.setEnabled(rar and bool(self.volume.text().strip()))
         self.version_count.setEnabled(rar and self.versions.isChecked())
@@ -753,6 +765,7 @@ class AddDialog(QDialog):
             follow_symlinks=not self.links.isChecked(),
             store_owner=self.owner.isChecked(),
             threads=self.threads.value() or None,
+            long_range=(None, True, False)[self.long_range.currentData()],
             keep_linux_metadata=self.metadata.isChecked(),
         )
         # A disabled widget may still show a choice made for another format.

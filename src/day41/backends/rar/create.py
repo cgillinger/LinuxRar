@@ -125,6 +125,8 @@ def _extra_switches(options: CreateOptions) -> list[str]:
         if not 1 <= options.threads <= 64:
             raise ArchiveError(ErrorKind.USAGE, "threads must be 1 to 64")
         switches.append(f"-mt{options.threads}")
+    if options.long_range is not None and options.level:
+        switches.append("-mcl+" if options.long_range else "-mcl-")
     return switches
 
 
