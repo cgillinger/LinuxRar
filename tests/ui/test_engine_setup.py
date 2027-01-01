@@ -5,6 +5,7 @@ import hashlib
 import io
 import os
 import tarfile
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -207,3 +208,27 @@ def test_unfinished_and_damaged_downloads_are_passed_over(tmp_path) -> None:  # 
             installer.read(newer)
     found = installer.find(tmp_path)
     assert found is not None and found.path.name == "rarlinux-x64-730.tar.gz"
+
+
+def test_wrong_files_get_a_plain_sentence(qtbot, tmp_path, saved, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, None, tmp_path)
+    dialog = window.engine_dialog
+    (tmp_path / "random.tar.gz").write_bytes(os.urandom(100))
+    with zipfile.ZipFile(tmp_path / "renamed.tar.gz", "w") as made:
+        made.writestr("rar/rar", "x")
+    (tmp_path / "empty.tar.gz").touch()
+    (tmp_path / "folder.tar.gz").mkdir()
+    monkeypatch.setattr(install, "_PACKAGE_LIMIT", 10_000)
+    (tmp_path / "large.tar.gz").write_bytes(bytes(10_001))
+    plain = "This file is not a complete RAR for Linux package."
+    for name in ("random", "renamed", "empty", "folder", "large", "gone"):
+        dialog.error.hide()
+        dialog.use(tmp_path / f"{name}.tar.gz")
+        qtbot.waitUntil(lambda: not dialog.error.isHidden(), timeout=5000)
+        assert dialog.error.text() == plain, name
+        assert dialog.choose.isEnabled() and dialog.install.isHidden()
+    package(tmp_path / "right")
+    dialog.use(tmp_path / "right")
+    shown(qtbot, dialog)
+    dialog.reject()
+    window.wait_for_jobs()

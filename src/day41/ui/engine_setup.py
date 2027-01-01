@@ -134,7 +134,7 @@ class EngineDialog(QDialog):
             if isinstance(package, Package):
                 self._show(package)
             else:
-                self._fail(self.tr("This file is not a complete RAR for Linux package."), package)
+                self._fail(self.tr("This file is not a complete RAR for Linux package."))
 
         self._background.run(lambda: self._installer.read(path), done)
 
@@ -179,7 +179,7 @@ class EngineDialog(QDialog):
 
         self._background.run(lambda: self._installer.install(package), done)
 
-    def _fail(self, text: str, error: object) -> None:
+    def _fail(self, text: str, error: object = "") -> None:
         detail = escape_text(str(error)[:300])
         self.error.setText(f"{text}\n{detail}" if detail else text)
         self.error.show()
