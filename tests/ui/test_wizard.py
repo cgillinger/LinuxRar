@@ -163,7 +163,8 @@ def test_create_zip_leaves_rar_settings_out(qtbot, window) -> None:  # type: ign
     wizard.name_page.format.setCurrentIndex(CREATABLE.index(ZIP))
     assert wizard.name_page.name.path() == str(window.disk / "n.zip")
     step(wizard, wizard.options_page)
-    assert not wizard.options_page.split.isEnabled()
+    options = wizard.options_page
+    assert options.split.isEnabled() and not options.split.isChecked()
     step(wizard, wizard.summary_page)
     finish(qtbot, window, wizard)
     ((job, _),) = calls(window, "create")

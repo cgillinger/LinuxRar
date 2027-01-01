@@ -19,7 +19,8 @@ class Choice(Flag):
     COMMENT = auto()
     NO_PATHS = auto()  # PathMode.NONE
     UPDATE = auto()  # adding to an existing archive, and the update modes
-    # Dictionary, volumes, recovery, lock, versions, quick open, BLAKE2, references,
+    VOLUMES = auto()  # ZIP volumes need 7z
+    # Dictionary, recovery, recovery volumes, lock, versions, quick open, BLAKE2, references,
     # hard links as links, owner, other times, "store without compression" and Linux
     # properties. Only RAR has these here.
     RAR = auto()
@@ -39,7 +40,12 @@ RAR = Format("RAR", ".rar", _ALL)
 ZIP = Format(
     "ZIP",
     ".zip",
-    Choice.LEVEL | Choice.PASSWORD | Choice.COMMENT | Choice.NO_PATHS | Choice.UPDATE,
+    Choice.LEVEL
+    | Choice.PASSWORD
+    | Choice.COMMENT
+    | Choice.NO_PATHS
+    | Choice.UPDATE
+    | Choice.VOLUMES,
 )
 SEVEN_ZIP = Format(
     "7z",
@@ -49,7 +55,8 @@ SEVEN_ZIP = Format(
     | Choice.ENCRYPT_NAMES
     | Choice.SOLID
     | Choice.THREADS
-    | Choice.UPDATE,
+    | Choice.UPDATE
+    | Choice.VOLUMES,
 )
 _TAR = Choice.NO_PATHS | Choice.UPDATE
 TAR_GZ = Format("TAR.GZ", ".tar.gz", _TAR | Choice.LEVEL)

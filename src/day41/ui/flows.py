@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 import stat
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -24,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from day41.backends.base import Capability
 from day41.backends.shared.sources import find_sources, stored_as
-from day41.core import volumes
+from day41.core import split, volumes
 from day41.core.disk import DiskEntry
 from day41.core.formats import RAR, Choice, Format, by_name, stem
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
@@ -55,31 +54,31 @@ if TYPE_CHECKING:
 FOLDER_WAIT_MS = 1500
 _NAMED = 10
 
-# "name.7z.001" and "name.zip.001": the name, then the number.
-_SPLIT = re.compile(r"(.*\.(?:7z|zip))\.(\d{3})", re.IGNORECASE)
-
 
 def volume_set(archive: Path) -> list[Path]:
     """Blocking. All files of the set that ``archive`` belongs to, judged by name."""
-    split = _SPLIT.fullmatch(archive.name)
-    if split is None:
-        return volumes.members(archive)
-    pattern = re.escape(split[1]) + r"\.\d{3}"
-    return sorted(p for p in archive.parent.iterdir() if re.fullmatch(pattern, p.name))
+    return split.whole_set(archive) if split.is_split(archive) else volumes.members(archive)
 
 
 def one_per_set(archives: list[Path]) -> list[Path]:
-    """Selecting every volume of a set must not extract the set once per volume."""
+    """Selecting every volume of a set must not extract the set once per volume.
+    By name only: this runs in the window's thread."""
     first: dict[object, tuple[int, Path]] = {}
+    split_zips = {(p.parent, e[0]) for p in archives if (e := split.earlier(p.name))}
     for path in dict.fromkeys(archives):
-        split = _SPLIT.fullmatch(path.name)
         volume = volumes.parse(path.name)
+        numbered = split.numbered(path.name)
+        earlier = split.earlier(path.name)
         key: object = path
         number = 0
-        if split:
-            key, number = (path.parent, split[1]), int(split[2])
-        elif volume:
+        if volume:
             key, number = (path.parent, volume.stem, volume.old), volume.number
+        elif numbered:
+            key, number = (path.parent, numbered[0]), numbered[1]
+        elif earlier:
+            key, number = (path.parent, "zip", earlier[0]), earlier[1]
+        elif path.suffix.lower() == ".zip" and (path.parent, path.stem) in split_zips:
+            key = (path.parent, "zip", path.stem)  # the ".zip" is where reading starts
         if key not in first or number < first[key][0]:
             first[key] = number, path
     return [path for _, path in first.values()]

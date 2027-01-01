@@ -87,7 +87,7 @@ def test_settings_of_other_formats_stay_out(qtbot, tmp_path: Path) -> None:  # t
     dialog.mtime.setChecked(False)
     dialog.volume.setText("nonsense")
     dialog.store_only.setText("*.jpg")
-    choose(dialog, ZIP)
+    choose(dialog, TAR_GZ)
     assert not dialog.recovery.isEnabled() and not dialog.percent.isEnabled()
     assert dialog.mtime.isChecked() and not dialog.mtime.isEnabled()
     assert dialog.problem() == "" and not dialog.lock_archive
@@ -98,6 +98,17 @@ def test_settings_of_other_formats_stay_out(qtbot, tmp_path: Path) -> None:  # t
     assert options.store_mtime and options.volume_bytes is None
     choose(dialog, RAR)
     assert dialog.percent.isEnabled() and not dialog.mtime.isChecked() and dialog.lock_archive
+
+
+@pytest.mark.parametrize("kind", [ZIP, SEVEN_ZIP])
+def test_volumes_without_recovery_for_zip_and_7z(qtbot, tmp_path: Path, kind) -> None:  # type: ignore[no-untyped-def]
+    dialog = dialog_for(qtbot, tmp_path / "a.rar")
+    dialog.volume.setText("5")
+    dialog.recovery_volumes.setValue(2)
+    choose(dialog, kind)
+    assert dialog.volume.isEnabled() and not dialog.recovery_volumes.isEnabled()
+    options = dialog.options()
+    assert options.volume_bytes and options.recovery_volumes is None
 
 
 def test_no_paths_falls_back(qtbot, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]

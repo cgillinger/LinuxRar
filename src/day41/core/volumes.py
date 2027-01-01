@@ -1,4 +1,5 @@
-"""The names of RAR volumes, and what the files beside one of them say.
+"""The names of RAR volumes, and what the files beside one of them say. Split 7z and
+ZIP sets are handed to ``core.split``.
 
 New style: ``x.part1.rar`` … ``x.partN.rar``. Old style: ``x.rar``, ``x.r00``,
 ``x.r01`` … ``x.r99``. Everything is computed from names and from the volume's own
@@ -11,6 +12,8 @@ import re
 from dataclasses import dataclass
 from itertools import count
 from pathlib import Path
+
+from day41.core import split
 
 _NEW = re.compile(r"(?P<stem>.+)\.part(?P<number>\d+)\.rar", re.IGNORECASE)
 _OLD = re.compile(r"(?P<stem>.+)\.(?P<kind>rar|r(?P<number>\d\d))", re.IGNORECASE)
@@ -58,7 +61,7 @@ def members(path: Path) -> list[Path]:
     """Blocking. The files beside ``path`` that are named as volumes of its set."""
     given = parse(path.name)
     if given is None:
-        return [path]
+        return split.members(path)
     if given.old and given.number == 1 and is_volume(path) is False:
         return [path]  # "x.r00" beside a plain "x.rar" belongs to something else
     found = []
@@ -72,7 +75,9 @@ def members(path: Path) -> list[Path]:
 def first(path: Path) -> Path:
     """Blocking. The first volume if ``path`` is a later one and it is there, else ``path``."""
     given = parse(path.name)
-    if given is None or given.number == 1:
+    if given is None:
+        return split.first(path)
+    if given.number == 1:
         return path
     start = path.with_name(_name(path.name, 1))
     if not start.is_file() or is_volume(path) is False or is_volume(start) is False:
@@ -96,7 +101,9 @@ def missing_for(path: Path, reported: bool) -> str:
     else "". ``reported``: the engine said that a volume is missing (exit code 6).
     Without that, only a gap before ``path`` counts: nobody knows where a set ends."""
     given = parse(path.name)
-    if given is None or is_volume(path) is False:
+    if given is None:
+        return split.missing(path)
+    if is_volume(path) is False:
         return ""
     absent = first_absent(path)
     volume = None if absent is None else parse(absent.name)
