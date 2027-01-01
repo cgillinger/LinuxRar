@@ -55,15 +55,18 @@ It is less mysterious than it sounds:
 - **Feels like home:** layout, words and keyboard shortcuts that WinRAR users recognise. Folders and archives share one window.
 - **Create and update:** compression levels, dictionary size, solid archives, volumes, exclusions and saved profiles
 - **Other formats too:** creates ZIP, 7z and TAR (GZ, BZ2, XZ, ZST), changes ZIP, and opens ISO, CAB, ARJ, LZH, CPIO, DEB and RPM. These need no `rar` and no license. [Details](docs/architecture/0011-other-formats.md).
-- **Extract and test:** everything or selected files, with overwrite prompts, pause and cancel
-- **Work inside archives:** view, open, edit, delete, rename, comment, lock, copy and paste (RAR; ZIP has all but lock; other formats can be viewed and copied from)
+- **Extract and test:** everything or selected files, with overwrite prompts, pause and cancel. An archive that would fill the disk is stopped, whatever its format.
+- **Work inside archives:** view, open, edit, delete, rename, comment, lock, copy and paste, drag files out to a file manager (RAR; ZIP has all but lock; other formats can be viewed and copied from)
+- **The window:** folder tree, flat view, details or names-only list, your choice of columns, favorites, recent archives, selection by mask, and a filter field for the open archive
+- **Old Windows archives:** file names stored in CP437, CP866, Windows-1251 or another code page can be read as they were meant (Options → Name encoding)
 - **Find:** search by name, text or hex, in folders and inside archives
-- **Repair (RAR):** recovery records, recovery volumes, repair of damaged archives and rebuilding of missing volumes, with a plain answer to what was saved
+- **Repair (RAR):** recovery records, recovery volumes, repair of damaged archives and volume sets, and rebuilding of missing volumes, with a plain answer to what was saved. Open any volume of a set and Day 41 starts from the first and names the one that is missing; old `.r00` names work too.
 - **Sandbox:** `rar` and the programs for other formats can only reach what they need for the job (Linux 6.2 or later), so a malicious archive that you open or extract cannot change your other files. [How it works and its limits](docs/architecture/0010-sandbox.md).
-- **Encryption:** AES-256 for RAR, ZIP and 7z. RAR and 7z can hide the file names too. Passwords stay out of process lists and logs. Day 41 can make a password of random words that you can remember, and warns about ones that are easy to guess.
+- **Encryption:** AES-256 for RAR, ZIP and 7z. RAR and 7z can hide the file names too. Passwords stay out of process lists and logs. Day 41 can make a password of random words that you can remember, and warns about ones that are easy to guess. A session password (Ctrl+P) is kept for the open archive until the window closes, and is never saved.
 - **Better than plain RAR on Linux:** can keep file tags, extra permissions and sparse files, which `rar` drops without a word
 - **Your own license:** imports your existing WinRAR key (`rarreg.key`)
-- **Desktop:** application menu and a right-click menu in KDE's Dolphin and GNOME's Files
+- **Desktop:** application menu, a right-click menu in KDE's Dolphin and GNOME's Files, and Settings → Integration to make Day 41 the default for each format
+- **Help:** built-in help topics (F1) in English and Swedish, and an error log that never holds passwords
 - **Private:** no telemetry, no ads, no network connection needed
 - **Languages:** English and Swedish
 
@@ -73,7 +76,7 @@ It is less mysterious than it sounds:
 
 Not there yet:
 
-- the Wizard, favorites, a folder tree and reports
+- the Wizard, Info for files and folders on disk (archives have it), reports, converting archives and self-extracting archives
 - volumes for ZIP and 7z, and changing existing 7z and TAR archives (ZIP can be changed)
 
 The goal is everything WinRAR does that makes sense on Linux. The [checklist](docs/research/winrar-parity.md) shows what is done and what is left.
