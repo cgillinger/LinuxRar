@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Sequence
 from typing import Any, cast
 
@@ -24,6 +23,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QStyle, QTableView
 
 from day41.core.disk import DiskEntry
 from day41.core.settings import COLUMNS, SettingsStore
+from day41.core.text import escape_text as escape_text
 from day41.core.tree import Node
 
 NAME, SIZE, PACKED, TYPE, MODIFIED, CHECKSUM = range(6)
@@ -33,16 +33,6 @@ DEFAULT_WIDTHS = (340, 90, 90, 180, 150, 90)
 ARCHIVE_ONLY = (PACKED, CHECKSUM)
 EXACT_WIDTH = 130  # whole numbers are longer than "1.5 GiB"
 Index = QModelIndex | QPersistentModelIndex
-
-# C0/C1 controls, bidi controls, line/paragraph separators, lone surrogates.
-_UNSAFE = re.compile(
-    "[\\x00-\\x1f\\x7f-\\x9f\\u061c\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ud800-\\udfff]"
-)
-
-
-def escape_text(text: str) -> str:
-    """Make characters that could disguise a name visible."""
-    return _UNSAFE.sub(lambda m: f"\\u{ord(m[0]):04x}", text)
 
 
 def format_size(size: int) -> str:

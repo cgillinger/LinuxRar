@@ -92,6 +92,7 @@ from day41.core.tree import ArchiveTree, Folder, Node
 from day41.license.api import EVALUATION_DAYS, LicenseService, LicenseState
 from day41.ui import attention
 from day41.ui import help as help_topics
+from day41.ui import report as reports
 from day41.ui.add_dialog import AddDialog
 from day41.ui.clipboard import Clipboard, file_data
 from day41.ui.dialogs import ExtractDialog, default_name
@@ -882,6 +883,21 @@ class MainWindow(QMainWindow):
             self.session.ask,
             "Ctrl+P",
         )
+        self.report_action = add(
+            self.tr("Generate &report…"),
+            "x-office-document",
+            sp.SP_FileDialogDetailedView,
+            lambda: reports.show_report(self),
+            "Alt+G",
+        )
+        # Our own key: none of WinRAR's for printing is confirmed.
+        self.print_action = add(
+            self.tr("Pr&int…"),
+            "document-print",
+            sp.SP_FileIcon,
+            lambda: reports.print_list(self),
+            "Ctrl+Alt+P",
+        )
         self.edit_actions = [
             self.view_action,
             self.delete_action,
@@ -1014,6 +1030,7 @@ class MainWindow(QMainWindow):
                     self.open_action,
                     self.copy_action,
                     self.password_action,
+                    self.print_action,
                     *self.clipboard_actions,
                     self.select_all_action,
                     self.back_action,
@@ -1041,6 +1058,7 @@ class MainWindow(QMainWindow):
                     self.find_action,
                     self.info_action,
                     self.scan_action,
+                    self.report_action,
                 ],
             ),
             (self.tr("Favorite&s"), []),  # filled by self.favorites

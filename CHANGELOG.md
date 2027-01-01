@@ -6,6 +6,8 @@
 
 - Tools → Scan archive for viruses runs ClamAV's clamscan on the unpacked contents when it is installed.
 - Info (Alt+I) works for files and folders on disk too, with a size breakdown by type and a compression estimate.
+- Tools → Generate report (Alt+G) writes what an archive holds, or several selected archives, as plain text or HTML, to save or show.
+- File → Print (Ctrl+Alt+P) prints the file list with its columns: the selected rows, or all.
 
 ## 0.10.0 – 2027-01-01
 

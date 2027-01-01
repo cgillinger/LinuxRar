@@ -48,7 +48,7 @@ Next round:
 - [x] Job queue: further jobs wait, never run in parallel. When done: nothing, sound, notification, sleep, shut down
 - [x] Update mode "ask before overwrite"
 - [x] Filter by age; time precision; archive time (-tn/-to/-ta/-tb/-ts/-tk/-tl; tested with rar 7.30)
-- [ ] Print
+- [x] Print the file list (our own key, Ctrl+Alt+P; tested offscreen to a PDF, never on a printer)
 - [x] Comment without opening the archive
 - [ ] Delete permanently on disk (Shift+Del): built, tested with fakes (no engine involved)
 - [x] Ask afterwards whether to delete an extracted archive
@@ -57,7 +57,8 @@ Next round:
 - [ ] Wizard
 - [x] Find files: masks, text and hex content, in folders and in archives, results window
 - [x] Info for files and folders, with an estimate of compression (estimate by zlib sample; not compared with WinRAR's figures)
-- [ ] Convert archives, Generate report (HTML, text), Benchmark
+- [ ] Convert archives, Benchmark
+- [x] Generate report (HTML, text) (tested offscreen)
 - [x] Scan for viruses with an installed scanner (clamscan only; tested with a fake scanner and, if present, the real one on EICAR)
 - [ ] Convert to SFX and remove SFX (the Linux module)
 - [x] Favorites with Ctrl+1 to Ctrl+0, archive history (menu placement not confirmed against WinRAR)
