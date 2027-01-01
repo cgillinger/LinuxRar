@@ -54,3 +54,28 @@ class NoRecovery:
         control: JobControl,
     ) -> Report:
         raise _only_rar()
+
+    def sfx_state(self, archive: Path) -> bool | None:
+        return None
+
+    def sfx_module(self) -> Path | None:
+        return None
+
+    def convert_sfx(
+        self,
+        archive: Path,
+        executable: bool,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        raise _only_rar()
+
+    def remove_sfx(
+        self,
+        archive: Path,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        raise _only_rar()

@@ -61,7 +61,7 @@ Next round:
 - [ ] Benchmark
 - [x] Generate report (HTML, text) (tested offscreen)
 - [x] Scan for viruses with an installed scanner (clamscan only; tested with a fake scanner and, if present, the real one on EICAR)
-- [ ] Convert to SFX and remove SFX (the Linux module)
+- [x] Convert to SFX and remove SFX (Linux module only; tested with rar 7.30)
 - [x] Favorites with Ctrl+1 to Ctrl+0, archive history (menu placement not confirmed against WinRAR)
 - [x] Folder tree (Ctrl+T); menu placement not confirmed against WinRAR
 - [x] Address list (F4), disk list (Ctrl+D), root (Ctrl+\); menu placement not confirmed against WinRAR
@@ -105,7 +105,7 @@ Next round:
 - "Open shared files" (`-dh`): Linux has no mandatory sharing locks, so it does nothing.
 - Saved passwords in the desktop keyring: not now; a session password (Ctrl+P) instead.
 - Windows SFX modules: not until RARLAB has answered whether they may be used;
-  asked after their reply to the first mail. The Linux console module is planned.
+  asked after their reply to the first mail. Only the Linux console module is used.
 
 ## Cannot exist on Linux
 - NTFS streams, NTFS security data, the "Compressed" and "Archive" attributes.

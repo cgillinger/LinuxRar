@@ -52,11 +52,14 @@ def limits(argv: Sequence[str], cwd: str | os.PathLike[str] | None = None) -> Li
     read += [os.path.realpath(Path.home() / ".config" / "rar" / "rarreg.key")]
     read += [*folders, *(arg[2:] for arg in argv if arg.startswith("-z/"))]
     write = [*_DEVICES]
+    sfx = command.startswith("s")  # "s<module>" and "s-", on a private copy
+    if sfx and command != "s-":
+        read += [command[1:], os.path.realpath(command[1:])]
     if command in _PACK:
         read = ["/"]
     else:
         read += _linked_volumes(folders[0])
-    if command in _CHANGE or command.startswith("rr"):
+    if command in _CHANGE or command.startswith("rr") or sfx:
         write += folders
     if command in _UNPACK:
         write.append(here)

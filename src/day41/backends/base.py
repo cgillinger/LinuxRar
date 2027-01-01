@@ -36,6 +36,7 @@ class Capability(Flag):
     RECOVERY_VOLUMES = auto()
     EDIT = auto()  # delete, rename and comment
     LOCK = auto()
+    SFX = auto()  # add and remove the module of a self-extracting archive
 
 
 class ArchiveBackend(Protocol):
@@ -173,4 +174,35 @@ class ArchiveBackend(Protocol):
         control: JobControl,
     ) -> Report:
         """Prevent all further changes. Cannot be undone."""
+        ...
+
+    # Self-extracting archives. Only RAR has these; the source file is always kept.
+
+    def sfx_state(self, archive: Path) -> bool | None:
+        """Blocking. Whether a RAR archive has an SFX module; None for other files."""
+        ...
+
+    def sfx_module(self) -> Path | None:
+        """The Linux module that ``convert_sfx`` would use."""
+        ...
+
+    def convert_sfx(
+        self,
+        archive: Path,
+        executable: bool,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        """Write a self-extracting copy."""
+        ...
+
+    def remove_sfx(
+        self,
+        archive: Path,
+        password: str | None,
+        progress: ProgressCallback,
+        control: JobControl,
+    ) -> Report:
+        """Write a copy without the module."""
         ...
