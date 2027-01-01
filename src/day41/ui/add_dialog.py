@@ -14,7 +14,7 @@ from PySide6.QtGui import QStandardItemModel
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDateEdit,
+    QDateTimeEdit,
     QDialog,
     QFileDialog,
     QFormLayout,
@@ -113,6 +113,11 @@ _SETTINGS = (
             "store_ctime",
             "store_atime",
             "preserve_atime",
+            "newer_than",
+            "older_than",
+            "whole_seconds",
+            "keep_archive_time",
+            "newest_archive_time",
             "store_only",
             "keep_linux_metadata",
         ),
@@ -485,16 +490,54 @@ class AddDialog(QDialog):
         self.preserve = QCheckBox(self.tr("Pre&serve source files last access time"))
         for box in (self.mtime, self.ctime, self.atime, self.preserve):
             form.addRow(box)
+        self.precision = QComboBox()
+        self.precision.addItem(self.tr("Maximum"), 0)
+        self.precision.addItem(self.tr("1 second"), 1)
+        form.addRow(self.tr("Time precision:"), self.precision)
+        self.newer_age = QCheckBox(self.tr("Files newer than"))
+        self.older_age = QCheckBox(self.tr("Files older than"))
+        self.newer_number, self.older_number = QSpinBox(), QSpinBox()
+        self.newer_unit, self.older_unit = QComboBox(), QComboBox()
+        for box, number, unit in (
+            (self.newer_age, self.newer_number, self.newer_unit),
+            (self.older_age, self.older_number, self.older_unit),
+        ):
+            number.setRange(1, 99999)
+            for text, letter in (
+                (self.tr("days"), "d"),
+                (self.tr("hours"), "h"),
+                (self.tr("minutes"), "m"),
+                (self.tr("seconds"), "s"),
+            ):
+                unit.addItem(text, letter)
+            row = QHBoxLayout()
+            for widget in (number, unit):
+                widget.setEnabled(False)
+                box.toggled.connect(widget.setEnabled)
+                row.addWidget(widget)
+            row.addStretch()
+            box.toggled.connect(lambda _: self._update_state())
+            form.addRow(box, row)
         self.newer = QCheckBox(self.tr("Include files &newer than"))
         self.older = QCheckBox(self.tr("Include files &older than"))
-        self.newer_date = QDateEdit(QDate.currentDate())
-        self.older_date = QDateEdit(QDate.currentDate())
+        midnight = QDateTime(QDate.currentDate(), QTime(0, 0))
+        self.newer_date = QDateTimeEdit(midnight)
+        self.older_date = QDateTimeEdit(midnight)
         for box, edit in ((self.newer, self.newer_date), (self.older, self.older_date)):
+            edit.setDisplayFormat("yyyy-MM-dd HH:mm:ss")
             edit.setCalendarPopup(True)
             edit.setEnabled(False)
             box.toggled.connect(edit.setEnabled)
             box.toggled.connect(lambda _: self._update_state())
             form.addRow(box, edit)
+        self.keep_time = QCheckBox(self.tr("Keep the original archive time"))
+        self.newest_time = QCheckBox(self.tr("Set the archive time to the newest file"))
+        for box, other in (
+            (self.keep_time, self.newest_time),
+            (self.newest_time, self.keep_time),
+        ):
+            box.toggled.connect(lambda on, o=other: o.setChecked(False) if on else None)
+            form.addRow(box)
 
     def _found(self, finding: object) -> None:
         if self.cancel_search.is_set() or not isinstance(finding, MetadataFinding):
@@ -566,6 +609,11 @@ class AddDialog(QDialog):
                     self.ctime,
                     self.atime,
                     self.preserve,
+                    self.precision,
+                    self.newer_age,
+                    self.older_age,
+                    self.keep_time,
+                    self.newest_time,
                     self.store_only,
                     self.metadata,
                 ),
@@ -579,6 +627,12 @@ class AddDialog(QDialog):
         self.long_range.setEnabled(rar and searching)
         if not searching:
             self.long_range.setCurrentIndex(0)
+        for box, number, unit in (
+            (self.newer_age, self.newer_number, self.newer_unit),
+            (self.older_age, self.older_number, self.older_unit),
+        ):
+            number.setEnabled(rar and box.isChecked())
+            unit.setEnabled(rar and box.isChecked())
         self.percent.setEnabled(rar and self.recovery.isChecked())
         self.recovery_volumes.setEnabled(rar and bool(self.volume.text().strip()))
         self.version_count.setEnabled(rar and self.versions.isChecked())
@@ -608,9 +662,8 @@ class AddDialog(QDialog):
 
     def _allow_delete(self) -> None:
         update = bool(self.chosen_format.choices & Choice.UPDATE)
-        safe = not (
-            _masks(self.exclude.text()) or self.newer.isChecked() or self.older.isChecked()
-        ) and (
+        filters = (self.newer, self.older, self.newer_age, self.older_age)
+        safe = not (_masks(self.exclude.text()) or any(b.isChecked() for b in filters)) and (
             (not update or self.mode.currentData() == UpdateMode.ADD_REPLACE.value)
             and self.paths.currentData() != PathMode.NONE.value
         )
@@ -729,10 +782,13 @@ class AddDialog(QDialog):
             wipe = self.delete_mode.currentData() == "wipe"
             after = AfterArchiving.WIPE if wipe else AfterArchiving.DELETE
 
-        def when(box: QCheckBox, edit: QDateEdit) -> int | None:
+        def when(box: QCheckBox, edit: QDateTimeEdit) -> int | None:
             if not box.isChecked():
                 return None
-            return QDateTime(edit.date(), QTime(0, 0)).toSecsSinceEpoch() * 1_000_000_000
+            return edit.dateTime().toSecsSinceEpoch() * 1_000_000_000
+
+        def period(box: QCheckBox, number: QSpinBox, unit: QComboBox) -> str | None:
+            return f"{number.value()}{unit.currentData()}" if box.isChecked() else None
 
         options = CreateOptions(
             archive=self.archive_path(),
@@ -758,6 +814,11 @@ class AddDialog(QDialog):
             preserve_atime=self.preserve.isChecked(),
             newer_than_ns=when(self.newer, self.newer_date),
             older_than_ns=when(self.older, self.older_date),
+            newer_than=period(self.newer_age, self.newer_number, self.newer_unit),
+            older_than=period(self.older_age, self.older_number, self.older_unit),
+            whole_seconds=self.precision.currentData() == 1,
+            keep_archive_time=self.keep_time.isChecked(),
+            newest_archive_time=self.newest_time.isChecked(),
             keep_versions=self.version_count.value() if self.versions.isChecked() else None,
             quick_open=(None, True, False)[self.quick.currentData()],
             blake2=self.blake2.isChecked(),

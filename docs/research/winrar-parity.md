@@ -47,7 +47,7 @@ Next round:
 - [x] Dropping files on an open archive adds them (tried by hand in KDE Plasma with 0.2.1)
 - [x] Job queue: further jobs wait, never run in parallel. When done: nothing, sound, notification, sleep, shut down
 - [x] Update mode "ask before overwrite"
-- [ ] Filter by age; time precision; archive time
+- [x] Filter by age; time precision; archive time (-tn/-to/-ta/-tb/-ts/-tk/-tl; tested with rar 7.30)
 - [ ] Print
 - [x] Comment without opening the archive
 - [ ] Delete permanently on disk (Shift+Del): built, tested with fakes (no engine involved)

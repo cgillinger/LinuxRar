@@ -16,6 +16,7 @@ from day41.backends.rar.backend import RarBackend
 from day41.backends.rar.engine import RarEngine, locate
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import (
+    AfterArchiving,
     Conflict,
     CreateOptions,
     Decision,
@@ -612,3 +613,77 @@ def test_the_engine_accepts_long_range_search(
     source = write(tmp_path / "in", {"a.txt": b"again and again\n" * 100})
     report = pack(backend, tmp_path / "a.rar", source / "a.txt", long_range=long_range)
     assert report.ok
+
+
+def age(path: Path, days: float) -> Path:
+    stamp = time.time() - days * 86400
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+def make(backend: RarBackend, archive: Path, sources: list[Path], **settings: object) -> Report:
+    options = CreateOptions(archive, sources, **settings)  # type: ignore[arg-type]
+    return backend.create(options, lambda _: None, JobControl())
+
+
+def stored(backend: RarBackend, archive: Path) -> list[str]:
+    return sorted(e.path for e in backend.list_archive(archive, None).entries)
+
+
+def test_filter_by_age(backend: RarBackend, tmp_path: Path) -> None:
+    write(tmp_path, {"old": b"1", "new": b"2"})
+    sources = [age(tmp_path / "old", 30), tmp_path / "new"]
+    make(backend, tmp_path / "newer.rar", sources, newer_than="15d")
+    assert stored(backend, tmp_path / "newer.rar") == ["new"]
+    make(backend, tmp_path / "older.rar", sources, older_than="15d")
+    assert stored(backend, tmp_path / "older.rar") == ["old"]
+    for archive in ("none.rar", "newer.rar"):  # a new archive, and an existing one
+        with pytest.raises(ArchiveError) as caught:
+            make(backend, tmp_path / archive, sources, older_than="99d")
+        assert caught.value.kind is ErrorKind.FILTERED_OUT
+    assert not (tmp_path / "none.rar").exists()
+
+
+@pytest.mark.parametrize("metadata", [False, True])
+def test_archive_time(backend: RarBackend, tmp_path: Path, metadata: bool) -> None:
+    write(tmp_path, {"a": b"1", "b": b"2", "c": b"3"})
+    sources = [age(tmp_path / "a", 30), age(tmp_path / "b", 20)]
+    if metadata:  # an extra member is written, which must not count or change the time
+        for source in [*sources, tmp_path / "c"]:
+            os.setxattr(source, "user.test", b"x")
+    archive = tmp_path / "t.rar"
+    settings: dict[str, object] = {"keep_linux_metadata": metadata}
+    make(backend, archive, sources, newest_archive_time=True, **settings)
+    assert abs(archive.stat().st_mtime - sources[1].stat().st_mtime) < 2
+    # Updating it: first to the newest file, then keeping whatever it has.
+    third = age(tmp_path / "c", 10)
+    make(backend, archive, [third], newest_archive_time=True, **settings)
+    assert abs(archive.stat().st_mtime - third.stat().st_mtime) < 2
+    age(archive, 100)
+    before = archive.stat().st_mtime
+    (tmp_path / "a").write_bytes(b"changed")
+    make(backend, archive, [tmp_path / "a"], keep_archive_time=True, **settings)
+    assert abs(archive.stat().st_mtime - before) < 2
+
+
+def test_age_filter_keeps_linux_metadata(backend: RarBackend, tmp_path: Path) -> None:
+    write(tmp_path, {"old": b"1"})
+    source = age(tmp_path / "old", 30)
+    os.setxattr(source, "user.test", b"x")
+    make(backend, tmp_path / "a.rar", [source], older_than="15d", keep_linux_metadata=True)
+    assert len(stored(backend, tmp_path / "a.rar")) == 2
+
+
+def test_whole_seconds_and_delete(backend: RarBackend, tmp_path: Path) -> None:
+    source = write(tmp_path, {"f": b"1"}) / "f"
+    os.utime(source, ns=(1_600_000_000_700_000_000, 1_600_000_000_700_000_000))
+    make(
+        backend,
+        tmp_path / "a.rar",
+        [source],
+        whole_seconds=True,
+        after=AfterArchiving.DELETE,
+    )
+    entry = backend.list_archive(tmp_path / "a.rar", None).entries[0]
+    assert entry.mtime_ns == 1_600_000_000_000_000_000
+    assert not source.exists()

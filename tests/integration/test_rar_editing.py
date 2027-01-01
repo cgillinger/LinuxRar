@@ -287,7 +287,7 @@ def test_stored_options(backend: RarBackend, tmp_path: Path) -> None:
     assert names(backend, tmp_path / "old.rar") == ["f"]
     with pytest.raises(ArchiveError) as caught:
         pack(backend, tmp_path / "new.rar", [tmp_path / "f"], newer_than_ns=limit)
-    assert caught.value.kind is ErrorKind.NO_FILES
+    assert caught.value.kind is ErrorKind.FILTERED_OUT
 
 
 def test_keep_versions_and_skip_existing(backend: RarBackend, tmp_path: Path) -> None:

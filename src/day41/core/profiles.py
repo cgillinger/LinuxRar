@@ -38,6 +38,10 @@ BOOLS = (
     "ctime",
     "atime",
     "preserve",
+    "newer_age",
+    "older_age",
+    "keep_time",
+    "newest_time",
 )
 NUMBERS = {
     "level": (0, 5),
@@ -51,8 +55,20 @@ NUMBERS = {
     "mode": (1, 100),
     "paths": (1, 100),
     "version_count": (0, 9999),
+    "precision": (0, 1),
+    "newer_number": (1, 99999),
+    "older_number": (1, 99999),
 }
-TEXTS = ("volume", "exclude", "store_only", "mask", "delete_mode", "format")
+TEXTS = (
+    "volume",
+    "exclude",
+    "store_only",
+    "mask",
+    "delete_mode",
+    "format",
+    "newer_unit",
+    "older_unit",
+)
 
 Settings = dict[str, "bool | int | str"]
 

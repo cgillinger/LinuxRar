@@ -53,6 +53,7 @@ class ErrorKind(Enum):
     MEMORY = auto()
     CREATE = auto()
     NO_FILES = auto()
+    FILTERED_OUT = auto()  # a time filter left nothing to add
     WRONG_PASSWORD = auto()
     PASSWORD_REQUIRED = auto()
     READ = auto()

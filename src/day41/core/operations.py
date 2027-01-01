@@ -74,6 +74,12 @@ class CreateOptions:
     preserve_atime: bool = False  # of the sources
     newer_than_ns: int | None = None  # by modification time
     older_than_ns: int | None = None
+    # RAR only: a period before now such as "15d" or "2h30m", by modification time.
+    newer_than: str | None = None
+    older_than: str | None = None
+    whole_seconds: bool = False  # RAR only: store times with 1 second precision
+    keep_archive_time: bool = False  # RAR only; excludes newest_archive_time
+    newest_archive_time: bool = False  # RAR only: the time of the newest file in it
     keep_versions: int | None = None  # 0: all earlier versions
     quick_open: bool | None = None  # None: engine default, True: all files, False: none
     blake2: bool = False

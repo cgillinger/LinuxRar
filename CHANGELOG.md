@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The Add dialog's Time tab filters files by age or date, chooses which times are stored, and keeps or sets the archive time.
+
 ## 0.9.0 – 2027-01-01
 
 ### Added

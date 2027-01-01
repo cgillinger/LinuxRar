@@ -35,6 +35,11 @@ _COMMANDS = {UpdateMode.ADD_REPLACE: "a", UpdateMode.ADD_UPDATE: "u", UpdateMode
 _GIB = 1024**3
 # The engine finished and the archive is usable; trouble is with single files.
 _KEPT = frozenset({0, 1, 6})
+# "[<ndays>d][<nhours>h][<nminutes>m][<nseconds>s]", the manual's -tn and -to period.
+_PERIOD = re.compile(r"(?=\d)(\d+d)?(\d+h)?(\d+m)?(\d+s)?", re.ASCII)
+_TIME_FILTERS = ("-ta", "-tb", "-tn", "-to")
+# 1980-01-01: never the newest file of an archive.
+_OLD = 315_532_800
 Lister = Callable[[Path], ArchiveListing]
 
 
@@ -81,6 +86,45 @@ def _masks(masks: list[str]) -> list[str]:
     return masks
 
 
+def _period(text: str) -> str:
+    if not _PERIOD.fullmatch(text):
+        raise ArchiveError(ErrorKind.USAGE, f"not a time period: {text!r}")
+    return text
+
+
+def _time_switches(options: CreateOptions) -> list[str]:
+    # -ts[m,c,a,p][+,-,1]: "1" is 1 second precision, "-" does not save that time.
+    precision = "1" if options.whole_seconds else ""
+    switches = []
+    if not options.store_mtime:
+        switches.append("-tsm-")
+    elif precision:
+        switches.append("-tsm1")
+    if options.store_ctime:
+        switches.append(f"-tsc{precision}")
+    if options.store_atime:
+        switches.append(f"-tsa{precision}")
+    if options.preserve_atime:
+        switches.append("-tsp")
+    # -ta<date>, -tb<date>: YYYYMMDDHHMMSS, local time.
+    if options.newer_than_ns is not None:
+        switches.append(f"-ta{_date(options.newer_than_ns)}")
+    if options.older_than_ns is not None:
+        switches.append(f"-tb{_date(options.older_than_ns)}")
+    # -tn<time>, -to<time>: a period such as 15d or 2h30m before now.
+    if options.newer_than is not None:
+        switches.append(f"-tn{_period(options.newer_than)}")
+    if options.older_than is not None:
+        switches.append(f"-to{_period(options.older_than)}")
+    if options.keep_archive_time and options.newest_archive_time:
+        raise ArchiveError(ErrorKind.USAGE, "one archive time at a time")
+    if options.keep_archive_time:
+        switches.append("-tk")
+    if options.newest_archive_time:
+        switches.append("-tl")
+    return switches
+
+
 def _extra_switches(options: CreateOptions) -> list[str]:
     switches = [f"-x{mask}" for mask in _masks(options.exclude)]
     if options.store_only:
@@ -97,18 +141,7 @@ def _extra_switches(options: CreateOptions) -> list[str]:
         switches.append("-o-")
     if options.update_mode is UpdateMode.SYNCHRONIZE:
         switches += ["-u", "-as"]
-    if not options.store_mtime:
-        switches.append("-tsm-")
-    if options.store_ctime:
-        switches.append("-tsc")
-    if options.store_atime:
-        switches.append("-tsa")
-    if options.preserve_atime:
-        switches.append("-tsp")
-    if options.newer_than_ns is not None:
-        switches.append(f"-ta{_date(options.newer_than_ns)}")
-    if options.older_than_ns is not None:
-        switches.append(f"-tb{_date(options.older_than_ns)}")
+    switches += _time_switches(options)
     if options.keep_versions is not None:
         switches.append(f"-ver{options.keep_versions or ''}")
     if options.quick_open is not None:
@@ -216,10 +249,15 @@ def create(
             comment = [f"-z{Path(holder) / 'comment'}"]
         if records:
             extra.write_bytes(linux.encode(records))
+            if options.newest_archive_time:
+                os.utime(extra, (_OLD, _OLD))
 
         def call(archive: Path, more: list[str], cwd: str, members: list[str]) -> Report:
             # The engine's temporary file would else end up among the sources.
-            argv = [str(engine.path), command, *switches, *comment, *more, f"-w{archive.parent}"]
+            used = switches
+            if cwd == holder:  # the filters are about the user's files, not our extra one
+                used = [s for s in switches if not s.startswith(_TIME_FILTERS)]
+            argv = [str(engine.path), command, *used, *comment, *more, f"-w{archive.parent}"]
             argv += ["-@", "--", str(archive), *members]
             result, done = run_engine(argv, stdin, cwd, progress, control)
             # 10: nothing needed doing, which these two modes are content with.
@@ -229,7 +267,16 @@ def create(
             )
             kept = _KEPT | {10} if content else _KEPT
             if result.cancelled or result.exit_code not in kept:
-                raise failure(result, secret)
+                error = failure(result, secret)
+                # Exit 10 has one likely cause only without masks or a selective mode.
+                if (
+                    error.kind is ErrorKind.NO_FILES
+                    and any(s.startswith(_TIME_FILTERS) for s in used)
+                    and not options.exclude
+                    and (not existing or options.update_mode is UpdateMode.ADD_REPLACE)
+                ):
+                    raise ArchiveError(ErrorKind.FILTERED_OUT, error.detail, error.exit_code)
+                raise error
             outcome = report(result, secret)
             if result.exit_code == 10:
                 outcome.worst, outcome.problems = None, []
@@ -257,11 +304,16 @@ def create(
                         if has_extra
                         else {}
                     )
+                    if options.keep_archive_time:  # "-tk" keeps what the copy has
+                        was = real.stat()
+                        os.utime(work.path, ns=(was.st_atime_ns, was.st_mtime_ns))
                     outcome = call(work.path, [], base, names)
                     if not work.path.exists():
                         raise ArchiveError(ErrorKind.NO_FILES, "this would empty the archive")
                     if has_extra or records:
-                        final = {entry.path for entry in lister(work.path).entries}
+                        set_by_engine = work.path.stat().st_mtime_ns
+                        entries = lister(work.path).entries
+                        final = {entry.path for entry in entries}
                         merged = {
                             name: record
                             for name, record in (old or {}).items()
@@ -271,6 +323,17 @@ def create(
                         if old is None:
                             outcome.problems.append("the old Linux properties were unreadable")
                         write_extra(engine, work.path, work.stage, merged, secret, control)
+                        # Writing the extra file must not undo "-tk" or "-tl".
+                        if options.keep_archive_time:
+                            os.utime(work.path, ns=(set_by_engine, set_by_engine))
+                        elif options.newest_archive_time:
+                            times = [
+                                e.mtime_ns
+                                for e in entries
+                                if e.path != MEMBER_NAME and e.mtime_ns is not None
+                            ]
+                            if times:
+                                os.utime(work.path, ns=(max(times), max(times)))
                     work.commit(control)
         else:
             outcome = _create_new(
@@ -330,6 +393,7 @@ def _remove(
         listing.entries,
         options.after is AfterArchiving.WIPE,
         options.store_mtime,
+        1_000_000_000 if options.whole_seconds else 1,
     )
     if kept:
         outcome.problems += kept[:50]
@@ -369,7 +433,10 @@ def _create_new(
         # Volumes cannot be added to afterwards. In one run, "-ep1" puts the extra
         # file in the root, but only leaves the others alone if they have no folders.
         if extra is not None and options.volume_bytes is not None:
-            if options.path_mode is PathMode.RELATIVE and not any(os.sep in n for n in names):
+            # In that one run a filter on older files would leave out the extra one.
+            older = options.older_than is not None or options.older_than_ns is not None
+            flat = not any(os.sep in n for n in names)
+            if options.path_mode is PathMode.RELATIVE and flat and not older:
                 exclude.append("-ep1")
                 members = [*names, str(extra)]
             else:
@@ -381,7 +448,8 @@ def _create_new(
             outcome.files_done = done
         if unkept:
             outcome.problems.append(
-                "Linux properties were not kept: volumes of files from different folders"
+                "Linux properties were not kept: volumes of files from different folders "
+                "or with a filter on older files"
             )
             outcome.worst = outcome.worst or ErrorKind.WARNING
         made = sorted(os.listdir(stage))
