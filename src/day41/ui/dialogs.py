@@ -73,8 +73,10 @@ def default_name(archive: Path) -> str:
     return f"{archive.name}.extracted" if bare in ("", ".", "..", archive.name) else bare
 
 
-def subfolders(path: str) -> list[str]:
-    """Blocking. Names of the visible folders directly below ``path``."""
+def subfolders(path: str, keep: str = "") -> list[str]:
+    """Blocking. Names of the visible folders directly below ``path``, at most
+    ``_FOLDER_LIMIT`` of them. ``keep``, the next folder on the way to the destination,
+    is always among them when it exists, however crowded the folder is."""
     names = []
     with os.scandir(path) as found:
         for item in found:
@@ -85,6 +87,8 @@ def subfolders(path: str) -> list[str]:
                 continue
             if len(names) >= _FOLDER_LIMIT:
                 break
+    if keep and keep not in names and os.path.isdir(os.path.join(path, keep)):
+        names.append(keep)
     return sorted(names, key=str.casefold)
 
 
@@ -260,7 +264,10 @@ class ExtractDialog(QDialog):
                     if self._reveal == full:
                         self.tree.scrollToItem(child)
 
-        self._background.run(lambda: subfolders(path), loaded)
+        keep = ""
+        if self._reveal.startswith(path.rstrip("/") + "/"):
+            keep = self._reveal[len(path.rstrip("/")) + 1 :].split("/", 1)[0]
+        self._background.run(lambda: subfolders(path, keep), loaded)
 
     def _chosen(self, item: QTreeWidgetItem | None) -> None:
         if item is not None:
