@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Every release on GitHub now gets its RPM attached automatically.
+
 ### Fixed
 - Day 41 now warns at start when the installed `rar` is older than 7.30, which fixes a security problem.
 - A second Day 41 starting at the same moment can no longer remove the folder for files opened out of an archive.
