@@ -7,6 +7,7 @@ from PySide6.QtCore import QItemSelectionModel, QPoint, Qt
 from PySide6.QtWidgets import QApplication
 from test_commands import Fake
 
+from day41.core.disk import DiskEntry
 from day41.core.models import ArchiveEntry, ArchiveListing
 from day41.core.settings import SettingsStore
 from day41.ui.entry_model import NAME, SIZE
@@ -109,6 +110,27 @@ def test_long_names_are_not_cut_to_the_first_rows_width(window) -> None:  # type
     index = window.model.index(row(window, LONG), NAME)
     needed = window.list_view.fontMetrics().horizontalAdvance(LONG)
     assert window.list_view.visualRect(index).width() > needed
+
+
+def test_one_very_long_name_does_not_widen_every_column(window) -> None:  # type: ignore[no-untyped-def]
+    names = [DiskEntry(n, f"/{n}", False, 1, 0) for n in ("a", "b", "z" * 200)]
+    window.model.set_nodes(names)
+    window.list_view.doItemsLayout()
+    for at in range(3):
+        assert window.list_view.visualRect(window.model.index(at, NAME)).width() <= 400
+
+
+def test_the_current_item_stays_in_sight(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    window.model.set_nodes([DiskEntry(f"{n:03}", f"/{n}", False, 1, 0) for n in range(300)])
+    last = window.model.index(299, NAME)
+    window.view.selectionModel().setCurrentIndex(last, QItemSelectionModel.SelectionFlag.NoUpdate)
+    for action, view in (
+        (window.details_action, window.view),
+        (window.list_action, window.list_view),
+    ):
+        action.trigger()
+        QApplication.processEvents()
+        assert view.viewport().rect().intersects(view.visualRect(last))
 
 
 def test_enter_opens_a_folder_and_dot_dot_goes_up(qtbot, window) -> None:  # type: ignore[no-untyped-def]

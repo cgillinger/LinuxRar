@@ -453,13 +453,13 @@ class _EntryView(_EntryKeys, QTableView):
 
 
 class _NameDelegate(QStyledItemDelegate):
-    """Every name in the list gets the room of the widest one."""
+    """Every name in the list gets the same room, set by the list."""
 
     width = 0
 
     def sizeHint(self, option: QStyleOptionViewItem, index: Index) -> QSize:
         size = super().sizeHint(option, index)
-        return QSize(max(size.width(), self.width), size.height())
+        return QSize(self.width or size.width(), size.height())
 
 
 class _EntryList(_EntryKeys, QListView):
@@ -487,20 +487,30 @@ class _EntryList(_EntryKeys, QListView):
         self.setModelColumn(NAME)
         self.setSelectionModel(selection)
 
+    def reset(self) -> None:
+        self._delegate.width = 0  # other names: measure again
+        super().reset()
+
     def doItemsLayout(self) -> None:
-        # Uniform sizes are taken from the first row, which is often just "..".
+        # Uniform sizes are taken from one row, whichever it is, so all get one width.
+        if not self._delegate.width:  # not at every resize: that is slow with many rows
+            self._delegate.width = self._column_width()
+        super().doItemsLayout()
+
+    def _column_width(self) -> int:
         model = self.model()
         metrics = self.fontMetrics()
         widest = max(
             (
-                metrics.horizontalAdvance(model.index(r, NAME).data())
-                for r in range(model.rowCount())
+                metrics.horizontalAdvance(model.index(row, NAME).data())
+                for row in range(model.rowCount())
             ),
             default=0,
         )
+        if not model.rowCount():
+            return 0
         # The icon and margins; one very long name must not make every column huge.
-        self._delegate.width = min(widest + self.iconSize().width() + 40, LIST_COLUMN_LIMIT)
-        super().doItemsLayout()
+        return min(widest + self.iconSize().width() + 40, LIST_COLUMN_LIMIT)
 
 
 class MainWindow(QMainWindow):
