@@ -282,7 +282,7 @@ class Editing(QObject):
             then(made[0], stored)
 
         title = w.tr("Opening {name}").format(name=node.name)
-        w._start_reading(kind, [Task(title, archive.name, run)], [stored], done)
+        w._start_reading(kind, [Task(title, archive.name, run, target=archive)], [stored], done)
 
     def _show(self, name: str, path: Path) -> None:
         def loaded(content: object) -> None:
@@ -424,7 +424,7 @@ class Editing(QObject):
             return w._backend.create(options, progress, control)
 
         title = w.tr("Updating {name}").format(name=item.archive.name)
-        task = Task(title, item.archive.name, run, item.password)
+        task = Task(title, item.archive.name, run, item.password, item.archive)
         w._start("update", [task], finished)
 
     # Delete, rename, comment, lock
@@ -445,7 +445,7 @@ class Editing(QObject):
         ) -> Report:
             return work(password, progress, control)
 
-        task = Task(f"{title} {archive.name}", archive.name, run, password)
+        task = Task(f"{title} {archive.name}", archive.name, run, password, archive)
         w._start(kind, [task])
 
     def delete(self) -> None:

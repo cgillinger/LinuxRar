@@ -128,6 +128,7 @@ from day41.ui.recovery import (
     VolumeRepairResultDialog,
 )
 from day41.ui.selection import Selector
+from day41.ui.session_password import SessionPassword
 from day41.ui.settings import SettingsDialog
 from day41.ui.tempstore import TempStore
 from day41.ui.viewer import printable
@@ -560,8 +561,8 @@ class MainWindow(QMainWindow):
         self.message: QMessageBox | None = None
         self.context_menu: QMenu | None = None
         self.file_dialog: QFileDialog | None = None
-        self._password: str | None = None  # for the open archive only
-        self._job_archive = ""
+        self.session = SessionPassword(self)  # the password of the open archive
+        self._job_targets: list[Path | None] = []
         self._show_when_done: Path | None = None
         self._quitting = False
         self._license = license_service
@@ -702,6 +703,7 @@ class MainWindow(QMainWindow):
         self.encoding_label.setTextFormat(Qt.TextFormat.PlainText)
         self.encoding_label.hide()
         self.statusBar().addPermanentWidget(self.encoding_label)
+        self.statusBar().addPermanentWidget(self.session.key)
         self.job_button = QPushButton()
         self.job_button.setFlat(True)
         self.job_button.hide()
@@ -720,6 +722,14 @@ class MainWindow(QMainWindow):
     @property
     def in_archive(self) -> bool:
         return bool(self.archive)
+
+    @property
+    def _password(self) -> str | None:
+        return self.session.value
+
+    @_password.setter
+    def _password(self, value: str | None) -> None:
+        self.session.set(value)
 
     def _action(
         self,
@@ -859,6 +869,13 @@ class MainWindow(QMainWindow):
         )
         self.copy_action = QAction(self.tr("Save archive copy as…"), self)
         self.copy_action.triggered.connect(lambda _=False: self.editing.save_copy())
+        self.password_action = add(
+            self.tr("Session &password…"),
+            "dialog-password",
+            sp.SP_DialogOkButton,
+            self.session.ask,
+            "Ctrl+P",
+        )
         self.edit_actions = [
             self.view_action,
             self.delete_action,
@@ -990,6 +1007,7 @@ class MainWindow(QMainWindow):
                 [
                     self.open_action,
                     self.copy_action,
+                    self.password_action,
                     *self.clipboard_actions,
                     self.select_all_action,
                     self.back_action,
@@ -1295,6 +1313,9 @@ class MainWindow(QMainWindow):
         listing, tree, password = result.listing, result.tree, result.password
         if listing is None or tree is None:
             return
+        # Reading the same archive again without a password does not forget it.
+        if password is not None or request.path != self.archive:
+            self._password = password
         self.archive, self.listing, self.tree = request.path, listing, tree
         self._show_encoding()
         if not self.cwd:
@@ -1302,7 +1323,6 @@ class MainWindow(QMainWindow):
         self.folder = tree.root
         self._back.clear()
         self._forward.clear()
-        self._password = password
         self.favorites.opened(self.archive)
         warnings = plain_warnings(
             [w for w in listing.warnings if not (result.missing and "volume is missing" in w)]
@@ -1601,6 +1621,7 @@ class MainWindow(QMainWindow):
         self.flat_action.setEnabled(inside)
         self.filter_action.setEnabled(inside)
         self.info_action.setEnabled(inside)
+        self.password_action.setEnabled(inside)
         self.search.setEnabled(inside)
         self._update_title()
         self._update_comment()
@@ -1903,7 +1924,7 @@ class MainWindow(QMainWindow):
                 )
 
             title = self.tr("Testing archive {name}").format(name=archive.name)
-            return Task(title, archive.name, run)
+            return Task(title, archive.name, run, target=archive)
 
         self._start_reading("test", [task(a) for a in archives], entries)
 
@@ -2027,7 +2048,8 @@ class MainWindow(QMainWindow):
 
     def _start_on(self, kind: str, task: Task, target: Path) -> None:
         """The open archive's password is only ever used on that archive."""
-        if self.in_archive and target == Path(self.archive):
+        task.target = target
+        if self.session.is_open(target):
             self._start_reading(kind, [task], None)
         else:
             self._start(kind, [task])
@@ -2043,7 +2065,7 @@ class MainWindow(QMainWindow):
         """Use the open archive's password, asking first if the files need one."""
         if not tasks or (self.jobs.busy and kind not in QUEUEABLE):
             return
-        if not self.in_archive or self.listing is None:
+        if not self.session.is_open(tasks[0].target) or self.listing is None:
             self._start(kind, tasks, then, show)
             return
         wanted = None if entries is None else set(entries)
@@ -2057,7 +2079,7 @@ class MainWindow(QMainWindow):
 
             def answer(password: str | None) -> None:
                 if password is not None and self.archive == archive:
-                    tasks[0].password = password
+                    tasks[0].password, tasks[0].typed = password, True
                     self._start(kind, tasks, then, show)
 
             self._ask_job_password(os.path.basename(archive), False, answer)
@@ -2082,7 +2104,8 @@ class MainWindow(QMainWindow):
         if self.countdown is not None:
             self.countdown.reject()
         self._then = job.then
-        self._job_archive = job.archive
+        self._job_targets = [task.target for task in job.tasks]
+        self.session.fill(job)
         self._show_when_done = job.show
         if self._run_began is None:
             self._run_began = time.monotonic()
@@ -2172,9 +2195,9 @@ class MainWindow(QMainWindow):
         if self._quitting:
             self.close()
             return
-        if self.in_archive and self.archive == self._job_archive:
-            if outcome.password is not None:
-                self._password = outcome.password
+        if outcome.typed and self.session.is_open(outcome.target):
+            self._password = outcome.password
+        if any(self.session.is_open(target) for target in self._job_targets):
             if outcome.worst in PASSWORD_KINDS or any(
                 e.kind in PASSWORD_KINDS for _, e in outcome.errors
             ):

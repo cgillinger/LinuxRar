@@ -558,7 +558,7 @@ class Flows:
 
             name = options.archive.name
             title = w.tr("Creating archive {name}").format(name=name)
-            return Task(title, name, run, options.password)
+            return Task(title, name, run, options.password, options.archive)
 
         w._start("create", [task(o) for o in jobs])
 
@@ -682,7 +682,7 @@ class Flows:
 
             name = options.archive.name
             title = w.tr("Extracting from {name}").format(name=name)
-            return Task(title, name, run)
+            return Task(title, name, run, target=options.archive)
 
         if not jobs:
             return

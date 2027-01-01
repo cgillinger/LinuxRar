@@ -295,6 +295,9 @@ class FindDialog(QDialog):
         self.error.clear()
         self.names.setFocus()
 
+    def forget_password(self) -> None:
+        self._password = None
+
     def _closed(self) -> None:
         self.stop()
         self._password = None

@@ -67,7 +67,7 @@ Next round:
 - [x] Select by mask, deselect by mask, invert (numpad +, -, *; tested offscreen; menu placement not confirmed against WinRAR)
 - [x] Ctrl+E goes to the archive filter field (our key, not WinRAR's)
 - [x] List view (tested offscreen; not confirmed against WinRAR)
-- [ ] Default password (Ctrl+P) and key icon; saved passwords in the desktop's keyring
+- [x] Default password (Ctrl+P) and key icon (session only, same archive only; keyring not built on purpose)
 - [x] Settings: General, Compression, Paths, File list, Viewer, Security and Integration (content not confirmed against WinRAR; tested offscreen)
 - [ ] Choose and order toolbar buttons, themes, export and import settings
 - [x] Name encoding for old archives (ZIP tested; RAR4 not verified)

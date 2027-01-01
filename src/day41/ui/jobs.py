@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache
+from pathlib import Path
 from typing import Any
 
 import shiboken6
@@ -104,6 +105,8 @@ class Task:
     archive_name: str
     run: Run
     password: str | None = field(default=None, repr=False)
+    target: Path | None = None  # the archive it works on
+    typed: bool = False  # the password was asked for, for this task
 
 
 @dataclass
@@ -118,6 +121,8 @@ class Outcome:
     worst: ErrorKind | None = None
     cancelled: bool = False
     password: str | None = field(default=None, repr=False)  # the last one that worked
+    target: Path | None = None  # where it worked
+    typed: bool = False  # and whether it was asked for
 
     @property
     def ok(self) -> bool:
@@ -447,6 +452,7 @@ class JobController(QObject):
             outcome.worst = result.worst or outcome.worst
             if result.worst not in PASSWORD_KINDS:
                 outcome.password = task.password
+                outcome.target, outcome.typed = task.target, task.typed
         self._queue.pop(0)
         if cancelled:
             outcome.cancelled = True
@@ -464,7 +470,7 @@ class JobController(QObject):
                     self._outcome.cancelled = True
                     self._finish()
             else:
-                task.password = password
+                task.password, task.typed = password, True
                 self._next()
 
         wrong = error.kind is ErrorKind.WRONG_PASSWORD
