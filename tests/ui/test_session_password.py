@@ -87,9 +87,40 @@ def test_relists_when_the_names_are_encrypted(qtbot, backend, window) -> None:  
     assert backend.listed == [SECRET] and window.session.key.isVisible()
 
 
+def test_opening_the_same_archive_again_uses_it(qtbot, backend, window) -> None:  # type: ignore[no-untyped-def]
+    backend.hidden = True
+    with qtbot.waitSignal(window.listing_finished, timeout=5000):
+        window.open_path(window.archive, password=SECRET)
+    with qtbot.waitSignal(window.listing_finished, timeout=5000):
+        window.open_path(window.archive)
+    assert window.password_dialog is None and backend.listed[-1] == SECRET
+
+
+def test_clear_also_forgets_the_copy_in_find(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    enter(qtbot, window, SECRET)
+    window.show_find()
+    find = window.find_dialog
+    find.names.setText("a*")
+    find.start()
+    qtbot.waitUntil(lambda: not find.searching, timeout=5000)
+    assert find.run.options.password == SECRET
+    window.session.clear()
+    assert find.run.options.password is None and find._password is None
+
+
 def test_job_on_the_same_archive_needs_no_prompt(qtbot, backend, window) -> None:  # type: ignore[no-untyped-def]
     enter(qtbot, window, SECRET)
     window.extract_now_action.trigger()
+    done(qtbot, window)
+    assert window.password_dialog is None and backend.calls == [("extract", SECRET)]
+
+
+@pytest.mark.parametrize("how", ["view", "copy"])
+def test_view_and_copy_need_no_prompt(qtbot, backend, window, how: str) -> None:  # type: ignore[no-untyped-def]
+    enter(qtbot, window, SECRET)
+    window.view.setCurrentIndex(window.model.index(window.model.offset, 0))
+    window.view.selectRow(window.model.offset)
+    (window.view_action if how == "view" else window.copy_files_action).trigger()
     done(qtbot, window)
     assert window.password_dialog is None and backend.calls == [("extract", SECRET)]
 
@@ -180,6 +211,6 @@ def test_it_is_written_to_no_file(qtbot, window, tmp_path) -> None:  # type: ign
     window.wait_for_jobs(5)
     files = [p for p in (Path.home(), tmp_path) for p in p.rglob("*") if p.is_file()]
     names = {p.name for p in files}
-    assert "settings.json" in names and len(names) > 3, names
+    assert {"settings.json", "places.json"} <= names, names
     for path in files:
         assert SECRET.encode() not in path.read_bytes(), path

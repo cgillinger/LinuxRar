@@ -1175,6 +1175,8 @@ class MainWindow(QMainWindow):
         text = os.fspath(path)
         if not text.startswith("/"):
             text = os.path.join(os.getcwd(), text)
+        if password is None and self.in_archive and text == self.archive:
+            password = self._password
         request = _Request(text, self._generation, inner, password, activated, history, select)
         if name_encoding is None:  # reading the open archive again keeps its code page
             kept = self.listing is not None and text == self.archive
