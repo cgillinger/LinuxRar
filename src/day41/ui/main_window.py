@@ -1124,6 +1124,13 @@ class MainWindow(QMainWindow):
         """Out of an archive the files are extracted first, then dragged as disk files."""
         if self.in_archive:
             paths = self.clipboard.drag_from_archive()
+            # Extraction took time; a drag that starts after the button was let go
+            # would follow the pointer with nothing to drop it on.
+            if paths and not QApplication.mouseButtons() & Qt.MouseButton.LeftButton:
+                self.status.setText(
+                    self.tr("The files are ready. Hold the mouse button and drag again.")
+                )
+                return
         else:
             paths = [Path(n.path) for n in self._selected() if isinstance(n, DiskEntry)]
         if paths:

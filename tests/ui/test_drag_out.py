@@ -56,6 +56,10 @@ def dragged(monkeypatch: pytest.MonkeyPatch) -> list[tuple[list[Path], object, o
         return action
 
     monkeypatch.setattr(QDrag, "exec", record)
+    # Offscreen nobody holds the mouse; the drag only goes on while the button is held.
+    monkeypatch.setattr(
+        QApplication, "mouseButtons", staticmethod(lambda: Qt.MouseButton.LeftButton)
+    )
     return seen
 
 
@@ -108,3 +112,13 @@ def test_failed_extraction_says_so_and_does_not_drag(qtbot, tmp_path, dragged, f
     assert backend.runs == 1 and not dragged
     assert window.message is not None and "could not be read" in window.message.text()
     assert QApplication.overrideCursor() is None
+
+
+def test_released_button_during_extraction_skips_the_drag(
+    qtbot, tmp_path, dragged, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(QApplication, "mouseButtons", staticmethod(lambda: Qt.MouseButton.NoButton))
+    window = opened(qtbot, tmp_path, Fake())
+    window._drag_out()
+    assert dragged == []
+    assert "drag again" in window.status.text()
