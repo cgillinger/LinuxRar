@@ -251,11 +251,6 @@ def create(
                 outcome = call(real, [], base, names)
             else:
                 walked = {stored_as(item, base, options.path_mode, options.into) for item in items}
-                if options.update_mode is UpdateMode.SKIP_EXISTING:
-                    # What stays as it was in the archive keeps its properties too.
-                    kept = {entry.path for entry in listing.entries}
-                    walked -= kept
-                    records = {n: r for n, r in records.items() if n not in kept}
                 with private_copy(real, control, free, progress, 200) as work:
                     old = (
                         read_extra(engine, work.path, work.stage, secret, control)

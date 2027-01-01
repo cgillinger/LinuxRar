@@ -97,8 +97,7 @@ def test_ask_before_overwrite(qtbot, window, tmp_path, button, ticked, replaced)
     window.message = None
     add(qtbot, window, UpdateMode.ASK)
     qtbot.waitUntil(lambda: window.message is not None, timeout=20000)
-    press(window, "Yes")  # the archive exists
-    qtbot.waitUntil(lambda: "already in" in window.message.text(), timeout=20000)
+    assert "already in" in window.message.text()  # the only question
     assert all(name in window.message.text() for name in OLD)
     assert "added" not in window.message.text()
     press(window, button)
@@ -144,3 +143,25 @@ def test_ask_to_delete_after_extracting(qtbot, window, tmp_path, monkeypatch) ->
     press(window, "Delete")
     qtbot.waitUntil(lambda: moved == [str(tmp_path / "src.rar")], timeout=20000)
     idle(qtbot, window)
+
+
+def test_excluded_files_are_not_asked_about(qtbot, window, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    add(qtbot, window, UpdateMode.ADD_REPLACE)
+    qtbot.waitUntil(lambda: (tmp_path / "src.rar").exists(), timeout=20000)
+    idle(qtbot, window)
+    for name in OLD:
+        (tmp_path / name).write_text("new and longer")
+    window.message = None
+    select(window, "src")
+    window.add_action.trigger()
+    qtbot.waitUntil(lambda: window.add_dialog is not None, timeout=20000)
+    dialog = window.add_dialog
+    dialog.mode.setCurrentIndex(dialog.mode.findData(UpdateMode.ASK.value))
+    dialog.exclude.setText("g.*")
+    dialog.accept()
+    qtbot.waitUntil(lambda: window.message is not None, timeout=20000)
+    assert "src/a.txt" in window.message.text() and "g.txt" not in window.message.text()
+    press(window, "Replace all")
+    idle(qtbot, window)
+    expected = {name: "new and longer" for name in OLD} | {"src/sub/g.txt": "old"}
+    assert contents(tmp_path) == expected

@@ -689,9 +689,6 @@ def start_ask(qtbot, window) -> None:  # type: ignore[no-untyped-def]
     dialog.mode.setCurrentIndex(dialog.mode.findData(UpdateMode.ASK.value))
     dialog.accept()
     qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
-    asked = window.message
-    yes(window)  # the archive exists
-    qtbot.waitUntil(lambda: window.message is not asked, timeout=5000)
 
 
 @pytest.mark.parametrize("answer", ["Cancel", "Choose…"])
@@ -741,3 +738,30 @@ def test_ask_before_overwrite_unreadable(qtbot, window, monkeypatch) -> None:  #
     start_ask(qtbot, window)
     qtbot.wait(100)
     assert "a.rar" in window.message.text() and not calls(window, "create")
+
+
+@pytest.mark.parametrize("mode", [UpdateMode.ASK, UpdateMode.ADD_REPLACE])
+def test_one_question_about_an_existing_archive(qtbot, window, mode) -> None:  # type: ignore[no-untyped-def]
+    asked: list[str] = []
+    real = window._ask
+    window._ask = lambda *args: asked.append(args[0]) or real(*args)
+    (window.disk / "sub").mkdir()
+    (window.disk / "sub" / "deep.txt").write_text("x")
+    load(qtbot, window, window.disk)
+    select(window, "sub")
+    window.add_action.trigger()
+    qtbot.waitUntil(lambda: window.add_dialog is not None, timeout=5000)
+    dialog = window.add_dialog
+    dialog.name.set_path(str(window.disk / "a.rar"))
+    dialog.mode.setCurrentIndex(dialog.mode.findData(mode.value))
+    dialog.accept()
+    qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
+    if mode is UpdateMode.ASK:
+        assert "already in" in window.message.text() and not asked
+        press(window, "Skip all")
+    else:
+        assert "already exists" in window.message.text() and asked == ["Archive exists"]
+        yes(window)
+    qtbot.waitUntil(lambda: bool(calls(window, "create")), timeout=5000)
+    settle(qtbot, window)
+    assert len(calls(window, "create")) == 1 and len(asked) == (mode is UpdateMode.ADD_REPLACE)

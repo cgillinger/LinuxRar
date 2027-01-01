@@ -7,6 +7,7 @@ import re
 import stat
 from collections.abc import Callable, Sequence
 from dataclasses import replace
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -108,6 +109,13 @@ def clashes(options: CreateOptions, listing: ArchiveListing) -> list[tuple[str, 
     found = []
     for path in sources.items:
         if os.path.isdir(path) and not os.path.islink(path):
+            continue
+        # Only masks that name files are applied here; the engine reads the others.
+        if any(
+            fnmatchcase(os.path.basename(path), mask)
+            for mask in options.exclude
+            if "/" not in mask and "[" not in mask
+        ):
             continue
         name = stored_as(path, sources.base, options.path_mode, options.into)
         if name in present:
@@ -329,7 +337,9 @@ class Flows:
                         abandoned,
                     )
 
-                if not taken:
+                # "Ask before overwrite" has its own question about what is there.
+                asks = all(job.update_mode is UpdateMode.ASK for job in jobs)
+                if not taken or (asks and all(takes_files(name) for name in taken)):
                     go()
                 elif all(takes_files(name) for name in taken):
                     self.confirm_existing(taken[0], go, abandoned)
@@ -388,6 +398,9 @@ class Flows:
                     job.password, job.encrypt_names = secret, True
                 if existing:
                     self._ask_overwrite(job.archive.name, existing, decided, give_up)
+                elif job.exclude:
+                    # Were a mask misread here, nothing must be replaced unasked.
+                    decided(UpdateMode.SKIP_EXISTING)
                 else:
                     decided(UpdateMode.ADD_REPLACE)
                 return

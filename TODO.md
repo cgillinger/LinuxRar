@@ -110,6 +110,9 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
   against a hand-built header only, since rar 7.30 cannot write RAR4.
 - The warning about an old `rar` checks `rar` only; an old `unrar` beside a current
   `rar` gets no warning.
+- “Ask before overwrite” applies only exclude masks without “/” and “[” to its list of
+  existing files; folder masks and the date filters are not applied, so the list can name
+  files that the engine then leaves out.
 
 ## Other formats
 - Not possible yet: volumes for ZIP and 7z, changing 7z and TAR, ACE (pass G).
