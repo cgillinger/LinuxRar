@@ -223,7 +223,19 @@ def test_reading_here_finds_what_the_worker_finds(
             result += [search.hits, search.summary]
         return result
 
-    quick = everything()
+    asked: set[str] = set()
+    real = backend.list_archive
+
+    def noted(archive: Path, password: str | None = None) -> ArchiveListing:
+        asked.add(archive.name)
+        return real(archive, password)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(backend, "list_archive", noted)
+        quick = everything()
+    assert not asked & {"a.log.gz", "b.LOG.BZ2", "c.log.xz", "two.gz", "no.gz", "d.log.zst"}
+    assert {"cut.gz", "empty.gz", "hidden-tar.gz", "zip.gz"} <= asked
+    assert (str(place / "cut.gz"), Skip.DAMAGED) in search.summary.skipped
     read = []
     monkeypatch.setattr(quickread, "inner_name", lambda name: read.append(name))
     assert everything() == quick
