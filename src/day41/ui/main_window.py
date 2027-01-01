@@ -29,6 +29,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QAction,
+    QActionGroup,
     QCloseEvent,
     QDesktopServices,
     QDrag,
@@ -67,8 +68,10 @@ from PySide6.QtWidgets import (
 
 from day41 import __version__
 from day41.backends.base import ArchiveBackend, Capability
+from day41.backends.router import Backends
 from day41.core import volumes
 from day41.core.disk import DiskEntry, list_folder
+from day41.core.encodings import NAME_ENCODINGS
 from day41.core.formats import RAR, is_document
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
@@ -211,6 +214,7 @@ class _Request:
     activated: DiskEntry | None = None  # set when a file in the list was opened
     history: str = "push"
     select: str = ""
+    name_encoding: str = ""
 
 
 @dataclass
@@ -242,20 +246,26 @@ def _find_file(path: str) -> tuple[str, str]:
 
 
 def _list_set(
-    backend: ArchiveBackend, path: Path, password: str | None
+    backend: ArchiveBackend, path: Path, password: str | None, encoding: str = ""
 ) -> tuple[Path, ArchiveListing, str]:
     """List ``path``, from the first volume of its set if that is there. Also the
     name of a volume that is lacking, or ""."""
     start = volumes.first(path)
+
+    def read(found: Path) -> ArchiveListing:
+        if isinstance(backend, Backends):  # "" too: it overrides an earlier choice
+            return backend.list_archive(found, password, name_encoding=encoding)
+        return backend.list_archive(found, password)
+
     listing = None
     if start != path:
         try:
-            listing = backend.list_archive(start, password)
+            listing = read(start)
         except ArchiveError as error:
             if error.kind in PASSWORD_KINDS:
                 raise
     if listing is None:
-        start, listing = path, backend.list_archive(path, password)
+        start, listing = path, read(path)
     reported = any("volume is missing" in w for w in listing.warnings)
     missing = volumes.missing_for(start, reported) if listing.volume else ""
     return start, listing, missing
@@ -278,7 +288,7 @@ def _run_job(backend: ArchiveBackend, lister: Lister, request: _Request, signals
         elif stat.S_ISREG(mode) and backend.can_open(Path(request.path)):
             with gc_paused():
                 start, result.listing, result.missing = _list_set(
-                    backend, Path(request.path), password
+                    backend, Path(request.path), password, request.name_encoding
                 )
                 result.redirected = start != Path(request.path)
                 request.path = str(start)
@@ -580,6 +590,10 @@ class MainWindow(QMainWindow):
         self.totals.setTextFormat(Qt.TextFormat.PlainText)
         self.statusBar().addWidget(self.status, 1)
         self.statusBar().addPermanentWidget(self.totals)
+        self.encoding_label = QLabel()
+        self.encoding_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.encoding_label.hide()
+        self.statusBar().addPermanentWidget(self.encoding_label)
         self.job_button = QPushButton()
         self.job_button.setFlat(True)
         self.job_button.hide()
@@ -838,7 +852,12 @@ class MainWindow(QMainWindow):
             (self.tr("&Help"), [self.engine_action, self.import_action, about]),
         )
         for title, actions in menus:
-            self.menuBar().addMenu(title).addActions(actions)
+            made = self.menuBar().addMenu(title)
+            made.addActions(actions)
+            if self.settings_action in actions:
+                self.encoding_menu = self._make_encoding_menu()
+                self.encoding_menu.setEnabled(False)  # until an archive is open
+                made.insertMenu(self.settings_action, self.encoding_menu)
         toolbar = QToolBar(self.tr("Main toolbar"))
         toolbar.setIconSize(QSize(48, 48))
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
@@ -861,8 +880,58 @@ class MainWindow(QMainWindow):
     def can(self) -> Capability:
         """What can be done here: formats differ, so an open archive decides."""
         if self.listing is not None:
-            return self._backend.abilities(self.listing.format_name)
+            can = self._backend.abilities(self.listing.format_name)
+            # Editing reads the names as stored and could hit another entry (ADR 0013).
+            return can & ~Capability.EDIT if self.listing.name_encoding else can
         return self._backend.capabilities
+
+    # Name encoding
+
+    def _make_encoding_menu(self) -> QMenu:
+        menu = QMenu(self.tr("Name encoding"), self)
+        self.encoding_group = QActionGroup(self)
+        labels = [
+            ("", self.tr("As stored (UTF-8)")),
+            ("CP437", self.tr("CP437 (DOS, US)")),
+            ("CP850", self.tr("CP850 (DOS, Western Europe)")),
+            ("CP852", self.tr("CP852 (DOS, Central Europe)")),
+            ("CP866", self.tr("CP866 (DOS, Cyrillic)")),
+        ]
+        plain = {"CP1250": "Windows-1250", "CP1251": "Windows-1251", "CP1252": "Windows-1252"}
+        plain |= {"SHIFT_JIS": "Shift_JIS", "BIG5": "Big5"}
+        listed = {code for code, _ in labels}
+        labels += [(c, plain.get(c, c)) for c in NAME_ENCODINGS if c not in listed]
+        for code, label in labels:
+            action = menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(not code)
+            action.setData(code)
+            self.encoding_group.addAction(action)
+        self.encoding_group.triggered.connect(lambda a: self.read_names_as(a.data()))
+        return menu
+
+    def read_names_as(self, encoding: str) -> None:
+        """List the open archive again, with its names read in this code page."""
+        self._check_encoding()  # the mark moves when the new list is shown
+        if self.in_archive:
+            self.open_path(self.archive, password=self._password, name_encoding=encoding)
+
+    def _check_encoding(self) -> str:
+        current = self.listing.name_encoding if self.listing is not None else ""
+        for action in self.encoding_group.actions():
+            action.setChecked(action.data() == current)
+        return current
+
+    def _show_encoding(self) -> None:
+        """After the open archive changed: tell the backend, the menu and the status bar."""
+        current = self._check_encoding()
+        if isinstance(self._backend, Backends):
+            self._backend.read_names_as(Path(self.archive) if self.archive else None, current)
+        self.encoding_menu.setEnabled(self.in_archive and isinstance(self._backend, Backends))
+        self.encoding_label.setText(
+            self.tr("Names read as {encoding}").format(encoding=current) if current else ""
+        )
+        self.encoding_label.setVisible(bool(current))
 
     # Loading
 
@@ -875,6 +944,7 @@ class MainWindow(QMainWindow):
         activated: DiskEntry | None = None,
         history: str = "push",
         select: str = "",
+        name_encoding: str | None = None,
     ) -> None:
         """Open a folder or an archive. What it is gets decided in the worker."""
         self._generation += 1
@@ -884,6 +954,10 @@ class MainWindow(QMainWindow):
         if not text.startswith("/"):
             text = os.path.join(os.getcwd(), text)
         request = _Request(text, self._generation, inner, password, activated, history, select)
+        if name_encoding is None:  # reading the open archive again keeps its code page
+            kept = self.listing is not None and text == self.archive
+            name_encoding = self.listing.name_encoding if kept and self.listing else ""
+        request.name_encoding = name_encoding
         name = os.path.basename(text) or text
         self.status.setText(self.tr("Reading {name}…").format(name=escape_text(name)))
         thread = threading.Thread(
@@ -1000,6 +1074,7 @@ class MainWindow(QMainWindow):
         elif request.path != self.cwd:
             self._record(request, self.cwd)
         self.archive, self.listing, self.tree = "", None, ArchiveTree()
+        self._show_encoding()
         self._password = None
         self.folder = self.tree.root
         self.cwd, self._disk = request.path, entries
@@ -1017,6 +1092,7 @@ class MainWindow(QMainWindow):
         if listing is None or tree is None:
             return
         self.archive, self.listing, self.tree = request.path, listing, tree
+        self._show_encoding()
         if not self.cwd:
             self.cwd = os.path.dirname(request.path)
         self.folder = tree.root
@@ -1029,6 +1105,12 @@ class MainWindow(QMainWindow):
         if result.missing:
             text = self.tr("{name} is missing, so the list is incomplete.")
             warnings.insert(0, text.format(name=escape_text(result.missing)))
+        if listing.names_not_utf8 and not listing.name_encoding:
+            warnings.append(
+                self.tr(
+                    "Some names are not UTF-8; choose Options → Name encoding if they look wrong."
+                )
+            )
         if result.redirected:
             text = self.tr("Opened from {name}, the first volume.")
             warnings.insert(0, text.format(name=escape_text(os.path.basename(request.path))))
@@ -1061,8 +1143,12 @@ class MainWindow(QMainWindow):
             return
         name = escape_text(os.path.basename(request.path))
         offer = error.kind in _DAMAGE and ARCHIVE_NAME.search(request.path) is not None
+        message = error_text(error.kind)
+        if error.kind is ErrorKind.ENCODING and request.name_encoding:
+            text = self.tr("The names cannot be read as {encoding}.")
+            message = text.format(encoding=request.name_encoding)
         self._set_notice(
-            f"{name}: {error_text(error.kind)}",
+            f"{name}: {message}",
             escape_text(error.detail[:500]),
             repair=Path(request.path) if offer else None,
         )
@@ -1081,7 +1167,11 @@ class MainWindow(QMainWindow):
                 return
             if result == QDialog.DialogCode.Accepted:
                 self.open_path(
-                    request.path, inner=request.inner, password=password, select=request.select
+                    request.path,
+                    inner=request.inner,
+                    password=password,
+                    select=request.select,
+                    name_encoding=request.name_encoding,
                 )
             else:
                 self._fall_back(request)

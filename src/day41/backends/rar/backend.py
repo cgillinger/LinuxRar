@@ -21,6 +21,7 @@ from day41.backends.rar.listing import ESCAPE, ListingParser, ParsedListing
 from day41.backends.rar.member import COMMENT_LIMIT
 from day41.backends.rar.sandbox import run
 from day41.backends.shared.stage import free_space
+from day41.core import volumes
 from day41.core.formats import RAR, Format
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
@@ -156,6 +157,7 @@ class RarBackend:
         password: str | None = None,
         *,
         cancel: threading.Event | None = None,
+        name_encoding: str = "",  # RAR5 names are UTF-8; RAR4 goes elsewhere (ADR 0013)
     ) -> ArchiveListing:
         """Blocking. A volume set is listed one volume at a time."""
         secret = check_password(password)
@@ -212,6 +214,8 @@ class RarBackend:
             comment=self._comment(engine, path, secret, cancel) if parsed.has_comment else "",
             warnings=warnings,
             damaged=damaged,
+            names_not_utf8=volumes.is_rar4(path)
+            and any("\udc80" <= char <= "\udcff" for e in entries for char in e.path),
         )
 
     def _comment(

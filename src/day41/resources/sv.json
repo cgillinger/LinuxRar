@@ -482,5 +482,14 @@
   "Replace all": "Ersätt alla",
   "Skip all": "Hoppa över alla",
   "Choose…": "Välj…",
-  "Files to replace": "Filer att ersätta"
+  "Files to replace": "Filer att ersätta",
+  "Name encoding": "Teckenkodning för namn",
+  "As stored (UTF-8)": "Som lagrat (UTF-8)",
+  "CP437 (DOS, US)": "CP437 (DOS, USA)",
+  "CP850 (DOS, Western Europe)": "CP850 (DOS, Västeuropa)",
+  "CP852 (DOS, Central Europe)": "CP852 (DOS, Centraleuropa)",
+  "CP866 (DOS, Cyrillic)": "CP866 (DOS, kyrilliska)",
+  "Names read as {encoding}": "Namnen läses som {encoding}",
+  "The names cannot be read as {encoding}.": "Namnen kan inte läsas som {encoding}.",
+  "Some names are not UTF-8; choose Options → Name encoding if they look wrong.": "Vissa namn är inte UTF-8. Välj Inställningar → Teckenkodning för namn om de ser fel ut."
 }

@@ -68,8 +68,12 @@ class ArchiveBackend(Protocol):
         """Decide from file content, not from the extension."""
         ...
 
-    def list_archive(self, archive: Path, password: str | None = None) -> ArchiveListing:
-        """Blocking. Call from a worker thread. Raises ``ArchiveError``."""
+    def list_archive(
+        self, archive: Path, password: str | None = None, *, name_encoding: str = ""
+    ) -> ArchiveListing:
+        """Blocking. Call from a worker thread. Raises ``ArchiveError``.
+
+        ``name_encoding`` is for names that are not stored as Unicode (ADR 0013)."""
         ...
 
     # The operations below block too. They raise ``ArchiveError`` when the job as a

@@ -105,6 +105,15 @@ def missing_for(path: Path, reported: bool) -> str:
     return absent.name
 
 
+def is_rar4(path: Path) -> bool:
+    """Blocking. The old RAR format, which stores names in the code page of DOS."""
+    try:
+        with path.open("rb") as stream:
+            return stream.read(len(_RAR4)) == _RAR4
+    except OSError:
+        return False
+
+
 def is_volume(path: Path) -> bool | None:
     """Blocking. From the main header; ``None`` if it cannot be told (not a RAR file,
     or encrypted headers)."""

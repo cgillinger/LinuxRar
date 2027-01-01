@@ -326,6 +326,7 @@ class SevenZipBackend(NoRecovery):
         password: str | None = None,
         *,
         cancel: threading.Event | None = None,
+        name_encoding: str = "",  # 7z and ARJ names are left as 7z reads them
     ) -> ArchiveListing:
         path, read = self._place(archive)
         arguments = ["l", "-slt", "-spd", "-sccUTF-8"]

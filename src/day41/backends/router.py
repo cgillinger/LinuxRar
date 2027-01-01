@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
+from dataclasses import replace
 from functools import reduce
 from operator import or_
 from pathlib import Path
 
 from day41.backends.base import ArchiveBackend, Capability
-from day41.core import formats
+from day41.core import formats, volumes
 from day41.core.formats import Format
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
@@ -32,6 +34,7 @@ class Backends:
         self._rar = rar
         self._all: Sequence[ArchiveBackend] = (rar, *others)
         self._by_format: dict[str, ArchiveBackend] = {}
+        self._named: tuple[str, str] = ("", "")  # the open archive and its code page
 
     @property
     def capabilities(self) -> Capability:
@@ -59,9 +62,32 @@ class Backends:
     def can_open(self, archive: Path) -> bool:
         return any(backend.can_open(archive) for backend in self._all)
 
-    def list_archive(self, archive: Path, password: str | None = None) -> ArchiveListing:
-        backend = self._for(archive)
-        listing = backend.list_archive(archive, password)
+    def read_names_as(self, archive: Path | None, encoding: str = "") -> None:
+        """The code page of the open archive. Listing and extracting it use this."""
+        self._named = (os.path.abspath(archive) if archive else "", encoding)
+
+    def _encoding(self, archive: Path) -> str:
+        named, encoding = self._named
+        return encoding if os.path.abspath(archive) == named else ""
+
+    def _reading(self, archive: Path, encoding: str) -> ArchiveBackend:
+        """``_for``, except that rar cannot be told the code page of RAR4 names."""
+        if not encoding or not volumes.is_rar4(archive):
+            return self._for(archive)
+        if volumes.is_volume(archive):
+            raise ArchiveError(ErrorKind.ENCODING, "not possible for a RAR 4 volume set")
+        return next(b for b in self._all if getattr(b, "reads_rar4", False))
+
+    def list_archive(
+        self, archive: Path, password: str | None = None, *, name_encoding: str | None = None
+    ) -> ArchiveListing:
+        """``name_encoding`` None: what ``read_names_as`` said about this archive."""
+        encoding = self._encoding(archive) if name_encoding is None else name_encoding
+        backend = self._reading(archive, encoding)
+        if encoding:
+            listing = backend.list_archive(archive, password, name_encoding=encoding)
+        else:
+            listing = backend.list_archive(archive, password)
         self._by_format[listing.format_name] = backend
         return listing
 
@@ -84,7 +110,11 @@ class Backends:
         control: JobControl,
         on_conflict: ConflictCallback,
     ) -> Report:
-        return self._for(options.archive).extract(options, progress, control, on_conflict)
+        encoding = options.name_encoding or self._encoding(options.archive)
+        if encoding:
+            options = replace(options, name_encoding=encoding)
+        backend = self._reading(options.archive, encoding)
+        return backend.extract(options, progress, control, on_conflict)
 
     def test(
         self,
