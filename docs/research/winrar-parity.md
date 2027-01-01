@@ -71,7 +71,7 @@ Next round:
 - [x] List view (tested offscreen; not confirmed against WinRAR)
 - [x] Default password (Ctrl+P) and key icon (session only, same archive only; keyring not built on purpose)
 - [x] Settings: General, Compression, Paths, File list, Viewer, Security and Integration (content not confirmed against WinRAR; tested offscreen)
-- [ ] Choose and order toolbar buttons, themes, export and import settings
+- [x] Choose and order toolbar buttons, themes, export and import settings (toolbar buttons, themes, export/import; tested offscreen)
 - [x] Name encoding for old archives (ZIP tested; RAR4 not verified)
 - [x] Help topics, F1 (written by us, not WinRAR's help; tested offscreen, not tried by hand)
 - [x] Error log (content not confirmed against WinRAR; tested offscreen)

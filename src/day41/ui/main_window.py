@@ -132,8 +132,9 @@ from day41.ui.recovery import (
 from day41.ui.scan import scan_archives
 from day41.ui.selection import Selector
 from day41.ui.session_password import SessionPassword
-from day41.ui.settings import SettingsDialog
+from day41.ui.settings import SettingsDialog, transfer_actions
 from day41.ui.tempstore import TempStore
+from day41.ui.toolbar import ToolbarLayout
 from day41.ui.viewer import printable
 from day41.ui.wizard import show_wizard
 
@@ -1063,6 +1064,7 @@ class MainWindow(QMainWindow):
                     self.up_action,
                     self.navigation.disk_action,
                     self.navigation.root_action,
+                    *transfer_actions(self),
                     quit_action,
                 ],
             ),
@@ -1116,24 +1118,12 @@ class MainWindow(QMainWindow):
         # Those with a shortcut that works only while the list has focus.
         self.list_view.addActions(self.view.actions())
         toolbar = QToolBar(self.tr("Main toolbar"))
-        toolbar.setIconSize(QSize(48, 48))
-        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
         self.toolbar = toolbar
-        toolbar.addActions(
-            [
-                self.add_action,
-                self.extract_action,
-                self.test_action,
-                self.view_action,
-                self.delete_action,
-                self.find_action,
-                self.wizard_action,
-                self.info_action,
-            ]
-        )
-        self.repair_separator = toolbar.addSeparator()
-        toolbar.addAction(self.repair_action)
         self.addToolBar(toolbar)
+        self.repair_separator = QAction(self)
+        self.repair_separator.setSeparator(True)
+        self.toolbar_layout = ToolbarLayout(self)
+        self.toolbar_layout.apply()
 
     def _active_view(self) -> _EntryView | _EntryList:
         return self.list_view if self.list_action.isChecked() else self.view
