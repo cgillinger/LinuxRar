@@ -25,7 +25,7 @@ version = { attr = "day41.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-day41 = ["resources/*.svg", "resources/icons/*.svg", "resources/sv.json", "resources/eff_large_wordlist.txt"]
+day41 = ["resources/*.svg", "resources/icons/*.svg", "resources/sv.json", "resources/eff_large_wordlist.txt", "resources/help/*/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

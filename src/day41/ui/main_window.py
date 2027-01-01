@@ -92,6 +92,7 @@ from day41.core.settings import SettingsStore
 from day41.core.tree import ArchiveTree, Folder, Node
 from day41.license.api import EVALUATION_DAYS, LicenseService, LicenseState
 from day41.ui import attention
+from day41.ui import help as help_topics
 from day41.ui.add_dialog import AddDialog
 from day41.ui.clipboard import Clipboard, file_data
 from day41.ui.dialogs import ExtractDialog, default_name
@@ -1014,7 +1015,10 @@ class MainWindow(QMainWindow):
             ),
             (self.tr("Favorite&s"), []),  # filled by self.favorites
             (self.tr("Optio&ns"), [self.hidden_action, self.settings_action]),
-            (self.tr("&Help"), [self.engine_action, self.import_action, about]),
+            (
+                self.tr("&Help"),
+                [help_topics.action(self), self.engine_action, self.import_action, about],
+            ),
         )
         for title, actions in menus:
             made = self.menuBar().addMenu(title)

@@ -5,6 +5,7 @@
 ### Added
 
 - The Add dialog's Time tab filters files by age or date, chooses which times are stored, and keeps or sets the archive time.
+- Help → Help topics (F1) explains Day 41 in English and Swedish.
 
 ## 0.9.0 – 2027-01-01
 
