@@ -721,6 +721,22 @@ def test_7z_unpacking_past_a_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         assert os.listdir(tmp_path / "out") == []
 
 
+def _running(program: Path) -> bool:
+    """Whether a process whose command line names ``program`` exists. Read from /proc,
+    since a minimal container has no pgrep."""
+    wanted = str(program).encode()
+    for entry in os.scandir("/proc"):
+        if not entry.name.isdigit():
+            continue
+        try:
+            command = Path(entry.path, "cmdline").read_bytes()
+        except OSError:
+            continue
+        if wanted in command:
+            return True
+    return False
+
+
 @pytest.mark.parametrize("limit", ["bytes", "files"])
 def test_7z_is_stopped_while_it_writes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, limit: str
@@ -744,5 +760,5 @@ def test_7z_is_stopped_while_it_writes(
         unpack(backend, archive, tmp_path / "out")
     assert caught.value.kind is ErrorKind.LIMIT
     assert time.monotonic() - started < 5
-    assert subprocess.run(["pgrep", "-f", str(fake)], capture_output=True).returncode == 1
+    assert not _running(fake)
     assert os.listdir(tmp_path / "out") == []
