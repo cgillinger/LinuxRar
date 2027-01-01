@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QApplication
 from test_commands import Fake
 
@@ -63,6 +63,9 @@ def entry(window: MainWindow, column: int):  # type: ignore[no-untyped-def]
 def test_columns_are_chosen_and_remembered(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
     window = start(qtbot, folder)
     assert hidden(window) == [PACKED, CHECKSUM]
+    window.view.horizontalHeader().customContextMenuRequested.emit(QPoint(5, 5))
+    assert window.columns.menu is not None and window.columns.menu.isVisible()
+    window.columns.menu.close()
     assert not entry(window, NAME).isEnabled()
     assert not entry(window, PACKED).isEnabled()  # not a disk column
     entry(window, TYPE).trigger()
@@ -121,14 +124,41 @@ def test_flat_view_lists_every_file_with_its_path(qtbot, folder) -> None:  # typ
     window.wait_for_jobs(5)
 
 
-def test_add_from_flat_view_lands_in_the_root(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
+def test_add_from_flat_view_lands_in_the_root(qtbot, folder, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, folder)
+    into: list[str] = []
+    monkeypatch.setattr(window.flows, "paste_into_archive", lambda _, to: into.append(to))
+    opened(qtbot, window, folder / "x.rar", inner="sub")
+    window._add_dropped([folder / "new.txt"])
+    window.flat_action.trigger()
+    window._add_dropped([folder / "new.txt"])  # as Paste does, into the current folder
+    assert into == ["sub", ""] and window.flows._base() == ""
+    opened(qtbot, window, folder / "x.rar", inner="sub")  # asked for a folder
+    window._add_dropped([folder / "new.txt"])
+    assert into[-1] == ""
+    window.wait_for_jobs(5)
+
+
+def test_rename_checks_the_folder_the_file_is_in(qtbot, folder, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     SettingsStore().save({"flat_view": True})
     window = start(qtbot, folder / "x.rar")
-    window.flows.add_to_open_archive([str(folder / "new.txt")])
-    dialog = window.add_dialog
-    assert dialog is not None and window.folder is window.tree.root
-    assert window.flows._base() == ""
-    dialog.reject()
+    edits: list[str] = []
+    told: list[str] = []
+    monkeypatch.setattr(window.editing, "_edit", lambda kind, *_: edits.append(kind))
+    monkeypatch.setattr(window, "_tell", lambda _, text, *a: told.append(text))
+
+    def rename(path: str, new: str) -> None:
+        window.view.selectRow(window.model.row_of(path))
+        window.editing.rename()
+        dialog = window.editing.name_dialog
+        assert dialog is not None
+        dialog.edit.setText(new)
+        dialog.accept()
+
+    rename("sub/deep/low.txt", "top.txt")  # taken in the root and in sub, not here
+    assert edits == ["rename"] and told == []
+    rename("sub/top.txt", "deep")  # a real neighbour
+    assert edits == ["rename"] and told == ["That name is already taken."]
     window.wait_for_jobs(5)
 
 
@@ -151,6 +181,7 @@ def test_flat_view_keeps_through_filter_and_relists(qtbot, folder) -> None:  # t
     with qtbot.waitSignal(window.listing_finished, timeout=5000):
         window.read_names_as("CP437")
     assert names(window) == FLAT
+    window.wait_for_jobs(5)  # _relist does nothing while a listing thread lives
     with qtbot.waitSignal(window.listing_finished, timeout=5000):
         window._relist()  # after a job
     assert names(window) == FLAT
@@ -164,6 +195,7 @@ def test_flat_view_keeps_through_filter_and_relists(qtbot, folder) -> None:  # t
 def test_toggled_while_a_listing_is_on_its_way(qtbot, folder, before) -> None:  # type: ignore[no-untyped-def]
     SettingsStore().save({"flat_view": before})
     window = start(qtbot, folder / "x.rar")
+    window.wait_for_jobs(5)
     with qtbot.waitSignal(window.listing_finished, timeout=5000):
         window._relist()
         window.flat_action.trigger()
@@ -202,9 +234,11 @@ def test_ctrl_e_goes_to_the_filter_field(qtbot, folder) -> None:  # type: ignore
     window.activateWindow()
     window.search.setText("low")
     window.view.setFocus()
-    qtbot.keyClick(window.view, Qt.Key.Key_E, Qt.KeyboardModifier.ControlModifier)
-    assert QApplication.focusWidget() is window.search
-    assert window.search.selectedText() == "low"
-    # QTest keeps Ctrl "held" after a shortcut, which would change how later tests select.
-    qtbot.keyClick(window.search, Qt.Key.Key_Shift)
+    try:
+        qtbot.keyClick(window.view, Qt.Key.Key_E, Qt.KeyboardModifier.ControlModifier)
+        assert QApplication.focusWidget() is window.search
+        assert window.search.selectedText() == "low"
+    finally:
+        # QTest keeps Ctrl "held" after a shortcut, which would change how later tests select.
+        qtbot.keyClick(window.search, Qt.Key.Key_Shift)
     window.wait_for_jobs(5)

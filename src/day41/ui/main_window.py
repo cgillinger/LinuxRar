@@ -1058,16 +1058,10 @@ class MainWindow(QMainWindow):
         dialog.open()
 
     def _save_hidden(self, shown: bool) -> None:
-        self._save_view("show_hidden", shown)
-
-    def _save_view(self, key: str, value: bool) -> None:
         try:
-            SettingsStore().save({key: value})
+            SettingsStore().save({"show_hidden": shown})
         except OSError:
-            self._settings_not_saved()
-
-    def _settings_not_saved(self) -> None:
-        self._tell(self.tr("Settings"), self.tr("The settings could not be saved."))
+            self._tell(self.tr("Settings"), self.tr("The settings could not be saved."))
 
     def set_exact_sizes(self, exact: bool) -> None:
         self.model.set_exact_sizes(exact)
@@ -1500,6 +1494,15 @@ class MainWindow(QMainWindow):
     def _toggle_hidden(self) -> None:
         if not self.in_archive and self.cwd:
             self._show_folder()
+
+    def _save_view(self, key: str, value: bool) -> None:
+        try:
+            SettingsStore().save({key: value})
+        except OSError:
+            self._settings_not_saved()
+
+    def _settings_not_saved(self) -> None:
+        self._tell(self.tr("Settings"), self.tr("The settings could not be saved."))
 
     @property
     def flat(self) -> bool:
