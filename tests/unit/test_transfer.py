@@ -86,7 +86,7 @@ def test_a_password_never_leaves(tmp_path: Path, config: Path) -> None:
     assert "hunter2" not in text
     assert "rarreg" not in text
     assert "password" not in text
-    assert set(json.loads(text)["settings"]) == set(DEFAULTS)
+    assert set(json.loads(text)["settings"]) == set(DEFAULTS) - transfer.HISTORY_KEYS
 
 
 @pytest.mark.parametrize(
