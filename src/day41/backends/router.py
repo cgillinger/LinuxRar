@@ -45,6 +45,9 @@ class Backends:
         found = {kind for backend in self._all for kind in backend.creatable}
         return tuple(kind for kind in formats.CREATABLE if kind in found)
 
+    def outdated_engine(self) -> tuple[int, int] | None:
+        return self._rar.outdated_engine()
+
     def _for(self, archive: Path) -> ArchiveBackend:
         return next((b for b in self._all if b.can_open(archive)), self._rar)
 

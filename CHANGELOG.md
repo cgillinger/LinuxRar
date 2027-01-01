@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Day 41 now warns at start when the installed `rar` is older than 7.30, which fixes a security problem.
+
 ## 0.5.0 – 2027-01-01
 
 - Find (F3): search for files by name, text or hex, in folders and in archives. F3 used to jump to the filter field, which is still there.

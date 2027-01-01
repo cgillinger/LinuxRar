@@ -20,6 +20,9 @@ def _only_rar() -> ArchiveError:
 
 
 class NoRecovery:
+    def outdated_engine(self) -> tuple[int, int] | None:
+        return None  # only the rar engine is version checked
+
     def repair(
         self, options: RepairOptions, progress: ProgressCallback, control: JobControl
     ) -> RepairReport:

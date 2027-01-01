@@ -83,6 +83,25 @@ def test_open(qtbot, launch, folder) -> None:  # type: ignore[no-untyped-def]
     assert window.isVisible() and window.notice.isHidden()
 
 
+@pytest.mark.parametrize(("version", "told"), [((7, 1), "rar 7.01 is installed"), (None, None)])
+def test_outdated_engine(qtbot, launch, backend, folder, version, told) -> None:  # type: ignore[no-untyped-def]
+    asked = []
+
+    def outdated_engine() -> tuple[int, int] | None:
+        asked.append(True)
+        return version
+
+    backend.outdated_engine = outdated_engine
+    window = launch(None, folder / "a.rar")
+    qtbot.waitUntil(lambda: bool(asked) and window.archive == str(folder / "a.rar"))
+    if told:
+        qtbot.waitUntil(lambda: not window.notice.isHidden())
+        assert told in window.notice_label.text()
+    else:
+        qtbot.wait(100)  # for the answer to reach the window
+        assert window.notice.isHidden()
+
+
 @pytest.mark.parametrize("action", [Action.EXTRACT_HERE, Action.EXTRACT_TO_FOLDER])
 def test_extract_without_questions(qtbot, launch, backend, folder, action) -> None:  # type: ignore[no-untyped-def]
     # Day 50 without a key: extracting still works.

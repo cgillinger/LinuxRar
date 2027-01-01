@@ -1,4 +1,5 @@
 {
+  "rar {version} is installed. Version 7.30 or later fixes a security problem where files could be written outside the destination folder; please update RAR.": "rar {version} är installerat. Version 7.30 eller senare rättar ett säkerhetsfel där filer kunde skrivas utanför målmappen. Uppdatera RAR.",
   "Archive format:": "Arkivformat:",
   "{format} archives (*{suffix})": "{format}-arkiv (*{suffix})",
   "The size of the file inside is only known once it is extracted.": "Storleken på filen i arkivet blir känd först när den packas upp.",

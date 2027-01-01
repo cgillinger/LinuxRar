@@ -101,6 +101,13 @@ class RarBackend:
         edit = Capability.EDIT | Capability.LOCK
         return reading | writing | Capability.REPAIR | Capability.RECOVERY_VOLUMES | edit
 
+    def outdated_engine(self) -> tuple[int, int] | None:
+        try:
+            engine = self.engine
+        except ArchiveError:
+            return None
+        return engine.version if engine.outdated else None
+
     def abilities(self, format_name: str) -> Capability:
         return self.capabilities
 
