@@ -33,6 +33,7 @@ from day41.core.operations import (
 )
 from day41.core.settings import SettingsStore
 from day41.ui.dialogs import _ok_cancel, _PathEdit, _plain
+from day41.ui.editing import trash
 from day41.ui.entry_model import escape_text, format_size
 from day41.ui.flows import volume_set
 from day41.ui.jobs import Outcome, Task
@@ -74,7 +75,7 @@ class ConvertDialog(QDialog):
         row = QHBoxLayout()
         row.addWidget(self.folder, 1)
         row.addWidget(browse)
-        self.delete = QCheckBox(self.tr("Delete original archives after conversion"))
+        self.delete = QCheckBox(self.tr("Move original archives to the trash after conversion"))
         form = QFormLayout()
         form.addRow(_plain(self.tr("Archives to convert: {n}").format(n=count)))
         form.addRow(self.tr("Archive format:"), self.format)
@@ -110,7 +111,7 @@ class ConvertDialog(QDialog):
             solid=self.solid.isEnabled() and self.solid.isChecked(),
             recovery=self.recovery.isEnabled() and self.recovery.isChecked(),
             folder=Path(os.path.abspath(os.path.expanduser(typed))) if typed else None,
-            delete_original=self.delete.isChecked(),
+            trash_original=self.delete.isChecked(),
         )
 
 
@@ -183,6 +184,7 @@ class Converter:
                             control,
                             on_conflict,
                             encoding,
+                            trash=trash,
                         )
                     )
                     return Report(files_done=1)
@@ -246,13 +248,17 @@ class Converter:
                 after=format_size(result.size_after),
             )
         ]
-        if result.deleted:
-            lines.append(w.tr("The original was deleted."))
+        if result.trashed:
+            lines.append(w.tr("The original was moved to the trash."))
         if result.comment_dropped:
             lines.append(w.tr("The comment was dropped: the new format cannot hold one."))
         if result.metadata_dropped:
             lines.append(w.tr("Linux tags and permission lists were dropped."))
         if result.unencrypted:
             lines.append(w.tr("The new archive is not encrypted."))
+        if result.kept and result.lossy:
+            lines.append(w.tr("The original was kept, because not everything was carried over."))
+        elif result.kept:
+            lines.append(w.tr("The original was kept."))
         lines += [escape_text(p) for p in result.problems[:20]]
         return "\n".join(lines)

@@ -92,7 +92,16 @@ def turn(
         progress,
         control or JobControl(),
         lambda _: None,
+        trash=to_bin,
     )
+
+
+def to_bin(paths: list[Path]) -> list[str]:
+    """Stands in for the desktop's trash: a folder beside the files."""
+    for path in paths:
+        (path.parent / "bin").mkdir(exist_ok=True)
+        path.rename(path.parent / "bin" / path.name)
+    return []
 
 
 def unpacked(
@@ -110,13 +119,13 @@ def test_round_trip(backend: Backends, tree: Path, tmp_path: Path) -> None:
     as_zip = turn(backend, first, ZIP)
     as_7z = turn(backend, as_zip.target, SEVEN_ZIP, solid=True)
     again = turn(backend, as_7z.target, RAR, recovery=True, level=5)
-    assert [c.target.name for c in (as_zip, as_7z, again)] == ["a.zip", "a.7z", "a-1.rar"]
+    assert [c.target.name for c in (as_zip, as_7z, again)] == ["a.zip", "a.7z", "a(1).rar"]
     assert [c.problems for c in (as_zip, as_7z, again)] == [[], [], []]
     assert unpacked(backend, again.target, tmp_path / "out") == picture(tree)
     assert backend.list_archive(as_zip.target).comment.rstrip() == COMMENT
     assert as_7z.comment_dropped and not as_zip.comment_dropped
     assert backend.list_archive(again.target).recovery_record
-    assert sorted(p.name for p in work.iterdir()) == ["a-1.rar", "a.7z", "a.rar", "a.zip"]
+    assert sorted(p.name for p in work.iterdir()) == ["a(1).rar", "a.7z", "a.rar", "a.zip"]
 
 
 def test_comment_into_rar(backend: Backends, tree: Path, tmp_path: Path) -> None:
@@ -149,15 +158,33 @@ def test_encrypted_source(backend: Backends, tree: Path, tmp_path: Path) -> None
     assert sorted(p.name for p in work.iterdir()) == ["s0.rar", "s0.zip", "s1.rar", "s1.zip"]
 
 
-def test_original_deleted_only_when_asked(backend: Backends, tree: Path, tmp_path: Path) -> None:
+def test_original_trashed_only_when_asked(backend: Backends, tree: Path, tmp_path: Path) -> None:
     out = tmp_path / "out"
     source = make(backend, tmp_path / "a.rar", tree)
     done = turn(backend, source, TAR_GZ, folder=out)
-    assert done.target == out / "a.tar.gz" and source.exists() and not done.deleted
+    assert done.target == out / "a.tar.gz" and source.exists() and not done.trashed
     back = turn(backend, done.target, ZIP, folder=out)
     assert back.problems == []
-    done = turn(backend, source, ZIP, delete_original=True)
-    assert done.deleted and not source.exists() and done.target.exists()
+    done = turn(backend, source, ZIP, trash_original=True)
+    assert done.trashed and not done.kept and done.target.exists()
+    assert not source.exists() and (tmp_path / "bin" / "a.rar").exists()
+
+
+def test_original_kept_when_something_is_lost(
+    backend: Backends, tree: Path, tmp_path: Path
+) -> None:
+    commented = make(backend, tmp_path / "c.rar", tree, comment=COMMENT)
+    done = turn(backend, commented, SEVEN_ZIP, trash_original=True)
+    assert done.comment_dropped and done.kept and commented.exists()
+    secret = make(backend, tmp_path / "s.rar", tree, password=PASSWORD)
+    done = turn(backend, secret, ZIP, PASSWORD, trash_original=True)
+    assert done.unencrypted and done.kept and secret.exists()
+    tagged = tree / ".hidden"
+    os.setxattr(tagged, "user.xdg.tags", b"red")
+    kept = make(backend, tmp_path / "m.rar", tree, keep_linux_metadata=True)
+    done = turn(backend, kept, ZIP, trash_original=True)
+    assert done.metadata_dropped and done.kept and kept.exists()
+    assert not (tmp_path / "bin").exists()
 
 
 def test_cancel_and_failure_leave_nothing(backend: Backends, tree: Path, tmp_path: Path) -> None:
@@ -170,10 +197,10 @@ def test_cancel_and_failure_leave_nothing(backend: Backends, tree: Path, tmp_pat
         control.stop()
 
     with pytest.raises(ArchiveError) as caught:
-        turn(backend, source, ZIP, control=control, progress=stop, delete_original=True)
+        turn(backend, source, ZIP, control=control, progress=stop, trash_original=True)
     assert caught.value.kind is ErrorKind.CANCELLED
     assert [p.name for p in work.iterdir()] == ["a.rar"]
     source.write_bytes(source.read_bytes()[: source.stat().st_size // 2])
     with pytest.raises(ArchiveError):
-        turn(backend, source, ZIP, delete_original=True)
+        turn(backend, source, ZIP, trash_original=True)
     assert [p.name for p in work.iterdir()] == ["a.rar"]

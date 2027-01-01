@@ -7,6 +7,7 @@ place it is delivered to, so a cancelled or failed job leaves nothing behind.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 from day41.backends.base import ArchiveBackend
@@ -38,6 +39,8 @@ def convert(
     control: JobControl,
     on_conflict: ConflictCallback,
     name_encoding: str = "",
+    *,
+    trash: Callable[[list[Path]], list[str]],
 ) -> Converted:
     """Blocking. ``originals`` are the files of ``source``, which may be a volume set.
 
@@ -119,8 +122,10 @@ def convert(
             unencrypted=encrypted,
             problems=problems,
         )
-    if options.delete_original and not done.problems and not control.cancel.is_set():
-        _delete(originals, before, done)
+    if options.trash_original:
+        if not (done.problems or done.lossy or control.cancel.is_set()):
+            _trash(originals, before, done, trash)
+        done.kept = not done.trashed
     return done
 
 
@@ -168,16 +173,19 @@ def _deliver(made: Path, folder: Path, source: Path, options: ConvertOptions) ->
     raise AssertionError("unreachable")  # names() does not end
 
 
-def _delete(
-    originals: list[Path], before: dict[Path, tuple[int, int, int, int, int]], done: Converted
+def _trash(
+    originals: list[Path],
+    before: dict[Path, tuple[int, int, int, int, int]],
+    done: Converted,
+    trash: Callable[[list[Path]], list[str]],
 ) -> None:
     try:
         if any(identity(os.lstat(path)) != before[path] for path in originals):
             done.problems.append("the original changed meanwhile and was kept")
             return
-        for path in originals:
-            os.unlink(path)
     except OSError as error:
-        done.problems.append(f"the original was not deleted: {error.strerror}: {error.filename}")
+        done.problems.append(f"the original was kept: {error.strerror}: {error.filename}")
         return
-    done.deleted = True
+    failed = trash(originals)
+    done.problems += failed
+    done.trashed = not failed

@@ -22,7 +22,7 @@ class ConvertOptions:
     solid: bool = False
     recovery: bool = False
     folder: Path | None = None  # None: beside each source
-    delete_original: bool = False
+    trash_original: bool = False
 
 
 @dataclass(slots=True)
@@ -33,18 +33,25 @@ class Converted:
     target: Path
     size_before: int  # all volumes
     size_after: int
-    deleted: bool = False
+    trashed: bool = False
+    kept: bool = False  # the trash was asked for, but the original is still there
     comment_dropped: bool = False
     metadata_dropped: bool = False
     unencrypted: bool = False  # the source was encrypted; the new archive is not
     problems: list[str] = field(default_factory=list)  # then the original is kept
 
+    @property
+    def lossy(self) -> bool:
+        """Something was not carried over, so the original is not moved away."""
+        return self.comment_dropped or self.metadata_dropped or self.unencrypted
+
 
 def names(source: Path, target: Format) -> Iterator[str]:
-    """The names to try for the new archive: the same stem, then "-1", "-2" and so on."""
+    """The names to try for the new archive: the same stem, then "(1)", "(2)" and so on,
+    as the clipboard numbers a name that is taken."""
     base = stem(source.name)
     if not base.strip("."):
         base = source.name
     yield f"{base}{target.suffix}"
     for number in count(1):
-        yield f"{base}-{number}{target.suffix}"
+        yield f"{base}({number}){target.suffix}"
