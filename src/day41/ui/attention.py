@@ -86,7 +86,7 @@ class Awake:
             return False
         session.setTimeout(_TIMEOUT)
         cookie = session.Inhibit(_APP_ID, 0, reason, _SUSPEND_AND_IDLE)  # type: ignore[attr-defined]
-        if not isinstance(cookie, int):
+        if not cookie:  # a refused call answers 0, it does not raise
             return False
         self._session, self._cookie = session, cookie
         return True

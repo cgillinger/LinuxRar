@@ -116,7 +116,11 @@ class FakeDesktop:
     """The buses as attention.py sees them, with only the services named."""
 
     def __init__(
-        self, monkeypatch: pytest.MonkeyPatch, *services: str, login: type | None = None
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        *services: str,
+        login: type | None = None,
+        cookie: int = 4000000001,
     ) -> None:
         self.calls: list[tuple[object, ...]] = []
         self.descriptors: list[weakref.ref[object]] = []
@@ -167,7 +171,7 @@ class FakeDesktop:
 
             def Inhibit(self, *args: object) -> int:
                 desktop.calls.append(("Inhibit", *args))
-                return 4000000001
+                return cookie
 
             def Uninhibit(self, cookie: int) -> None:
                 desktop.calls.append(("Uninhibit", cookie))
@@ -225,3 +229,12 @@ def test_nothing_to_hold(monkeypatch: pytest.MonkeyPatch) -> None:
     awake.hold("why")
     assert not awake.held and awake.method == ""
     awake.release()
+
+
+def test_gnome_session_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
+    desktop = FakeDesktop(monkeypatch, "org.gnome.SessionManager", cookie=0)
+    awake = attention.Awake()
+    awake.hold("why")
+    assert not awake.held
+    awake.release()
+    assert "Uninhibit" not in [call[0] for call in desktop.calls]
