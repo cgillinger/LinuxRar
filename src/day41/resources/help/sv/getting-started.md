@@ -14,7 +14,7 @@ Day 41 har ett fönster. Samma lista visar antingen en mapp på disken eller inn
 - **Visa**: visa en fil i den inbyggda visaren.
 - **Ta bort**: ta bort filer.
 - **Sök**: sök efter namn, text eller hex.
-- **Info**: uppgifter om det öppna arkivet.
+- **Info**: uppgifter om det öppna arkivet, eller om de markerade filerna och mapparna på disken, med en uppskattning av hur väl de går att komprimera.
 - **Reparera**: reparera ett skadat RAR-arkiv.
 
 En grå knapp går inte att använda här, och Reparera döljs där det inte går att reparera.

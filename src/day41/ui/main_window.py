@@ -47,7 +47,6 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
-    QFormLayout,
     QFrame,
     QHBoxLayout,
     QHeaderView,
@@ -1635,7 +1634,7 @@ class MainWindow(QMainWindow):
         self.columns.apply(inside)
         self.flat_action.setEnabled(inside)
         self.filter_action.setEnabled(inside)
-        self.info_action.setEnabled(inside)
+        self.info_action.setEnabled(True)
         self.password_action.setEnabled(inside)
         self.search.setEnabled(inside)
         self._update_title()
@@ -2441,39 +2440,9 @@ class MainWindow(QMainWindow):
     # Dialogs
 
     def show_info(self) -> None:
-        listing, tree = self.listing, self.tree
-        if listing is None:
-            return
+        from day41.ui.info import open_info
 
-        def yes(value: bool) -> str:
-            return self.tr("Yes") if value else self.tr("No")
-
-        ratio = f"{tree.total_packed / tree.total_size:.0%}" if tree.total_size else "-"
-        rows = [
-            (self.tr("Format"), escape_text(listing.format_name)),
-            (self.tr("Files"), str(tree.file_count)),
-            (self.tr("Folders"), str(tree.folder_count)),
-            (self.tr("Size"), format_size(tree.total_size)),
-            (self.tr("Packed size"), format_size(tree.total_packed)),
-            (self.tr("Ratio"), ratio),
-            (self.tr("Solid"), yes(listing.solid)),
-            (self.tr("Locked"), yes(listing.locked)),
-            (self.tr("Recovery record"), yes(listing.recovery_record)),
-            (self.tr("Encrypted file names"), yes(listing.headers_encrypted)),
-            (self.tr("Volume"), yes(listing.volume)),
-        ]
-        dialog = QDialog(self)
-        dialog.setWindowTitle(self.tr("Archive information"))
-        form = QFormLayout(dialog)
-        for label, value in rows:
-            text = QLabel(value)
-            text.setTextFormat(Qt.TextFormat.PlainText)
-            form.addRow(label + ":", text)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.rejected.connect(dialog.reject)
-        form.addRow(buttons)
-        self.info_dialog = dialog
-        dialog.open()
+        self.info_dialog = open_info(self)
 
     def show_about(self) -> None:
         dialog = QDialog(self)

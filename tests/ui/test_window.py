@@ -129,7 +129,7 @@ def test_disk_mode(qtbot, window, folder) -> None:  # type: ignore[no-untyped-de
     assert shown(window)[:2] == ["..", "docs"]
     assert ".hidden" not in shown(window)
     assert window.view.isColumnHidden(PACKED) and window.view.isColumnHidden(CHECKSUM)
-    assert window.find_action.isEnabled() and not window.info_action.isEnabled()
+    assert window.find_action.isEnabled() and window.info_action.isEnabled()
     window.hidden_action.trigger()
     assert ".hidden" in shown(window)
     window.view.sortByColumn(NAME, Qt.SortOrder.DescendingOrder)
