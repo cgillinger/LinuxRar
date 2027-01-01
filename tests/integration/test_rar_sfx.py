@@ -11,9 +11,12 @@ from pathlib import Path
 
 import pytest
 
+from day41.backends.libarchive.backend import LibarchiveBackend
 from day41.backends.rar import engine as engines
 from day41.backends.rar import sandbox
 from day41.backends.rar.backend import RarBackend
+from day41.backends.router import Backends
+from day41.backends.sevenzip.backend import SevenZipBackend
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     CreateOptions,
@@ -23,6 +26,8 @@ from day41.core.operations import (
     Progress,
 )
 from day41.license.api import LicenseState
+from day41.ui.main_window import MainWindow
+from day41.ui.sfx import ConvertDialog
 
 PACKAGE = os.environ.get("DAY41_RAR_PACKAGE", "")
 pytestmark = [
@@ -109,7 +114,7 @@ def extracted(backend: RarBackend, archive: Path, into: Path) -> dict[str, bytes
 def test_there_and_back(
     backend: RarBackend, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    archive = make(backend, tmp_path, comment="en kommentar")
+    archive = make(backend, tmp_path, comment="en kommentar", recovery_percent=3)
     before = digest(archive)
     run = sandbox.runner.run
     ran: list[str] = []
@@ -133,6 +138,7 @@ def test_there_and_back(
     assert ran and set(ran) == {str(backend.engine.path)}
 
     first, second, third = (backend.list_archive(p) for p in (archive, made, back))
+    assert first.recovery_record and not second.recovery_record, "as the dialog says"
     assert contents(first) == contents(second) == contents(third)
     assert first.comment == second.comment == third.comment != ""
     assert extracted(backend, back, tmp_path / "out") == extracted(
@@ -229,3 +235,22 @@ def test_damaged_is_not_delivered(backend: RarBackend, tmp_path: Path) -> None:
     with pytest.raises(ArchiveError):
         convert(backend, archive)
     assert os.listdir(archive.parent) == ["x.rar"]
+
+
+def test_in_the_window(backend: RarBackend, tmp_path: Path, qtbot) -> None:  # type: ignore[no-untyped-def]
+    """The real router: the command is offered, runs as a job and the list follows."""
+    archive = make(backend, tmp_path)
+    router = Backends(backend, SevenZipBackend(), LibarchiveBackend())
+    window = MainWindow(router, license_service=Fixed(), temp_root=tmp_path / "temp")
+    qtbot.addWidget(window)
+    window.show()
+    with qtbot.waitSignal(window.listing_finished, timeout=10000):
+        window.open_path(archive.parent)
+    window.view.selectRow(window.model.row_of("x.rar"))
+    qtbot.waitUntil(window.sfx_action.isEnabled, timeout=10000)
+    assert window.sfx_action.isVisible()
+    window.sfx_action.trigger()
+    next(d for d in window.findChildren(ConvertDialog)).accept()
+    qtbot.waitUntil(lambda: window.model.row_of("x.sfx") >= 0, timeout=20000)
+    assert archive.with_name("x.sfx").stat().st_mode & 0o111 == 0
+    window.wait_for_jobs(10)

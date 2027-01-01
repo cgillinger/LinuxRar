@@ -105,7 +105,7 @@ Next round:
 - "Open shared files" (`-dh`): Linux has no mandatory sharing locks, so it does nothing.
 - Saved passwords in the desktop keyring: not now; a session password (Ctrl+P) instead.
 - Windows SFX modules: not until RARLAB has answered whether they may be used;
-  asked after their reply to the first mail. The Linux console module is planned.
+  asked after their reply to the first mail. Only the Linux console module is used.
 
 ## Cannot exist on Linux
 - NTFS streams, NTFS security data, the "Compressed" and "Archive" attributes.
