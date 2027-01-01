@@ -441,5 +441,6 @@
   "The viewer starts in:": "Visaren startar i:",
   "Give the whole path of the folder.": "Ange hela sökvägen till mappen.",
   "The settings could not be saved.": "Inställningarna kunde inte sparas.",
-  "The web browser could not be opened. Go to {url} yourself.": "Webbläsaren kunde inte öppnas. Gå till {url} själv."
+  "The web browser could not be opened. Go to {url} yourself.": "Webbläsaren kunde inte öppnas. Gå till {url} själv.",
+  "This RAR does not run on this computer. Download “RAR for Linux x64” from RARLAB's page and choose that file.": "Den här versionen av RAR går inte att köra på den här datorn. Ladda ned ”RAR for Linux x64” från RARLAB:s sida och välj den filen."
 }

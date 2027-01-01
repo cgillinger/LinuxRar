@@ -14,7 +14,7 @@ from test_commands import Fake
 
 from day41.backends.base import Capability
 from day41.backends.rar import engine, install
-from day41.backends.rar.install import InstallError, RarInstaller
+from day41.backends.rar.install import DoesNotRun, InstallError, RarInstaller
 from day41.ui import engine_setup
 from day41.ui.main_window import MainWindow
 from day41.ui.shell import Action, ShellJob
@@ -232,3 +232,34 @@ def test_wrong_files_get_a_plain_sentence(qtbot, tmp_path, saved, monkeypatch) -
     shown(qtbot, dialog)
     dialog.reject()
     window.wait_for_jobs()
+
+
+def test_package_for_another_computer(qtbot, tmp_path, saved) -> None:  # type: ignore[no-untyped-def]
+    other = saved / "rarlinux-arm-730.tar.gz"
+    package(other, b"\x7fELF of another machine")
+    window = start(qtbot, None, tmp_path)
+    dialog = window.engine_dialog
+    shown(qtbot, dialog)
+    dialog.install.click()
+    qtbot.waitUntil(lambda: "does not run on this computer" in dialog.error.text(), timeout=5000)
+    assert "\n" not in dialog.error.text()  # no technical detail
+    assert dialog.install.isHidden() and dialog.page.isVisible()
+    qtbot.wait(150)  # the same file is not offered again
+    assert dialog.install.isHidden() and not dialog.error.isHidden()
+    package(saved / "rarlinux-x64-730.tar.gz")
+    qtbot.waitUntil(dialog.install.isVisible, timeout=5000)
+    dialog.install.click()
+    qtbot.waitUntil(lambda: window.engine_dialog is None, timeout=5000)
+    assert not RarInstaller().missing()
+    window.wait_for_jobs()
+
+
+def test_a_working_rar_is_kept_when_the_new_one_does_not_run(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    installer = RarInstaller()
+    package(tmp_path / "good")
+    installer.install(installer.read(tmp_path / "good"))
+    package(tmp_path / "bad", b"not a program")
+    with pytest.raises(DoesNotRun):
+        installer.install(installer.read(tmp_path / "bad"))
+    assert (installer.folder / "rar").read_bytes() == PROGRAM
+    assert [p.name for p in installer.folder.parent.iterdir()] == ["rar"]

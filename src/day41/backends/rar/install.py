@@ -33,6 +33,10 @@ class InstallError(Exception):
     pass
 
 
+class DoesNotRun(InstallError):
+    """The package holds a rar for another kind of computer, or a broken one."""
+
+
 @dataclass(frozen=True)
 class Package:
     path: Path
@@ -115,6 +119,6 @@ class RarInstaller:
                     shutil.rmtree(target)
                 new.rename(target)
         except ArchiveError as error:
-            raise InstallError(error.detail) from error
+            raise DoesNotRun(error.detail) from error
         except (OSError, tarfile.TarError) as error:
             raise InstallError(str(error)) from error

@@ -11,6 +11,7 @@
 - Deleting an archive after extracting it now removes all files of an old-style volume set (`.rar`, `.r00`, `.r01`, …), not only the first.
 - If the web browser cannot be opened from “Get RAR”, the address of RARLAB's page is now shown.
 - Choosing the wrong file in “Get RAR” now gives one plain sentence instead of also showing a technical error.
+- Installing a RAR package made for another kind of computer now says so, and Day 41 goes on looking for the right one. A working RAR is kept.
 
 ## 0.5.0 – 2027-01-01
 
