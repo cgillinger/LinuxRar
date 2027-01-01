@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- A right-click menu in GNOME's Files (Nautilus) with the same commands as in Dolphin, when the nautilus-python package is installed.
+
 ## 0.6.0 – 2027-01-01
 
 - First start: “Get RAR” handles a cancelled download, the wrong file, a package for another kind of computer and a browser that does not open, each with a plain sentence; RAR installed while only `unrar` was present works at once; “Get RAR…” in the Help menu for as long as RAR is missing; the notice about a missing RAR says how to get it from within Day 41.
