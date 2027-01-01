@@ -1,8 +1,11 @@
 """Getting the engine. Small stand-ins take the place of RARLAB's package."""
 
+import gzip
 import hashlib
 import io
+import os
 import tarfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -177,3 +180,30 @@ def test_no_web_browser(qtbot, tmp_path, saved, monkeypatch) -> None:  # type: i
     assert dialog.error.isHidden()
     dialog.reject()
     window.wait_for_jobs()
+
+
+def broken_midway(whole: bytes) -> bytes:
+    """Readable at first, then no longer a compressed stream."""
+    stream = zlib.compressobj(wbits=31)
+    start = stream.compress(gzip.decompress(whole)[:600]) + stream.flush(zlib.Z_FULL_FLUSH)
+    return start + b"\x07" * 8
+
+
+def test_unfinished_and_damaged_downloads_are_passed_over(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    installer = RarInstaller()
+    whole = package(tmp_path / "rarlinux-x64-730.tar.gz")
+    damaged = (
+        whole[: len(whole) // 2],  # cancelled halfway
+        whole[:20] + bytes(len(whole)),  # room reserved, not yet filled
+        whole[:10] + b"\xff" * 40,  # not a compressed stream
+        b"",
+        broken_midway(whole),
+    )
+    for number, data in enumerate(damaged):
+        newer = tmp_path / f"rarlinux-x64-731 ({number}).tar.gz"
+        newer.write_bytes(data)
+        os.utime(newer, (2_000_000_000 + number, 2_000_000_000 + number))
+        with pytest.raises(InstallError):
+            installer.read(newer)
+    found = installer.find(tmp_path)
+    assert found is not None and found.path.name == "rarlinux-x64-730.tar.gz"
