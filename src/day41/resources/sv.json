@@ -469,5 +469,11 @@
   "Delete permanently": "Radera permanent",
   "Some items could not be deleted.": "Vissa objekt kunde inte raderas.",
   "1 item was permanently deleted": "1 objekt raderades permanent",
-  "{count} items were permanently deleted": "{count} objekt raderades permanent"
+  "{count} items were permanently deleted": "{count} objekt raderades permanent",
+  "Ask when everything was extracted": "Fråga när allt har packats upp",
+  "Delete the {count} extracted archives (and their volumes) now?": "Radera de {count} uppackade arkiven (och deras volymer) nu?",
+  "Delete {name} and its volumes now?": "Radera {name} och dess volymer nu?",
+  "Delete {name} now?": "Radera {name} nu?",
+  "It will be moved to the trash.": "Det flyttas till papperskorgen.",
+  "Keep": "Behåll"
 }

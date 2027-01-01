@@ -608,3 +608,38 @@ def test_delete_permanently(qtbot, window, tmp_path) -> None:  # type: ignore[no
     select(window, "a.txt")
     window.remove_action.trigger()
     assert "from the archive" in window.message.text()
+
+
+@pytest.mark.parametrize("answer", ["Delete", "Keep"])
+def test_ask_to_delete_after_extracting(qtbot, window, monkeypatch, answer) -> None:  # type: ignore[no-untyped-def]
+    moved: list[str] = []
+
+    def move(path: str) -> bool:
+        moved.append(path)
+        Path(path).unlink()
+        return True
+
+    monkeypatch.setattr(QFile, "moveToTrash", move)
+    select(window, "a.rar")
+    window.extract_action.trigger()
+    dialog = window.extract_dialog
+    dialog.delete.button(3).setChecked(True)
+    assert dialog.ask_delete and not dialog.trash_archive
+    dialog.accept()
+    qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
+    assert "Delete a.rar now?" in window.message.text() and not moved
+    assert window.flows.deciding
+    press(window, answer)
+    qtbot.waitUntil(lambda: not window.flows.deciding, timeout=5000)
+    assert moved == ([str(window.disk / "a.rar")] if answer == "Delete" else [])
+
+
+def test_no_question_after_problems(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    window.backend.report = Report(problems=["bad"])
+    select(window, "a.rar")
+    window.extract_action.trigger()
+    window.extract_dialog.delete.button(3).setChecked(True)
+    window.extract_dialog.accept()
+    qtbot.waitUntil(lambda: bool(calls(window, "extract")), timeout=5000)
+    settle(qtbot, window)
+    assert not window.flows.deciding

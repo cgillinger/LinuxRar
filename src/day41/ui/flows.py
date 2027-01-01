@@ -9,7 +9,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from day41.backends.base import Capability
@@ -32,7 +32,7 @@ from day41.ui.add_dialog import AddDialog
 from day41.ui.dialogs import ExtractDialog, default_name
 from day41.ui.editing import trash
 from day41.ui.entry_model import escape_text
-from day41.ui.jobs import Task
+from day41.ui.jobs import Outcome, Task
 
 if TYPE_CHECKING:
     from day41.ui.main_window import MainWindow
@@ -100,6 +100,8 @@ class Flows:
         # Volumes found lacking by a job, until its report is shown. Appended by the
         # worker thread.
         self.missing: list[str] = []
+        self.deciding = False  # whether to delete an extracted archive
+        self._after_deciding: list[Callable[[], object]] = []
 
     def on_set(self, archive: Path, call: Callable[[Path], Report]) -> Report:
         """Runs in the worker: ``call`` on the first volume of the set, and if that
@@ -393,7 +395,8 @@ class Flows:
                     abandoned()
                 return
             jobs = [dialog.options(a, entries, base) for a in archives]
-            self._extract(jobs, dialog.show_folder.isChecked(), dialog.trash_archive)
+            show_done = dialog.show_folder.isChecked()
+            self._extract(jobs, show_done, dialog.trash_archive, dialog.ask_delete)
 
         dialog.finished.connect(finished)
         dialog.open()
@@ -417,8 +420,11 @@ class Flows:
         ]
         self._extract(jobs, show_folder=False, to_trash=False)
 
-    def _extract(self, jobs: list[ExtractOptions], show_folder: bool, to_trash: bool) -> None:
+    def _extract(
+        self, jobs: list[ExtractOptions], show_folder: bool, to_trash: bool, ask: bool = False
+    ) -> None:
         w = self.w
+        whole: list[tuple[str, list[Path]]] = []  # archive name, its files
 
         def task(options: ExtractOptions) -> Task:
             def run(
@@ -436,15 +442,18 @@ class Flows:
 
                 report = self.on_set(options.archive, extract)
                 if (
-                    to_trash
+                    (to_trash or ask)
                     and clean(report)
                     and not report.files_skipped
                     and options.entries is None
                     and not control.cancel.is_set()
                 ):
-                    report.problems += trash(volume_set(options.archive))
-                    if report.problems:
-                        report.worst = w._warning_kind
+                    if ask:
+                        whole.append((options.archive.name, volume_set(options.archive)))
+                    else:
+                        report.problems += trash(volume_set(options.archive))
+                        if report.problems:
+                            report.worst = w._warning_kind
                 return report
 
             name = options.archive.name
@@ -454,4 +463,66 @@ class Flows:
         if not jobs:
             return
         show = jobs[0].destination if show_folder else None
-        w._start_reading("extract", [task(o) for o in jobs], jobs[0].entries, show=show)
+
+        def done(outcome: Outcome) -> None:
+            if whole and outcome.ok and not outcome.problems:
+                self._ask_delete(whole)
+
+        then = done if ask else None
+        tasks = [task(o) for o in jobs]
+        w._start_reading("extract", tasks, jobs[0].entries, then, show=show)
+
+    def _ask_delete(self, sets: list[tuple[str, list[Path]]]) -> None:
+        """The archives go to the trash if the user says so, never further."""
+        w = self.w
+        if len(sets) > 1:
+            text = w.tr("Delete the {count} extracted archives (and their volumes) now?")
+        elif len(sets[0][1]) > 1:
+            text = w.tr("Delete {name} and its volumes now?")
+        else:
+            text = w.tr("Delete {name} now?")
+        text = text.format(name=escape_text(sets[0][0]), count=len(sets))
+        box = QMessageBox(w)
+        box.setWindowTitle(w.tr("Delete archive"))
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(text + "\n\n" + w.tr("It will be moved to the trash."))
+        yes = box.addButton(w.tr("Delete"), QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(box.addButton(w.tr("Keep"), QMessageBox.ButtonRole.RejectRole))
+        files = [path for _, paths in sets for path in paths]
+        self.deciding = True
+
+        def settle() -> None:
+            self.deciding = False
+            waiting, self._after_deciding = self._after_deciding, []
+            for then in waiting:
+                then()
+
+        def trashed(failed: object) -> None:
+            if w.in_archive and Path(w.archive) in files and not Path(w.archive).exists():
+                w.open_path(Path(w.archive).parent)  # it is gone from under the window
+            else:
+                w._relist()
+            if failed:
+                problem = w.tr("Some items could not be moved to the trash.")
+                details = failed if isinstance(failed, list) else []
+                w._tell(w.tr("Delete"), problem, "\n".join(escape_text(f) for f in details))
+                if w.message is not None:
+                    w.message.finished.connect(lambda _: settle())
+                    return
+            settle()
+
+        def finished(_: int) -> None:
+            if box.clickedButton() is yes:
+                w.background.run(lambda: trash(files), trashed)
+            else:
+                settle()
+
+        box.finished.connect(finished)
+        w.message = box
+        box.open()
+
+    def after_deciding(self, then: Callable[[], object]) -> bool:
+        """True if a question about an archive is open; ``then`` runs when it is done."""
+        if self.deciding:
+            self._after_deciding.append(then)
+        return self.deciding

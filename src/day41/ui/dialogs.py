@@ -194,12 +194,12 @@ class ExtractDialog(QDialog):
         self.delete = QButtonGroup(self)
         group = QGroupBox(self.tr("Delete archive"))
         column = QVBoxLayout(group)
-        for number, text in enumerate(
-            (
-                self.tr("Keep the archive"),
-                self.tr("Move it to the trash when everything was extracted"),
-                self.tr("Delete it permanently when everything was extracted"),
-            )
+        # The numbers are what ``trash_archive``, ``ask_delete`` and ``options`` read.
+        for number, text in (
+            (0, self.tr("Keep the archive")),
+            (3, self.tr("Ask when everything was extracted")),
+            (1, self.tr("Move it to the trash when everything was extracted")),
+            (2, self.tr("Delete it permanently when everything was extracted")),
         ):
             button = QRadioButton(text)
             self.delete.addButton(button, number)
@@ -217,7 +217,7 @@ class ExtractDialog(QDialog):
 
         def allowed() -> None:
             whole = not partial and self.mode.checkedId() == ExtractMode.ALL.value
-            for number in (1, 2):
+            for number in (1, 2, 3):
                 self.delete.button(number).setEnabled(whole)
             if not whole:
                 self.delete.button(0).setChecked(True)
@@ -230,6 +230,10 @@ class ExtractDialog(QDialog):
     @property
     def trash_archive(self) -> bool:
         return self.delete.checkedId() == 1
+
+    @property
+    def ask_delete(self) -> bool:
+        return self.delete.checkedId() == 3
 
     def _item(self, name: str, path: str) -> QTreeWidgetItem:
         item = QTreeWidgetItem([escape_text(name)])
