@@ -228,11 +228,48 @@ def test_stays_open_for_shut_down_when_done(qtbot, launch, folder) -> None:  # t
 
 def test_menus_are_directly_in_the_right_click_menu() -> None:
     folder = Path(__file__).parents[2] / "data" / "servicemenus"
-    menus = list(folder.glob("*.desktop"))
-    assert len(menus) == 2
-    for menu in menus:
+    menus = {
+        path.name.split(".")[-2]: path.read_text(encoding="utf-8")
+        for path in folder.glob("*.desktop")
+    }
+    assert set(menus) == {"extract", "add"}
+    for text in menus.values():
         # KIO puts a submenu without this under Actions.
-        assert "\nX-KDE-Priority=TopLevel\n" in menu.read_text(encoding="utf-8")
+        assert "\nX-KDE-Priority=TopLevel\n" in text
+
+
+def _actions(text: str) -> list[str]:
+    return next(
+        line[len("Actions=") :].rstrip(";").split(";")
+        for line in text.splitlines()
+        if line.startswith("Actions=")
+    )
+
+
+def test_menus_never_show_together_and_keep_their_order() -> None:
+    """KIO sorts one file's actions by key name and shows a file only when every
+    selected file matches its MimeType, so the six commands live in the archive file
+    and the Add file steps aside for every archive type."""
+    folder = Path(__file__).parents[2] / "data" / "servicemenus"
+    extract = (folder / "io.github.cgillinger.day41.extract.desktop").read_text(encoding="utf-8")
+    add = (folder / "io.github.cgillinger.day41.add.desktop").read_text(encoding="utf-8")
+    actions = _actions(extract)
+    assert actions == sorted(actions)
+    assert [a.lstrip("0123456789") for a in actions] == [
+        "extract",
+        "extractHere",
+        "extractToFolder",
+        "test",
+        "add",
+        "addToName",
+    ]
+    for action in actions:
+        assert f"[Desktop Action {action}]" in extract
+    archive_types = next(line for line in extract.splitlines() if line.startswith("MimeType="))
+    archive_types = set(archive_types[len("MimeType=") :].rstrip(";").split(";"))
+    excluded = next(line for line in add.splitlines() if line.startswith("ExcludeServiceTypes="))
+    assert set(excluded[len("ExcludeServiceTypes=") :].split(",")) == archive_types
+    assert [a.lstrip("0123456789") for a in _actions(add)] == ["add", "addToName"]
 
 
 @pytest.mark.parametrize("way", ["escape", "close"])

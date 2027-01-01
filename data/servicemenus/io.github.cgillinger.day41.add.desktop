@@ -1,19 +1,22 @@
+# Shown when no selected file is an archive. A selection that mixes archives and
+# other files gets no menu: KIO shows a file only when every selected file matches
+# its MimeType, and has no per-action filtering.
 [Desktop Entry]
 Type=Service
 MimeType=all/all;
-ExcludeServiceTypes=application/vnd.rar,application/x-rar,application/x-rar-compressed
-Actions=add;addToName;
+ExcludeServiceTypes=application/vnd.rar,application/x-rar,application/x-rar-compressed,application/zip,application/x-zip-compressed,application/x-7z-compressed,application/x-tar,application/x-compressed-tar,application/x-bzip2-compressed-tar,application/x-bzip-compressed-tar,application/x-bzip1-compressed-tar,application/x-xz-compressed-tar,application/x-zstd-compressed-tar,application/x-lz4-compressed-tar,application/x-lzma-compressed-tar,application/x-lzip-compressed-tar,application/x-tarz,application/gzip,application/x-gzip,application/x-bzip2,application/x-bzip,application/x-bzip1,application/x-xz,application/zstd,application/x-lz4,application/x-lzma,application/x-lzip,application/x-compress,application/vnd.ms-cab-compressed,application/x-arj,application/x-lha,application/x-lzh-compressed,application/x-cpio,application/x-bcpio,application/x-sv4cpio
+Actions=1add;2addToName;
 X-KDE-Submenu=Day 41
 X-KDE-Priority=TopLevel
 X-KDE-Protocols=file
 
-[Desktop Action add]
+[Desktop Action 1add]
 Name=Add to archive…
 Name[sv]=Lägg till i arkiv…
 Icon=io.github.cgillinger.day41
 Exec=day41 --add -- %F
 
-[Desktop Action addToName]
+[Desktop Action 2addToName]
 Name=Add to an archive named after the selection
 Name[sv]=Lägg till i ett arkiv med markeringens namn
 Icon=io.github.cgillinger.day41
