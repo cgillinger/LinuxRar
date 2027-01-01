@@ -9,6 +9,7 @@
 - Day 41 now warns at start when the installed `rar` is older than 7.30, which fixes a security problem.
 - A second Day 41 starting at the same moment can no longer remove the folder for files opened out of an archive.
 - Deleting an archive after extracting it now removes all files of an old-style volume set (`.rar`, `.r00`, `.r01`, …), not only the first.
+- If the web browser cannot be opened from “Get RAR”, the address of RARLAB's page is now shown.
 
 ## 0.5.0 – 2027-01-01
 

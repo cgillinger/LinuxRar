@@ -70,7 +70,7 @@ def shown(qtbot, dialog) -> None:  # type: ignore[no-untyped-def]
 def test_download_is_found_and_installed(qtbot, tmp_path, saved, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     pages = []
     monkeypatch.setattr(
-        engine_setup.QDesktopServices, "openUrl", lambda url: pages.append(url.toString())
+        engine_setup.QDesktopServices, "openUrl", lambda url: pages.append(url.toString()) or True
     )
     window = start(qtbot, None, tmp_path)
     dialog = window.engine_dialog
@@ -164,3 +164,16 @@ def test_not_offered_when_it_cannot_help(monkeypatch) -> None:  # type: ignore[n
     monkeypatch.delenv("DAY41_RAR")
     monkeypatch.setattr("platform.machine", lambda: "aarch64")
     assert not RarInstaller().supported()
+
+
+def test_no_web_browser(qtbot, tmp_path, saved, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(engine_setup.QDesktopServices, "openUrl", lambda url: False)
+    window = start(qtbot, None, tmp_path)
+    dialog = window.engine_dialog
+    dialog.page.click()
+    assert "rarlab.com/download.htm" in dialog.error.text()
+    package(saved / "rarlinux-x64-730.tar.gz")
+    shown(qtbot, dialog)  # still looking
+    assert dialog.error.isHidden()
+    dialog.reject()
+    window.wait_for_jobs()

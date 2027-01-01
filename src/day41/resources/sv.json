@@ -440,5 +440,6 @@
   "Hex": "Hex",
   "The viewer starts in:": "Visaren startar i:",
   "Give the whole path of the folder.": "Ange hela sökvägen till mappen.",
-  "The settings could not be saved.": "Inställningarna kunde inte sparas."
+  "The settings could not be saved.": "Inställningarna kunde inte sparas.",
+  "The web browser could not be opened. Go to {url} yourself.": "Webbläsaren kunde inte öppnas. Gå till {url} själv."
 }

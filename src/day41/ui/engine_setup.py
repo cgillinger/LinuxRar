@@ -74,7 +74,7 @@ class EngineDialog(QDialog):
         self.choose = QPushButton(self.tr("&Choose file…"))
         self.install = QPushButton(self.tr("&Accept and install"))
         self.no = QPushButton(self.tr("Not now"))
-        self.page.clicked.connect(lambda _=False: QDesktopServices.openUrl(QUrl(PAGE)))
+        self.page.clicked.connect(lambda _=False: self._open_page())
         self.choose.clicked.connect(lambda _=False: self._choose())
         self.install.clicked.connect(lambda _=False: self._install())
         self.no.clicked.connect(self.reject)
@@ -97,6 +97,15 @@ class EngineDialog(QDialog):
         self._timer.start()
         self.finished.connect(lambda _: self._timer.stop())
         self._look()
+
+    def _open_page(self) -> None:
+        if not QDesktopServices.openUrl(QUrl(PAGE)):
+            self.error.setText(
+                self.tr("The web browser could not be opened. Go to {url} yourself.").format(
+                    url=PAGE
+                )
+            )
+            self.error.show()
 
     def _look(self) -> None:
         if self._looking:  # a slow disk
