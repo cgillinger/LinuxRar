@@ -10,6 +10,11 @@
 - File → Disk list (Ctrl+D) goes to the home folder, `/` or a mounted volume.
 - File → Go to root (Ctrl+\\) goes to `/`, or to the root of the open archive.
 - F4 opens a list of the last 20 folders and archives visited.
+- Select, deselect and invert by mask: numpad +, - and *, or the Commands menu.
+- A right-click on the column headers chooses the columns; “Reset columns” restores them.
+- Options → File list → Flat view (Ctrl+H) shows every file of an archive with its path.
+- Options → File list → Comment pane hides the archive comment.
+- Ctrl+E goes to the “Find in archive” field.
 
 ### Changed
 

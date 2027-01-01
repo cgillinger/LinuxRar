@@ -19,7 +19,9 @@ CHOICES = {
     "format": tuple(f.name for f in CREATABLE),
 }
 NUMBERS = {"level": (0, 5)}
-BOOLS = ("show_hidden", "exact_sizes", "folder_tree")
+BOOLS = ("show_hidden", "exact_sizes", "folder_tree", "flat_view", "comment_pane")
+# The list columns that may be hidden, in their order after Name.
+COLUMNS = ("size", "packed", "type", "modified", "checksum")
 FOLDERS = ("add_folder", "extract_folder")  # "": beside the files or the archive
 ADDRESSES = 20  # visited folders and archives kept for the address list
 ADDRESS_LENGTH = 1024  # longer ones are not kept, so the file stays within its limit
@@ -36,6 +38,9 @@ DEFAULTS: Values = {
     "exact_sizes": False,
     "add_folder": "",
     "extract_folder": "",
+    "flat_view": False,
+    "comment_pane": True,
+    "columns": [],  # the hidden ones, from COLUMNS
 }
 
 
@@ -55,6 +60,10 @@ def _sound(key: str, value: object) -> bool:
     if key in NUMBERS:
         low, high = NUMBERS[key]
         return type(value) is int and low <= value <= high
+    if key == "columns":
+        return isinstance(value, list) and all(
+            isinstance(name, str) and name in COLUMNS for name in value
+        )
     if not isinstance(value, str):
         return False
     if key in FOLDERS:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, cast
 
 from PySide6.QtCore import (
     QAbstractTableModel,
@@ -15,16 +15,23 @@ from PySide6.QtCore import (
     QModelIndex,
     QObject,
     QPersistentModelIndex,
+    QPoint,
     Qt,
+    Signal,
 )
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication, QStyle
+from PySide6.QtWidgets import QApplication, QMenu, QStyle, QTableView
 
 from day41.core.disk import DiskEntry
+from day41.core.settings import COLUMNS, SettingsStore
 from day41.core.tree import Node
 
 NAME, SIZE, PACKED, TYPE, MODIFIED, CHECKSUM = range(6)
 Row = Node | DiskEntry
+COLUMN_KEYS = ("name", *COLUMNS)
+DEFAULT_WIDTHS = (340, 90, 90, 180, 150, 90)
+ARCHIVE_ONLY = (PACKED, CHECKSUM)
+EXACT_WIDTH = 130  # whole numbers are longer than "1.5 GiB"
 Index = QModelIndex | QPersistentModelIndex
 
 # C0/C1 controls, bidi controls, line/paragraph separators, lone surrogates.
@@ -141,6 +148,10 @@ class EntryModel(QAbstractTableModel):
         self._sort_nodes()
         self.endResetModel()
 
+    @property
+    def exact_sizes(self) -> bool:
+        return self._size is format_bytes
+
     def set_exact_sizes(self, exact: bool) -> None:
         self._size = format_bytes if exact else format_size
         if self.rowCount():
@@ -157,8 +168,9 @@ class EntryModel(QAbstractTableModel):
         return None if row < self.offset else self._nodes[row - self.offset]
 
     def row_of(self, name: str) -> int:
+        """By name, or by path where paths are shown (files of an archive)."""
         for row, node in enumerate(self._nodes):
-            if node.name == name:
+            if (node.path if self._show_path else node.name) == name:
                 return row + self.offset
         return -1
 
@@ -226,3 +238,76 @@ class EntryModel(QAbstractTableModel):
         folders.sort(key=key, reverse=reverse)
         files.sort(key=key, reverse=reverse)
         self._nodes = folders + files
+
+
+class ColumnChoice(QObject):
+    """Which columns the list shows: chosen from the header's right-click menu.
+
+    A column is visible if the mode allows it (Packed and Checksum belong to
+    archives) and the user has not hidden it. Name cannot be hidden.
+    """
+
+    save_failed = Signal()
+
+    def __init__(self, view: QTableView, model: EntryModel) -> None:
+        super().__init__(view)
+        self._view = view
+        self._model = model
+        self._in_archive = False
+        self._hidden = set(cast("list[str]", SettingsStore().load()["columns"]))
+        self.menu: QMenu | None = None
+        header = view.horizontalHeader()
+        header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        header.customContextMenuRequested.connect(self._open_menu)
+        self._set_widths()
+
+    def apply(self, in_archive: bool) -> None:
+        self._in_archive = in_archive
+        for column, key in enumerate(COLUMN_KEYS):
+            allowed = in_archive or column not in ARCHIVE_ONLY
+            self._view.setColumnHidden(column, not allowed or key in self._hidden)
+
+    def set_shown(self, column: int, shown: bool) -> None:
+        if column == NAME:
+            return
+        if shown:
+            self._hidden.discard(COLUMN_KEYS[column])
+        else:
+            self._hidden.add(COLUMN_KEYS[column])
+        self.apply(self._in_archive)
+        self._save()
+
+    def reset(self) -> None:
+        self._hidden.clear()
+        self.apply(self._in_archive)
+        self._set_widths()
+        self._save()
+
+    def _set_widths(self) -> None:
+        header = self._view.horizontalHeader()
+        for column, width in enumerate(DEFAULT_WIDTHS):
+            if self._model.exact_sizes and column in (SIZE, PACKED):
+                width = max(width, EXACT_WIDTH)
+            header.resizeSection(column, width)
+
+    def _save(self) -> None:
+        try:
+            SettingsStore().save({"columns": [k for k in COLUMNS if k in self._hidden]})
+        except OSError:
+            self.save_failed.emit()
+
+    def build_menu(self) -> QMenu:
+        menu = QMenu(self._view)
+        for column, key in enumerate(COLUMN_KEYS):
+            action = menu.addAction(self._model.headerData(column, Qt.Orientation.Horizontal))
+            action.setCheckable(True)
+            action.setChecked(key not in self._hidden)
+            action.setEnabled(column != NAME and (self._in_archive or column not in ARCHIVE_ONLY))
+            action.toggled.connect(lambda shown, c=column: self.set_shown(c, shown))
+        menu.addSeparator()
+        menu.addAction(self.tr("Reset columns")).triggered.connect(lambda _=False: self.reset())
+        return menu
+
+    def _open_menu(self, position: QPoint) -> None:
+        self.menu = self.build_menu()
+        self.menu.popup(self._view.horizontalHeader().mapToGlobal(position))
