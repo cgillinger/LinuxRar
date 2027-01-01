@@ -83,6 +83,9 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_metainfodir}/%{app_id}.metainfo.xml
 
 %changelog
+* Fri Jan 01 2027 cgillinger <https://github.com/cgillinger/day41> - 0.9.0-1
+- Folder tree, favorites and history, disk list, address list, select by mask, column choice, flat and list view
+
 * Fri Jan 01 2027 cgillinger <https://github.com/cgillinger/day41> - 0.8.0-1
 - Name encoding for old archives, ask before overwrite, volume set repair, unpack limits for ZIP/7z/TAR, Shift+Del, comment from disk
 

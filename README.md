@@ -18,7 +18,7 @@
 >
 > Now it's time again: this Linux version works with your WinRAR key. In fact, it even **requires** it! (like old WinRAR did)
 
-**The beta is out, and you are welcome to test it:** [download Day 41 0.8.0 beta for Fedora 44](https://github.com/cgillinger/day41/releases/tag/v0.8.0) or [run it from source](#run-it-from-source). Tell us what breaks in an [issue](https://github.com/cgillinger/day41/issues).
+**The beta is out, and you are welcome to test it:** [download Day 41 0.9.0 beta for Fedora 44](https://github.com/cgillinger/day41/releases/tag/v0.9.0) or [run it from source](#run-it-from-source). Tell us what breaks in an [issue](https://github.com/cgillinger/day41/issues).
 
 ![Day 41 showing the contents of a RAR archive, with the buttons Add, Extract To, Test, Find and Info](docs/images/main-window.png)
 
@@ -69,7 +69,7 @@ It is less mysterious than it sounds:
 
 ## Project status
 
-**Day 41 is in public beta. The latest version is [0.8.0](https://github.com/cgillinger/day41/releases/tag/v0.8.0).** This is a hobby project. The functions above are tested against RARLAB's RAR 7.30 on Fedora 44. Use copies of important files until the beta has proved itself.
+**Day 41 is in public beta. The latest version is [0.9.0](https://github.com/cgillinger/day41/releases/tag/v0.9.0).** This is a hobby project. The functions above are tested against RARLAB's RAR 7.30 on Fedora 44. Use copies of important files until the beta has proved itself.
 
 Not there yet:
 
@@ -92,7 +92,7 @@ sudo dnf install day41
 Until then, download the `.rpm` file from [the releases page](https://github.com/cgillinger/day41/releases) and install it:
 
 ```sh
-sudo dnf install ~/Downloads/day41-0.8.0-1.fc44.noarch.rpm
+sudo dnf install ~/Downloads/day41-0.9.0-1.fc44.noarch.rpm
 ```
 
 The package is built for Fedora 44 and is not signed. To build it yourself from a checkout (needs `rpm-build`, `python3-devel`, `pyproject-rpm-macros`, `python3-setuptools`, `python3-pyside6`, `desktop-file-utils`, `appstream`):

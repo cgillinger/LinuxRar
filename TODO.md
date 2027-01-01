@@ -49,7 +49,8 @@ C. Daily work, loose ends (4 h): an unpack-size limit for non-RAR formats (expan
    archive; ask afterwards whether to delete the extracted archive, never after a
    partial, skipped, failed or cancelled extraction; Shift+Del on disk with
    confirmation. "Long-range search": find out what WinRAR means before building.
-D. The window (4 h): folder tree Ctrl+T, flat view Ctrl+H, list view, comment pane,
+D. The window (done 2027-01-01 in 0.9.0, offscreen tests only; toolbar button choice not built, the ADR 0003
+   order is fixed; menu placement not confirmed against WinRAR): folder tree Ctrl+T, flat view Ctrl+H, list view, comment pane,
    column choice, address list F4 (ADR 0003), disk list Ctrl+D, root Ctrl+\, select
    and deselect by mask and invert (numpad + - *), favorites Ctrl+1..0 and archive
    history (clearable, never passwords), a shortcut for the archive filter other than
