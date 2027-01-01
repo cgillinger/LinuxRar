@@ -56,7 +56,7 @@ Next round:
 ## Stage 5: tools, view and settings
 - [ ] Wizard
 - [x] Find files: masks, text and hex content, in folders and in archives, results window
-- [ ] Info for files and folders, with an estimate of compression
+- [x] Info for files and folders, with an estimate of compression (estimate by zlib sample; not compared with WinRAR's figures)
 - [ ] Convert archives, Generate report (HTML, text), Benchmark
 - [x] Scan for viruses with an installed scanner (clamscan only; tested with a fake scanner and, if present, the real one on EICAR)
 - [ ] Convert to SFX and remove SFX (the Linux module)
