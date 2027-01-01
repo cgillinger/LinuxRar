@@ -479,6 +479,8 @@ def _reason(kind: ErrorKind | None) -> Skip:
         return Skip.PROGRAM_MISSING
     if kind in (ErrorKind.OPEN, ErrorKind.READ):
         return Skip.UNREADABLE
+    if kind is ErrorKind.LIMIT:
+        return Skip.TOO_LARGE
     return Skip.DAMAGED
 
 
