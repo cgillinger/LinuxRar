@@ -1,4 +1,5 @@
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -32,13 +33,24 @@ def test_query_and_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def test_absent_failing_and_slow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_absent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PATH", str(tmp_path))
     assert integration.defaults() is None
     assert integration.make_default(["application/zip"]) == ["application/zip"]
+
+
+def test_failing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake(tmp_path, monkeypatch, "exit 1")
+    assert integration.defaults() is None
+    assert integration.make_default(["application/zip"]) == ["application/zip"]
+
+
+def test_slow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fake(tmp_path, monkeypatch, "exec sleep 5")
     monkeypatch.setattr(integration, "_TIMEOUT", 0.1)
+    began = time.monotonic()
     assert integration.defaults() is None
+    assert 0.1 <= time.monotonic() - began < 2
 
 
 def test_menu_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
