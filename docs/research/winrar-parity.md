@@ -60,7 +60,7 @@ Next round:
 - [ ] Convert archives, Generate report (HTML, text), Benchmark
 - [ ] Scan for viruses with an installed scanner
 - [ ] Convert to SFX and remove SFX (the Linux module)
-- [ ] Favorites with Ctrl+1 to Ctrl+0, archive history
+- [x] Favorites with Ctrl+1 to Ctrl+0, archive history (menu placement not confirmed against WinRAR)
 - [ ] Folder tree (Ctrl+T), flat view (Ctrl+H), comment pane, list view, column choice
 - [ ] Address list (F4), disk list (Ctrl+D), root (Ctrl+\), select by mask, invert
 - [ ] Default password (Ctrl+P) and key icon; saved passwords in the desktop's keyring
