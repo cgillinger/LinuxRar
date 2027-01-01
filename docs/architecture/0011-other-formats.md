@@ -108,7 +108,9 @@ comparisons are shared (`backends/shared/rewrite.py`). Neither format has a comm
   million files and folders. `-limd` gives `rar` the whole free space; the reserve is
   small so that the two stay comparable.
 - The libarchive worker counts what it writes, not what the headers claim, and stops
-  before the block that would pass the limit. View, Copy and Find extract the same way.
+  before the block that would pass the limit. View, Copy and Find extract the same way,
+  except that Find reads a single packed file (`.gz`, `.bz2`, `.xz`, `.zst`) of at most 16 MiB
+  in the process with the standard library, capped at 256 MiB unpacked (`core/quickread.py`).
 - `7z` has no such switch. Day 41 looks at the free space every 0.1 s, counts the files
   now and then, checks both once more when `7z` is done, and stops `7z` at a limit. This
   is approximate: other writers on the same disk count too, and a fast write can overshoot.
