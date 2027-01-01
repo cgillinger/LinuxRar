@@ -8,6 +8,7 @@
 
 ### Fixed
 - The computer is no longer allowed to go to sleep during a job on GNOME too.
+- Dolphin's right-click menu for an archive now always lists Extract, Extract Here, Extract to folder, Test, Add and Add to name in that order, and no longer shows a second Add group for ZIP, 7z and TAR.
 
 ## 0.6.0 – 2027-01-01
 
