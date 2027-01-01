@@ -58,7 +58,7 @@ Next round:
 - [x] Find files: masks, text and hex content, in folders and in archives, results window
 - [ ] Info for files and folders, with an estimate of compression
 - [ ] Convert archives, Generate report (HTML, text), Benchmark
-- [ ] Scan for viruses with an installed scanner
+- [x] Scan for viruses with an installed scanner (clamscan only; tested with a fake scanner and, if present, the real one on EICAR)
 - [ ] Convert to SFX and remove SFX (the Linux module)
 - [x] Favorites with Ctrl+1 to Ctrl+0, archive history (menu placement not confirmed against WinRAR)
 - [x] Folder tree (Ctrl+T); menu placement not confirmed against WinRAR

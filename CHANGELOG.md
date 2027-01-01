@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Tools → Scan archive for viruses runs ClamAV's clamscan on the unpacked contents when it is installed.
+
 ## 0.10.0 – 2027-01-01
 
 ### Added

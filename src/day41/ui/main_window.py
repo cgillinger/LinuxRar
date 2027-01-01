@@ -127,6 +127,7 @@ from day41.ui.recovery import (
     RepairResultDialog,
     VolumeRepairResultDialog,
 )
+from day41.ui.scan import scan_archives
 from day41.ui.selection import Selector
 from day41.ui.session_password import SessionPassword
 from day41.ui.settings import SettingsDialog
@@ -781,6 +782,12 @@ class MainWindow(QMainWindow):
             self.show_find,
             "F3",
         )
+        self.scan_action = add(
+            self.tr("Scan archive for &viruses…"),
+            "security-medium",
+            sp.SP_MessageBoxWarning,
+            lambda: scan_archives(self),
+        )
         self.info_action = add(
             self.tr("Info"),
             "dialog-information",
@@ -1029,7 +1036,13 @@ class MainWindow(QMainWindow):
             ),
             (
                 self.tr("T&ools"),
-                [self.repair_action, self.reconstruct_action, self.find_action, self.info_action],
+                [
+                    self.repair_action,
+                    self.reconstruct_action,
+                    self.find_action,
+                    self.info_action,
+                    self.scan_action,
+                ],
             ),
             (self.tr("Favorite&s"), []),  # filled by self.favorites
             (self.tr("Optio&ns"), [self.hidden_action, self.settings_action]),

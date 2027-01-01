@@ -23,7 +23,7 @@ from day41.ui.dialogs import _plain
 from day41.ui.entry_model import escape_text
 from day41.ui.jobs import Outcome, Task
 
-QUEUEABLE = ("create", "extract", "test")  # "Wait if other jobs are active"
+QUEUEABLE = ("create", "extract", "test", "scan")  # "Wait if other jobs are active"
 COUNTDOWN = 30
 
 
