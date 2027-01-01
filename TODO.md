@@ -55,7 +55,8 @@ D. The window (done 2027-01-01 in 0.9.0, offscreen tests only; toolbar button ch
    and deselect by mask and invert (numpad + - *), favorites Ctrl+1..0 and archive
    history (clearable, never passwords), a shortcut for the archive filter other than
    F3. Toolbar order from ADR 0003 stays the resettable default.
-E. Settings and security (3 h): tabs Security and Integration; session password
+E. Settings and security (done 2027-01-01 in 0.10.0, offscreen tests only; xdg-mime default and the
+   key icon not seen on a real desktop): tabs Security and Integration; session password
    Ctrl+P with key icon: lives until the window closes or the user clears it, shown
    as active, used by queued jobs of the same archive only, never saved; error log
    without passwords or key material; help topics written by us.
@@ -89,6 +90,13 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
 - The words are English. No Swedish word list with a clear free license has been found.
 
 ## Small findings
+
+- Session password (0.10.0), two choices for the product owner to confirm: Add to the open archive
+  uses it only to read encrypted names, it does not encrypt the added files with it (WinRAR's
+  default password does); and a job that ends with a password error clears it, a fourth way of
+  losing it beyond the three decided (window closes, another archive opened, Clear).
+- Skip masks in Settings → Security are applied after staging: the files are still unpacked into
+  the private folder and then discarded, so they count against the disk limit.
 - Four tests in `test_rar_shell.py` and `test_rar_sandbox.py` skip with "no RAR engine"
   when rar is only in Day 41's private folder (seen in `packaging/prove-rpm.sh`); they
   start a process that does not find it there.
