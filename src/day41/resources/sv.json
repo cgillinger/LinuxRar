@@ -264,7 +264,7 @@
   "No such folder: {path}": "Mappen finns inte: {path}",
   "All files (*)": "Alla filer (*)",
   "To take files out, press Ctrl+C and paste them.": "Tryck Ctrl+C och klistra in för att ta ut filer.",
-  "Too much to drag: extract it with Extract To instead.": "För mycket att dra: packa upp med Packa upp till i stället.",
+  "Too much to drag: extract it with Extract To instead.": "För mycket att dra: använd Packa upp till i stället.",
   "(evaluation copy, day {day} of {days})": "(utvärderingskopia, dag {day} av {days})",
   "(evaluation copy, evaluation period over)": "(utvärderingskopia, utvärderingstiden är slut)",
   "Reconstructing volumes of {name}": "Återskapar volymer för {name}",

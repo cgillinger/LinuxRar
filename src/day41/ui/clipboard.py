@@ -114,8 +114,13 @@ class Clipboard:
 
         self._extract([n for n in nodes if isinstance(n, Node)], ready)
 
-    def _extract(self, nodes: list[Node], then: Callable[[list[Path]], None]) -> None:
-        """Extract into a fresh private folder. ``then`` only hears of success."""
+    def _extract(
+        self, nodes: list[Node], then: Callable[[list[Path]], None], whole: bool = False
+    ) -> None:
+        """Extract into a fresh private folder. ``then`` hears nothing after a failure.
+
+        With ``whole``, problems with single files count as a failure too.
+        """
         w = self.w
         archive, base = Path(w.archive), w.folder.path
         entries = w._stored_paths(nodes)
@@ -141,7 +146,7 @@ class Clipboard:
             return w._backend.extract(options, progress, control, on_conflict)
 
         def done(outcome: Outcome) -> None:
-            if outcome.cancelled or outcome.errors or not made:
+            if outcome.cancelled or outcome.errors or (whole and not outcome.ok) or not made:
                 return
             found = sorted(made[0].iterdir())
             if found:
@@ -158,9 +163,9 @@ class Clipboard:
         w = self.w
         nodes = [n for n in w._selected() if isinstance(n, Node)]
         # Moving the mouse during the wait asks for another drag.
-        if self._dragging or not nodes or w.jobs.busy:
+        if self._dragging or not nodes or w.jobs.busy or not w.can() & Capability.EXTRACT:
             return []
-        if w.listing is None or w.listing.damaged or not w.can() & Capability.EXTRACT:
+        if w.listing is None or w.listing.damaged:
             w.status.setText(w.tr("To take files out, press Ctrl+C and paste them."))
             return []
         if sum(n.size for n in nodes) > DRAG_LIMIT:
@@ -179,7 +184,7 @@ class Clipboard:
         self._dragging = True
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            self._extract(nodes, made.extend)
+            self._extract(nodes, made.extend, whole=True)
             watch.start(20)
             loop.exec()
         finally:

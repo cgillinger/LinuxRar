@@ -20,6 +20,7 @@ class Fake:
         self.sizes = [3, 3]
         self.damaged = False
         self.error: ErrorKind | None = None
+        self.worst: ErrorKind | None = None
         self.runs = 0
 
     def abilities(self, format_name: str) -> Capability:
@@ -42,7 +43,7 @@ class Fake:
             raise ArchiveError(self.error)
         for name in options.entries:
             (options.destination / name).write_text(name)
-        return Report(files_done=len(options.entries))
+        return Report(files_done=len(options.entries), worst=self.worst)
 
 
 @pytest.fixture
@@ -98,9 +99,10 @@ def test_nothing_is_extracted_for_a_refused_drag(  # type: ignore[no-untyped-def
     assert text in window.status.text()
 
 
-def test_failed_extraction_says_so_and_does_not_drag(qtbot, tmp_path, dragged) -> None:  # type: ignore[no-untyped-def]
+@pytest.mark.parametrize("failure", ["error", "worst"])
+def test_failed_extraction_says_so_and_does_not_drag(qtbot, tmp_path, dragged, failure) -> None:  # type: ignore[no-untyped-def]
     backend = Fake()
-    backend.error = ErrorKind.READ
+    setattr(backend, failure, ErrorKind.READ)
     window = opened(qtbot, tmp_path, backend)
     window.view.drag_requested.emit()
     assert backend.runs == 1 and not dragged
