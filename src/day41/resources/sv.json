@@ -476,5 +476,11 @@
   "Delete {name} now?": "Radera {name} nu?",
   "It will be moved to the trash.": "Det flyttas till papperskorgen.",
   "Keep": "Behåll",
-  "This archive cannot be given a comment.": "Det går inte att ge det här arkivet en kommentar."
+  "This archive cannot be given a comment.": "Det går inte att ge det här arkivet en kommentar.",
+  "Ask before overwrite": "Fråga före överskrivning",
+  "These files are already in {name}:": "De här filerna finns redan i {name}:",
+  "Replace all": "Ersätt alla",
+  "Skip all": "Hoppa över alla",
+  "Choose…": "Välj…",
+  "Files to replace": "Filer att ersätta"
 }

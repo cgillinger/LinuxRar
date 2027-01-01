@@ -281,6 +281,21 @@ def test_update_modes(backend: Backends, archive: Path, tree: Path) -> None:
     assert entries["mapp å/ä ö.txt"] == 6
 
 
+def test_add_only_some_of_the_sources(backend: Backends, tmp_path: Path) -> None:
+    """The second step of "ask before overwrite", which keeps the names."""
+    top = tmp_path / "top"
+    (top / "sub").mkdir(parents=True)
+    for name in ("a", "sub/b"):
+        (top / name).write_text("old")
+    archive = tmp_path / "some.zip"
+    make(backend, archive, top)
+    for name in ("a", "sub/b"):
+        (top / name).write_text("newer")
+    make(backend, archive, top, members=[str(top / "sub" / "b")])
+    sizes = {e.path: e.size for e in backend.list_archive(archive).entries if not e.is_dir}
+    assert sizes == {"top/a": 3, "top/sub/b": 5}
+
+
 def test_old_encryption_survives_a_change(backend: Backends, tmp_path: Path) -> None:
     if not shutil.which("zip"):
         pytest.skip("zip is not installed")

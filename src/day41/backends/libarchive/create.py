@@ -76,6 +76,8 @@ def create(
         raise ArchiveError(ErrorKind.USAGE, f"{kind.name} cannot do that")
     if existing and not kind.choices & Choice.UPDATE:
         raise ArchiveError(ErrorKind.CREATE, f"already exists: {target}")
+    if existing and options.update_mode is UpdateMode.ASK:
+        raise ArchiveError(ErrorKind.USAGE, "what to replace has not been decided")
     sources = find_sources(options)
     old: list[ArchiveEntry] | None = None
     if existing:

@@ -6,17 +6,27 @@ import os
 import re
 import stat
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
+from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QVBoxLayout,
+)
 
 from day41.backends.base import Capability
+from day41.backends.shared.sources import find_sources, stored_as
 from day41.core import volumes
 from day41.core.disk import DiskEntry
 from day41.core.formats import RAR, Choice, Format, by_name, stem
-from day41.core.models import ArchiveError, ErrorKind
+from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     ConflictCallback,
     CreateOptions,
@@ -25,6 +35,7 @@ from day41.core.operations import (
     PathMode,
     ProgressCallback,
     Report,
+    UpdateMode,
 )
 from day41.core.profiles import ProfileStore
 from day41.core.settings import SettingsStore
@@ -33,6 +44,7 @@ from day41.ui.dialogs import ExtractDialog, default_name
 from day41.ui.editing import trash
 from day41.ui.entry_model import escape_text
 from day41.ui.jobs import Outcome, Task
+from day41.ui.messages import error_text
 
 if TYPE_CHECKING:
     from day41.ui.main_window import MainWindow
@@ -40,6 +52,7 @@ if TYPE_CHECKING:
 
 # How long a fixed folder on a mount that does not answer may hold a dialog back.
 FOLDER_WAIT_MS = 1500
+_NAMED = 10
 
 # "name.7z.001" and "name.zip.001": the name, then the number.
 _SPLIT = re.compile(r"(.*\.(?:7z|zip))\.(\d{3})", re.IGNORECASE)
@@ -88,6 +101,20 @@ def suggested_archive(
     return Path(folder, f"{stem}{suffix}")
 
 
+def clashes(options: CreateOptions, listing: ArchiveListing) -> list[tuple[str, str]]:
+    """Blocking. (path, stored name) of the source files that are in the archive already."""
+    present = {entry.path for entry in listing.entries if not entry.is_dir}
+    sources = find_sources(options)
+    found = []
+    for path in sources.items:
+        if os.path.isdir(path) and not os.path.islink(path):
+            continue
+        name = stored_as(path, sources.base, options.path_mode, options.into)
+        if name in present:
+            found.append((path, name))
+    return found
+
+
 def takes_files(name: str) -> bool:
     """Whether an archive of this name can be added to once it exists."""
     found = by_name(name)
@@ -100,6 +127,7 @@ class Flows:
         # Volumes found lacking by a job, until its report is shown. Appended by the
         # worker thread.
         self.missing: list[str] = []
+        self.choose_dialog: QDialog | None = None  # which files to replace
         self.deciding = False  # whether to delete an extracted archive
         self._after_deciding: list[Callable[[], object]] = []
 
@@ -295,7 +323,11 @@ class Flows:
                 jobs, taken = value
 
                 def go() -> None:
-                    self._create(jobs, lock, to_trash)
+                    self._ask_existing(
+                        jobs,
+                        lambda replacing: self._create(jobs, lock, to_trash, replacing),
+                        abandoned,
+                    )
 
                 if not taken:
                     go()
@@ -310,7 +342,167 @@ class Flows:
         dialog.finished.connect(finished)
         dialog.open()
 
-    def _create(self, jobs: list[CreateOptions], lock: bool, to_trash: bool) -> None:
+    # Ask before overwrite
+
+    def _ask_existing(
+        self,
+        jobs: list[CreateOptions],
+        then: Callable[[dict[Path, list[str]]], None],
+        abandoned: Callable[[], object] | None,
+        replacing: dict[Path, list[str]] | None = None,
+        password: str | None = None,
+    ) -> None:
+        """Turn every "ask before overwrite" into a mode an engine knows, one job at a
+        time, then call ``then`` with the files to replace in a second step."""
+        w = self.w
+        chosen = {} if replacing is None else replacing
+        job = next((j for j in jobs if j.update_mode is UpdateMode.ASK), None)
+        if job is None:
+            then(chosen)
+            return
+        secret = password or job.password
+
+        def give_up() -> None:
+            if abandoned is not None:
+                abandoned()
+
+        def decided(mode: UpdateMode, files: list[str] | None = None) -> None:
+            job.update_mode = mode
+            if files:
+                chosen[job.archive] = files
+            self._ask_existing(jobs, then, abandoned, chosen)
+
+        def look() -> object:
+            try:
+                if not os.path.lexists(job.archive):
+                    return None, []
+                listing = w._backend.list_archive(job.archive, secret)
+                return listing, clashes(job, listing)
+            except (ArchiveError, OSError) as error:
+                return error
+
+        def looked(found: object) -> None:
+            if isinstance(found, tuple):
+                listing, existing = found
+                if listing is not None and listing.headers_encrypted and secret:
+                    job.password, job.encrypt_names = secret, True
+                if existing:
+                    self._ask_overwrite(job.archive.name, existing, decided, give_up)
+                else:
+                    decided(UpdateMode.ADD_REPLACE)
+                return
+            kind = found.kind if isinstance(found, ArchiveError) else ErrorKind.OPEN
+            if kind in (ErrorKind.PASSWORD_REQUIRED, ErrorKind.WRONG_PASSWORD):
+
+                def answer(given: str | None) -> None:
+                    if given is None:
+                        give_up()
+                    else:
+                        self._ask_existing(jobs, then, abandoned, chosen, given)
+
+                wrong = kind is ErrorKind.WRONG_PASSWORD
+                w._ask_job_password(job.archive.name, wrong, answer)
+                return
+            text = f"{escape_text(job.archive.name)}: {error_text(kind)}"
+            w._tell(w.tr("Problems"), text)
+            if abandoned is not None and w.message is not None:
+                w.message.finished.connect(lambda _: give_up())
+
+        w.background.run(look, looked)
+
+    def _ask_overwrite(
+        self,
+        archive: str,
+        existing: list[tuple[str, str]],
+        decided: Callable[..., None],
+        give_up: Callable[[], None],
+    ) -> None:
+        """``existing`` are (path, stored name) of files that the archive has already."""
+        w = self.w
+        listed = [escape_text(name) for _, name in existing[:_NAMED]]
+        if len(existing) > _NAMED:
+            listed.append(w.tr("…and {count} more").format(count=len(existing) - _NAMED))
+        box = QMessageBox(w)
+        box.setWindowTitle(w.tr("Ask before overwrite"))
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        text = w.tr("These files are already in {name}:").format(name=escape_text(archive))
+        box.setText(text + "\n\n" + "\n".join(listed))
+        role = QMessageBox.ButtonRole.ActionRole
+        replace_all = box.addButton(w.tr("Replace all"), role)
+        skip_all = box.addButton(w.tr("Skip all"), role)
+        choose = box.addButton(w.tr("Choose…"), role)
+        cancel = box.addButton(w.tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+
+        def finished(_: int) -> None:
+            clicked = box.clickedButton()
+            if clicked is replace_all:
+                decided(UpdateMode.ADD_REPLACE)
+            elif clicked is skip_all:
+                decided(UpdateMode.SKIP_EXISTING)
+            elif clicked is choose:
+                self._choose_overwrite(existing, decided, give_up)
+            else:
+                give_up()
+
+        box.finished.connect(finished)
+        w.message = box
+        box.open()
+
+    def _choose_overwrite(
+        self,
+        existing: list[tuple[str, str]],
+        decided: Callable[..., None],
+        give_up: Callable[[], None],
+    ) -> None:
+        w = self.w
+        dialog = QDialog(w)
+        dialog.setWindowTitle(w.tr("Files to replace"))
+        files = QListWidget()
+        for _, name in existing:
+            item = QListWidgetItem(escape_text(name), files)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(files)
+        layout.addWidget(buttons)
+        dialog.resize(520, 360)
+        dialog.files = files  # type: ignore[attr-defined]
+        self.choose_dialog = dialog
+
+        def finished(result: int) -> None:
+            self.choose_dialog = None
+            dialog.deleteLater()
+            if result != QDialog.DialogCode.Accepted:
+                give_up()
+                return
+            ticked = [
+                path
+                for row, (path, _) in enumerate(existing)
+                if files.item(row).checkState() == Qt.CheckState.Checked
+            ]
+            if len(ticked) == len(existing):
+                decided(UpdateMode.ADD_REPLACE)
+            else:
+                decided(UpdateMode.SKIP_EXISTING, ticked)
+
+        dialog.finished.connect(finished)
+        dialog.open()
+
+    def _create(
+        self,
+        jobs: list[CreateOptions],
+        lock: bool,
+        to_trash: bool,
+        replacing: dict[Path, list[str]] | None = None,
+    ) -> None:
+        """``replacing``: by archive, files to add again after the existing were skipped."""
         w = self.w
 
         def task(options: CreateOptions) -> Task:
@@ -322,6 +514,18 @@ class Flows:
             ) -> Report:
                 options.password = password
                 report = w._backend.create(options, progress, control)
+                files = (replacing or {}).get(options.archive)
+                if files and not control.cancel.is_set():
+                    again = replace(
+                        options, update_mode=UpdateMode.ADD_REPLACE, members=files, comment=None
+                    )
+                    more = w._backend.create(again, progress, control)
+                    report = Report(
+                        report.files_done + more.files_done,
+                        report.files_skipped + more.files_skipped,
+                        report.problems + more.problems,
+                        report.worst or more.worst,
+                    )
                 if not clean(report) or control.cancel.is_set():
                     return report
                 if lock:

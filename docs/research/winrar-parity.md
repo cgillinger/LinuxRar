@@ -50,6 +50,12 @@ Next round:
 - [ ] Filter by age; time precision; archive time
 - [ ] Print; delete permanently on disk (Shift+Del); comment without opening the archive
 - [ ] Ask afterwards whether to delete an extracted archive
+- [x] Update mode "ask before overwrite"
+- [ ] Filter by age; time precision; archive time; long-range search
+- [ ] Print
+- [x] Comment without opening the archive
+- [ ] Delete permanently on disk (Shift+Del): built, tested with fakes (no engine involved)
+- [x] Ask afterwards whether to delete an extracted archive
 
 ## Stage 5: tools, view and settings
 - [ ] Wizard

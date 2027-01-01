@@ -181,13 +181,23 @@ def create(
     # only the first from a pipe; a spare line does no harm, a missing one might.
     stdin = None if secret is None else secret * (3 if options.test_after else 2)
     existing = os.path.lexists(target)
+    if existing and options.update_mode is UpdateMode.ASK:
+        raise ArchiveError(ErrorKind.USAGE, "what to replace has not been decided")
+    items = sources.items
+    if options.members is not None:
+        if not existing or not set(options.members) <= set(items):
+            raise ArchiveError(ErrorKind.USAGE, "not files among the sources")
+        items = options.members
+        names = [os.path.relpath(item, base) for item in items]
+        for name in names:
+            _check_wildcard(base, name)
     sync = existing and options.update_mode is UpdateMode.SYNCHRONIZE
     if options.keep_linux_metadata:
         if any(os.path.basename(item) == MEMBER_NAME for item in sources.items):
             raise ArchiveError(ErrorKind.USAGE, f"{MEMBER_NAME} is taken; rename that file")
     records = {}
     if options.keep_linux_metadata:
-        for item in sources.items:
+        for item in items:
             if record := linux.collect(item):
                 records[stored_as(item, base, options.path_mode, options.into)] = record
 
@@ -213,9 +223,9 @@ def create(
             argv += ["-@", "--", str(archive), *members]
             result, done = run_engine(argv, stdin, cwd, progress, control)
             # 10: nothing needed doing, which these two modes are content with.
-            content = existing and options.update_mode in (
-                UpdateMode.SYNCHRONIZE,
-                UpdateMode.SKIP_EXISTING,
+            content = existing and (
+                options.members is not None
+                or options.update_mode in (UpdateMode.SYNCHRONIZE, UpdateMode.SKIP_EXISTING)
             )
             kept = _KEPT | {10} if content else _KEPT
             if result.cancelled or result.exit_code not in kept:
@@ -240,9 +250,12 @@ def create(
                 # The engine works on a temporary copy of an existing archive.
                 outcome = call(real, [], base, names)
             else:
-                walked = {
-                    stored_as(item, base, options.path_mode, options.into) for item in sources.items
-                }
+                walked = {stored_as(item, base, options.path_mode, options.into) for item in items}
+                if options.update_mode is UpdateMode.SKIP_EXISTING:
+                    # What stays as it was in the archive keeps its properties too.
+                    kept = {entry.path for entry in listing.entries}
+                    walked -= kept
+                    records = {n: r for n, r in records.items() if n not in kept}
                 with private_copy(real, control, free, progress, 200) as work:
                     old = (
                         read_extra(engine, work.path, work.stage, secret, control)

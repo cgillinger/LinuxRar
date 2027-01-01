@@ -26,6 +26,7 @@ class UpdateMode(Enum):
     FRESHEN = auto()
     SKIP_EXISTING = auto()
     SYNCHRONIZE = auto()  # also removes what is no longer among the sources
+    ASK = auto()  # the window turns it into other modes; no engine is given it
 
 
 class PathMode(Enum):
@@ -84,6 +85,9 @@ class CreateOptions:
     long_range: bool | None = None  # None: engine decides
     keep_linux_metadata: bool = False  # ADR 0007
     into: str = ""  # folder inside the archive that receives the sources
+    # Only these of the files below the sources are added to an existing archive,
+    # under the names they would have with all of them. None: everything.
+    members: list[str] | None = None  # paths as the sources walk gives them
 
 
 @dataclass(slots=True)

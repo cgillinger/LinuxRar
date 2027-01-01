@@ -288,6 +288,7 @@ class AddDialog(QDialog):
             (self.tr("Add and replace files"), UpdateMode.ADD_REPLACE),
             (self.tr("Add and update files"), UpdateMode.ADD_UPDATE),
             (self.tr("Freshen existing files only"), UpdateMode.FRESHEN),
+            (self.tr("Ask before overwrite"), UpdateMode.ASK),
             (self.tr("Skip existing files"), UpdateMode.SKIP_EXISTING),
             (self.tr("Synchronize archive contents"), UpdateMode.SYNCHRONIZE),
         ):

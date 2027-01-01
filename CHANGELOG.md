@@ -10,6 +10,7 @@
 - Shift+Del deletes files and folders on disk permanently, after asking.
 - Extract can ask, when everything was extracted, whether to move the archive to the trash.
 - Alt+M on a selected RAR or ZIP file edits its comment without opening the archive.
+- The Add window has the update mode “Ask before overwrite”: replace all, skip all or choose.
 
 ### Fixed
 

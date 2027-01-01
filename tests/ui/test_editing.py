@@ -313,7 +313,7 @@ def test_add_dialog_all_options(qtbot, tmp_path) -> None:  # type: ignore[no-unt
     dialog.exclude.setText("*.tmp; *.o")
     assert not dialog.delete.isEnabled() and not dialog.delete.isChecked()
     dialog.exclude.clear()
-    for index in range(1, 5):
+    for index in range(1, 6):
         dialog.mode.setCurrentIndex(index)
         assert not dialog.delete.isEnabled()
     dialog.store_only.setText("*.jpg")
@@ -673,3 +673,71 @@ def test_comment_without_opening(qtbot, window, monkeypatch) -> None:  # type: i
     assert calls(window, "comment") == ["new"]
     assert calls(window, "commented") == [(window.disk / "a.rar", "s3cret")]
     assert not window.in_archive
+
+
+def start_ask(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    """Add sub/ asking before overwrite, into an archive that holds its deep.txt."""
+    for name in ("deep.txt", "other.txt"):
+        (window.disk / "sub").mkdir(exist_ok=True)
+        (window.disk / "sub" / name).write_text("x")
+    load(qtbot, window, window.disk)
+    select(window, "sub")
+    window.add_action.trigger()
+    qtbot.waitUntil(lambda: window.add_dialog is not None, timeout=5000)
+    dialog = window.add_dialog
+    dialog.name.set_path(str(window.disk / "a.rar"))
+    dialog.mode.setCurrentIndex(dialog.mode.findData(UpdateMode.ASK.value))
+    dialog.accept()
+    qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
+    asked = window.message
+    yes(window)  # the archive exists
+    qtbot.waitUntil(lambda: window.message is not asked, timeout=5000)
+
+
+@pytest.mark.parametrize("answer", ["Cancel", "Choose…"])
+def test_ask_before_overwrite_steps(qtbot, window, answer) -> None:  # type: ignore[no-untyped-def]
+    start_ask(qtbot, window)
+    assert "sub/deep.txt" in window.message.text()
+    press(window, answer)
+    if answer == "Cancel":
+        qtbot.wait(100)
+        assert not calls(window, "create")
+        return
+    window.flows.choose_dialog.files.item(0).setCheckState(Qt.CheckState.Checked)
+    window.flows.choose_dialog.accept()
+    qtbot.waitUntil(lambda: bool(calls(window, "create")), timeout=5000)
+    settle(qtbot, window)
+    # The only clash was ticked, so one plain run does it.
+    assert [o.update_mode for o, _ in calls(window, "create")] == [UpdateMode.ADD_REPLACE]
+
+
+def test_ask_before_overwrite_two_steps(qtbot, window, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(
+        window.backend,
+        "list_archive",
+        lambda archive, password=None: ArchiveListing(
+            archive, "RAR", [ArchiveEntry("sub/deep.txt"), ArchiveEntry("sub/other.txt")]
+        ),
+    )
+    start_ask(qtbot, window)
+    press(window, "Choose…")
+    files = window.flows.choose_dialog.files
+    picked = files.item(0).text()
+    files.item(0).setCheckState(Qt.CheckState.Checked)
+    window.flows.choose_dialog.accept()
+    qtbot.waitUntil(lambda: len(calls(window, "create")) == 2, timeout=5000)
+    settle(qtbot, window)
+    first, second = (options for options, _ in calls(window, "create"))
+    assert first.update_mode is UpdateMode.SKIP_EXISTING and first.members is None
+    assert second.update_mode is UpdateMode.ADD_REPLACE
+    assert second.members == [str(window.disk / picked)]
+
+
+def test_ask_before_overwrite_unreadable(qtbot, window, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    def broken(archive, password=None):  # type: ignore[no-untyped-def]
+        raise ArchiveError(ErrorKind.BAD_ARCHIVE, "no")
+
+    monkeypatch.setattr(window.backend, "list_archive", broken)
+    start_ask(qtbot, window)
+    qtbot.wait(100)
+    assert "a.rar" in window.message.text() and not calls(window, "create")
