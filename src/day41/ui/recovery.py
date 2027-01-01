@@ -23,7 +23,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from day41.core.operations import ReconstructReport, RepairReport, RepairResult
+from day41.core.operations import (
+    ReconstructReport,
+    RepairReport,
+    RepairResult,
+    VolumeRepairReport,
+)
 from day41.ui.dialogs import _ok_cancel, _PathEdit, _plain
 from day41.ui.entry_model import escape_text, format_size
 
@@ -213,6 +218,57 @@ class RepairResultDialog(_ResultDialog):
         )
         blocks = self.tr("Blocks recovered: {count}").format(count=report.blocks_recovered)
         self.finish([record, blocks, *report.problems])
+
+
+class VolumeRepairResultDialog(_ResultDialog):
+    def __init__(
+        self,
+        report: VolumeRepairReport,
+        show_folder: Callable[[Path], object],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__("", "", parent)
+        self.setWindowTitle(self.tr("Repair result"))
+        if report.failed:
+            sentence = self.tr("{failed} of {total} volumes could not be repaired").format(
+                failed=len(report.failed), total=report.total
+            )
+        elif not report.complete:
+            sentence = self.tr("The volume set is still incomplete or damaged")
+        elif report.repaired:
+            sentence = self.tr("The volume set can be repaired")
+        else:
+            sentence = self.tr("No damage was found in the volume set")
+        self.sentence.setText(sentence)
+        self.sentence.setWordWrap(True)
+        if report.missing:
+            text = self.tr("{name} is missing.").format(name=escape_text(report.missing))
+            self.body.addWidget(_plain(text))
+        self.add_list(self.tr("Volumes repaired"), report.repaired)
+        self.add_list(self.tr("Volumes that could not be repaired"), report.failed)
+        self.add_list(self.tr("Volumes without a recovery record"), report.unprotected)
+        if report.outputs:
+            if report.complete:
+                self.body.addWidget(
+                    _plain(self.tr("With the new copies the whole set tests fine."))
+                )
+            folder = report.outputs[0].parent
+            text = self.tr(
+                "The new copies, named fixed.…, are in {folder}. The originals are not "
+                "changed. To use a copy, put it in place of the damaged volume, under "
+                "that volume's name."
+            ).format(folder=escape_text(str(folder)))
+            note = _plain(text)
+            note.setWordWrap(True)
+            self.body.addWidget(note)
+            self.show_button = QPushButton(self.tr("Show in &folder"))
+            self.show_button.setAutoDefault(False)
+            self.show_button.clicked.connect(lambda _=False: show_folder(folder))
+            row = QHBoxLayout()
+            row.addWidget(self.show_button)
+            row.addStretch()
+            self.body.addLayout(row)
+        self.finish(report.problems)
 
 
 class ReconstructResultDialog(_ResultDialog):

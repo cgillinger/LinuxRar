@@ -18,6 +18,7 @@ import stat
 import tempfile
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import replace
 from itertools import count
 from pathlib import Path
 
@@ -29,15 +30,18 @@ from day41.backends.rar.sandbox import run
 from day41.backends.shared.files import remove_tree, rename_new
 from day41.backends.shared.stage import stored_name
 from day41.backends.shared.swap import private_copy
+from day41.core import volumes
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     JobControl,
+    Progress,
     ProgressCallback,
     ReconstructReport,
     RepairOptions,
     RepairReport,
     RepairResult,
     Report,
+    VolumeRepairReport,
 )
 from day41.process.runner import RunResult
 
@@ -130,7 +134,7 @@ def repair(
     free: Callable[[Path], int],
     progress: ProgressCallback,
     control: JobControl,
-) -> RepairReport:
+) -> RepairReport | VolumeRepairReport:
     before: ArchiveListing | None = None
     try:
         before = lister(archive)
@@ -138,8 +142,6 @@ def repair(
         if error.kind in (*_PASSWORD_ERRORS, ErrorKind.CANCELLED, ErrorKind.ENGINE_MISSING):
             raise
     if before is not None:
-        if before.volume:
-            raise ArchiveError(ErrorKind.USAGE, "volumes are repaired with recovery volumes")
         if secret is None and any(entry.encrypted for entry in before.entries):
             raise ArchiveError(ErrorKind.PASSWORD_REQUIRED, "needed to check the result")
 
@@ -148,6 +150,8 @@ def repair(
         destination.mkdir(parents=True, exist_ok=True)
     except OSError as error:
         raise ArchiveError(ErrorKind.CREATE, f"{error.strerror}: {destination}") from error
+    if before.volume if before is not None else volumes.is_volume(archive) is True:
+        return _repair_set(engine, archive, destination, secret, free, progress, control)
     stage = _stage(destination)
     try:
         built, checked = stage / "built", stage / "checked"
@@ -211,6 +215,124 @@ def repair(
         remove_tree(stage)
 
 
+def _repair_set(
+    engine: RarEngine,
+    archive: Path,
+    destination: Path,
+    secret: bytes | None,
+    free: Callable[[Path], int],
+    progress: ProgressCallback,
+    control: JobControl,
+) -> VolumeRepairReport:
+    """Repair every volume with its own recovery record. The verdict is a test of the
+    whole set with the repaired copies in place of the damaged volumes."""
+    folder = archive.parent
+    try:
+        names = [n for n in _members(archive) if not n.lower().endswith(".rev")]
+    except OSError as error:
+        raise ArchiveError(ErrorKind.OPEN, f"{error.strerror}: {folder}") from error
+    if not names:
+        raise ArchiveError(ErrorKind.NO_FILES, "no volumes of this set are regular files")
+    names.sort(key=_number)
+    steps = len(names) + 1  # the last one tests the set
+
+    def share(step: int) -> ProgressCallback:
+        def update(value: Progress) -> None:
+            if value.total_percent is not None:
+                total = (step * 100 + value.total_percent) // steps
+                value = replace(value, total_percent=total)
+            progress(value)
+
+        return update
+
+    stage = _stage(destination)
+    try:
+        outcome = VolumeRepairReport(total=len(names))
+        fixed: dict[str, Path] = {}
+        for step, name in enumerate(names):
+            _check_cancel(control)
+            built = stage / f"built{step}"
+            built.mkdir()
+            had_record = _repair_one(
+                engine, folder / name, built, secret, share(step), control, outcome
+            )
+            if not had_record:
+                outcome.unprotected.append(name)
+                continue
+            made = os.listdir(built)
+            copy = next((built / m for m in made if m.startswith("fixed.")), None)
+            if not made:
+                continue  # the record found nothing to correct
+            if copy is not None:
+                # Only a copy that the record now finds whole counts as repaired.
+                again = stage / f"again{step}"
+                again.mkdir()
+                whole = _repair_one(engine, copy, again, secret, share(step), control, outcome)
+                if whole and not os.listdir(again):
+                    fixed[name] = copy
+                    continue
+            outcome.failed.append(name)
+
+        whole_set = stage / "set"
+        whole_set.mkdir()
+        untouched = [name for name in names if name not in fixed]
+        _mirror(folder, whole_set, untouched, free, control)
+        for name, copy in fixed.items():
+            try:
+                os.link(copy, whole_set / name)
+            except OSError:
+                shutil.copyfile(copy, whole_set / name)
+        if _number(names[0]) == 1:
+            argv = [str(engine.path), "t", *_SWITCHES, _password(secret), "--"]
+            argv.append(str(whole_set / names[0]))
+            tested, _ = run_engine(argv, secret, whole_set, share(len(names)), control)
+            refused = failure(tested, secret)
+            if tested.cancelled or (tested.exit_code and refused.kind in _PASSWORD_ERRORS):
+                raise refused
+            outcome.complete = tested.exit_code == 0
+            missing = tested.exit_code == 6
+        else:
+            missing = True
+        if missing:
+            outcome.missing = volumes.missing_for(folder / names[0], reported=True)
+        if outcome.complete:  # whatever a record or the lack of one said
+            outcome.failed, outcome.unprotected = [], []
+        _check_cancel(control)
+        for name, copy in fixed.items():
+            outcome.repaired.append(name)
+            outcome.outputs.append(_publish_new(copy, destination, f"fixed.{name}"))
+        outcome.files_done = len(fixed)
+        if outcome.failed or not outcome.complete:
+            outcome.worst = ErrorKind.CHECKSUM
+        return outcome
+    except OSError as error:
+        raise ArchiveError(ErrorKind.WRITE, f"{error.strerror}: {error.filename}") from error
+    finally:
+        remove_tree(stage)
+
+
+def _repair_one(
+    engine: RarEngine,
+    volume: Path,
+    built: Path,
+    secret: bytes | None,
+    progress: ProgressCallback,
+    control: JobControl,
+    outcome: VolumeRepairReport,
+) -> bool:
+    """Run "rar r" on one volume into ``built``. Whether it had a recovery record."""
+    argv = [str(engine.path), "r", *_SWITCHES, _password(secret), "--", str(volume)]
+    output: list[bytes] = []
+    result = _run_keeping(argv, secret, built, progress, control, output)
+    refused = failure(result, secret)
+    if result.cancelled or (result.exit_code and refused.kind in _PASSWORD_ERRORS):
+        raise refused
+    if result.exit_code not in _REPAIRED:
+        outcome.problems += [line for line in refused.detail.split("\n") if line][:5]
+        return False
+    return b"Data recovery record found" in b"".join(output).split(b"\nFound  ")[0]
+
+
 def _run_keeping(
     argv: list[str],
     stdin: bytes | None,
@@ -235,24 +357,36 @@ def _run_keeping(
 
 
 def _members(volume: Path) -> list[str]:
-    """The regular files of exactly the set that ``volume`` belongs to."""
+    """The regular files of exactly the set that ``volume`` belongs to, with its
+    recovery volumes."""
     given = _VOLUME.fullmatch(volume.name)
-    if given is None:
-        raise ArchiveError(ErrorKind.USAGE, "not a volume named name.partN.rar or .rev")
-    if set(given["stem"]) & set("*?"):
+    old = None if given else volumes.parse(volume.name)
+    if given is None and old is None:
+        raise ArchiveError(ErrorKind.USAGE, "not named like a volume")
+    stem = given["stem"] if given else old.stem if old else ""
+    if set(stem) & set("*?"):
         raise ArchiveError(ErrorKind.OPEN, "rename the set: it contains * or ?")
-    found = []
+    # RAR 7.30 makes no old-style sets, so the names of their recovery volumes are
+    # not verified: any of these beside the volumes is handed to the engine.
+    old_rev = re.compile(re.escape(stem) + r"(?:_\d+_\d+_\d+|\.r\d\d)?\.(?i:rev)")
+
+    def belongs(name: str) -> bool:
+        if given:
+            match = _VOLUME.fullmatch(name)
+            return bool(
+                match and match["stem"] == stem and len(match["number"]) == len(given["number"])
+            )
+        other = volumes.parse(name)
+        if other is not None and other.old and other.stem == stem:
+            return True
+        return old_rev.fullmatch(name) is not None
+
     with os.scandir(volume.parent) as items:
-        for item in items:
-            match = _VOLUME.fullmatch(item.name)
-            if (
-                match
-                and match["stem"] == given["stem"]
-                and len(match["number"]) == len(given["number"])
-                and item.is_file(follow_symlinks=False)
-            ):
-                found.append(item.name)
-    return sorted(found)
+        return sorted(
+            item.name
+            for item in items
+            if belongs(item.name) and item.is_file(follow_symlinks=False)
+        )
 
 
 def _mirror(
@@ -329,7 +463,10 @@ def reconstruct(
 
 def _number(name: str) -> int:
     match = _VOLUME.fullmatch(name)
-    return int(match["number"]) if match else 0
+    if match:
+        return int(match["number"])
+    volume = volumes.parse(name)
+    return volume.number if volume else 0
 
 
 def _swap(folder: Path, work: Path, restored: list[str], members: set[str]) -> list[Path]:

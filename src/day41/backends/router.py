@@ -21,6 +21,7 @@ from day41.core.operations import (
     RepairOptions,
     RepairReport,
     Report,
+    VolumeRepairReport,
 )
 
 
@@ -138,7 +139,7 @@ class Backends:
 
     def repair(
         self, options: RepairOptions, progress: ProgressCallback, control: JobControl
-    ) -> RepairReport:
+    ) -> RepairReport | VolumeRepairReport:
         return self._rar.repair(options, progress, control)
 
     def reconstruct(

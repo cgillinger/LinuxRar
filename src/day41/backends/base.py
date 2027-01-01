@@ -18,6 +18,7 @@ from day41.core.operations import (
     RepairOptions,
     RepairReport,
     Report,
+    VolumeRepairReport,
 )
 
 
@@ -98,7 +99,7 @@ class ArchiveBackend(Protocol):
 
     def repair(
         self, options: RepairOptions, progress: ProgressCallback, control: JobControl
-    ) -> RepairReport:
+    ) -> RepairReport | VolumeRepairReport:
         """Write a repaired copy. The original is never changed."""
         ...
 

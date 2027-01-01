@@ -33,6 +33,7 @@ from day41.core.operations import (
     RepairOptions,
     RepairReport,
     Report,
+    VolumeRepairReport,
 )
 from day41.license.api import LicenseService
 from day41.license.service import RarLicense
@@ -376,7 +377,7 @@ class RarBackend:
 
     def repair(
         self, options: RepairOptions, progress: ProgressCallback, control: JobControl
-    ) -> RepairReport:
+    ) -> RepairReport | VolumeRepairReport:
         secret = check_password(options.password)
         path = self._existing(options.archive)
         return recovery.repair(
