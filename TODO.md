@@ -88,6 +88,9 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
 - The words are English. No Swedish word list with a clear free license has been found.
 
 ## Small findings
+- Four tests in `test_rar_shell.py` and `test_rar_sandbox.py` skip with "no RAR engine"
+  when rar is only in Day 41's private folder (seen in `packaging/prove-rpm.sh`); they
+  start a process that does not find it there.
 - Where Day 41 cannot install RAR itself (`DAY41_RAR` set, or not x86-64) the notice
   still tells the user to copy files by hand.
 - "Get RAR" cannot be closed while a package is being installed, so the waiting job is
