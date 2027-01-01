@@ -6,6 +6,9 @@
 
 - The Add dialog's Time tab filters files by age or date, chooses which times are stored, and keeps or sets the archive time.
 - Help → Help topics (F1) explains Day 41 in English and Swedish.
+- Settings → Security: masks of file names that Extract leaves out of the destination, and what Day 41 always enforces.
+- Settings → Integration: make Day 41 the default per format; shows whether the Dolphin and Nautilus menus are installed.
+- “Log errors to a file” on Settings → General, with a button that opens the log.
 
 ## 0.9.0 – 2027-01-01
 

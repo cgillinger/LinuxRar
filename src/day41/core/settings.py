@@ -19,10 +19,20 @@ CHOICES = {
     "format": tuple(f.name for f in CREATABLE),
 }
 NUMBERS = {"level": (0, 5)}
-BOOLS = ("show_hidden", "exact_sizes", "folder_tree", "flat_view", "comment_pane", "list_view")
+BOOLS = (
+    "show_hidden",
+    "exact_sizes",
+    "folder_tree",
+    "flat_view",
+    "comment_pane",
+    "list_view",
+    "error_log",
+)
 # The list columns that may be hidden, in their order after Name.
 COLUMNS = ("size", "packed", "type", "modified", "checksum")
 FOLDERS = ("add_folder", "extract_folder")  # "": beside the files or the archive
+MASKS = 100  # names never extracted
+MASK_LENGTH = 255
 ADDRESSES = 20  # visited folders and archives kept for the address list
 ADDRESS_LENGTH = 1024  # longer ones are not kept, so the file stays within its limit
 
@@ -42,6 +52,8 @@ DEFAULTS: Values = {
     "comment_pane": True,
     "list_view": False,
     "columns": [],  # the hidden ones, from COLUMNS
+    "error_log": False,
+    "skip_masks": [],  # of file names that Extract leaves out
 }
 
 
@@ -51,7 +63,18 @@ def _path(value: object, length: int) -> bool:
     return value.startswith("/") and "\0" not in value and len(value) <= length
 
 
+def sound_mask(value: object) -> bool:
+    """A mask for a bare file name."""
+    if not isinstance(value, str):
+        return False
+    return 0 < len(value) <= MASK_LENGTH and not set(value) & {"/", "\0"}
+
+
 def _sound(key: str, value: object) -> bool:
+    if key == "skip_masks":
+        if not isinstance(value, list) or len(value) > MASKS:
+            return False
+        return all(sound_mask(item) for item in value)
     if key == "addresses":
         if not isinstance(value, list) or len(value) > ADDRESSES:
             return False

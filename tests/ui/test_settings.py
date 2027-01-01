@@ -7,7 +7,10 @@ from PySide6.QtGui import QAction
 from test_commands import Fake
 
 from day41.backends.base import Capability
+from day41.core import errorlog, integration
 from day41.core.formats import CREATABLE, Format
+from day41.core.models import ArchiveError, ErrorKind
+from day41.core.operations import Report
 from day41.core.profiles import ProfileStore
 from day41.core.settings import SettingsStore
 from day41.ui import language
@@ -237,3 +240,71 @@ def test_a_format_that_cannot_be_created_is_ignored_and_kept(qtbot, folder) -> N
     assert add(qtbot, window)[0] == str(folder / "work" / "report.rar")
     settings(window).accept()
     assert SettingsStore().load()["format"] == "ZIP"
+
+
+def test_security_and_integration_tabs(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
+    dialog = settings(start(qtbot, folder))
+    titles = [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())]
+    assert titles[-2:] == ["Security", "Integration"]
+    qtbot.waitUntil(lambda: not dialog.opens_note.isHidden())  # no xdg-mime here
+    assert not any(box.isEnabled() for box in dialog.opens.values())
+    dialog.skip_masks.setPlainText("a/b")
+    dialog.accept()
+    assert SettingsStore().load()["skip_masks"] == [] and dialog.isVisible()
+
+
+def test_skip_masks_reach_extract_and_are_told(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, folder)
+    dialog = settings(window)
+    dialog.skip_masks.setPlainText(" *.exe \n\nmy file.*\n")
+    dialog.accept()
+    assert SettingsStore().load()["skip_masks"] == ["*.exe", "my file.*"]
+    backend = window._backend
+    assert isinstance(backend, Many)
+    seen: list[list[str]] = []
+
+    def fake(options, progress, control, on_conflict):  # type: ignore[no-untyped-def]
+        seen.append(options.skip_masks)
+        return Report(files_skipped=2, excluded=2)
+
+    backend.extract = fake  # type: ignore[method-assign]
+    window.flows.extract_now([folder / "a.rar"])
+    qtbot.waitUntil(lambda: window.message is not None and window.message.isVisible())
+    assert seen == [["*.exe", "my file.*"]]
+    assert window.message is not None and window.message.text().startswith("2 files were skipped")
+
+
+def test_default_application(qtbot, folder, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    said = folder / "said"
+    program = folder / "xdg-mime"
+    program.write_text(
+        f'#!/bin/sh\necho "$@" >> "{said}"\n'
+        f'[ "$3" = application/zip ] && echo {integration.DESKTOP_FILE}\nexit 0\n'
+    )
+    program.chmod(0o755)
+    monkeypatch.setattr(integration, "_program", lambda: str(program))
+    dialog = settings(start(qtbot, folder))
+    qtbot.waitUntil(dialog.opens["application/zip"].isEnabled)
+    assert [k for k, box in dialog.opens.items() if box.isChecked()] == ["application/zip"]
+    dialog.opens["application/x-tar"].setChecked(True)
+    dialog.opens["application/zip"].setChecked(False)
+    dialog.accept()
+    wanted = f"default {integration.DESKTOP_FILE} application/x-tar"
+    qtbot.waitUntil(lambda: wanted in said.read_text())
+    assert said.read_text().count("default i") == 1
+
+
+def test_failed_jobs_are_logged_when_asked(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, folder)
+    backend = window._backend
+
+    def fail(*args):  # type: ignore[no-untyped-def]
+        raise ArchiveError(ErrorKind.BAD_ARCHIVE, "broken")
+
+    backend.extract = fail  # type: ignore[method-assign,attr-defined]
+    for on in (False, True):
+        SettingsStore().save({"error_log": on})
+        with qtbot.waitSignal(window.jobs.finished, timeout=5000):
+            window.flows.extract_now([folder / "a.rar"])
+        assert errorlog.log_file().exists() is on
+    assert "BAD_ARCHIVE | extract | a.rar | broken" in errorlog.log_file().read_text()

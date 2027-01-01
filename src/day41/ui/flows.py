@@ -643,7 +643,10 @@ class Flows:
     ) -> None:
         w = self.w
         whole: list[tuple[str, list[Path]]] = []  # archive name, its files
+        masks = SettingsStore().load()["skip_masks"]
+        excluded: list[int] = []
         for job in jobs:  # now, not when a queued job starts: the window may have moved
+            job.skip_masks = list(masks) if isinstance(masks, list) else []
             job.name_encoding = w.encoding_of(job.archive)
 
         def task(options: ExtractOptions) -> Task:
@@ -661,6 +664,7 @@ class Flows:
                     return w._backend.extract(options, progress, control, on_conflict)
 
                 report = self.on_set(options.archive, extract)
+                excluded.append(report.excluded)
                 if (
                     (to_trash or ask)
                     and clean(report)
@@ -685,10 +689,13 @@ class Flows:
         show = jobs[0].destination if show_folder else None
 
         def done(outcome: Outcome) -> None:
+            if sum(excluded):
+                text = w.tr("{count} files were skipped by the Security settings.")
+                w._tell(w.tr("Extract"), text.format(count=sum(excluded)))
             if whole and outcome.ok and not outcome.problems:
                 self._ask_delete(whole)
 
-        then = done if ask else None
+        then = done if ask or jobs[0].skip_masks else None
         tasks = [task(o) for o in jobs]
         w._start_reading("extract", tasks, jobs[0].entries, then, show=show)
 

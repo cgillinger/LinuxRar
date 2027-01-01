@@ -114,6 +114,7 @@ class ExtractOptions:
     restore_owner: bool = False
     restore_linux_metadata: bool = True  # ADR 0007
     name_encoding: str = ""  # for names that are not stored as Unicode (ADR 0013)
+    skip_masks: list[str] = field(default_factory=list)  # file names left out
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +156,8 @@ class Report:
     problems: list[str] = field(default_factory=list)
     # Worst per-item error, None if everything went well.
     worst: ErrorKind | None = None
+    # Of the skipped files, those that ``skip_masks`` left out.
+    excluded: int = field(default=0, kw_only=True)
 
     @property
     def ok(self) -> bool:

@@ -221,8 +221,13 @@ class ShellJob(QObject):
             return
         if self.w.flows.after_deciding(self._close):
             return
-        if outcome.ok and outcome.kind == "test" and self.w.message is not None:
-            self.w.message.finished.connect(lambda _: self._close())
+        message = self.w.message  # a result, or what the Security settings left out
+        if (
+            outcome.ok
+            and message is not None
+            and (outcome.kind == "test" or (outcome.kind == "extract" and message.isVisible()))
+        ):
+            message.finished.connect(lambda _: self._close())
         else:
             self._close()
 

@@ -68,11 +68,11 @@ Next round:
 - [x] Ctrl+E goes to the archive filter field (our key, not WinRAR's)
 - [x] List view (tested offscreen; not confirmed against WinRAR)
 - [ ] Default password (Ctrl+P) and key icon; saved passwords in the desktop's keyring
-- [ ] Settings: General, Compression, Paths, File list and Viewer have the choices that matter so far; Security and Integration are not done
+- [x] Settings: General, Compression, Paths, File list, Viewer, Security and Integration (content not confirmed against WinRAR; tested offscreen)
 - [ ] Choose and order toolbar buttons, themes, export and import settings
 - [x] Name encoding for old archives (ZIP tested; RAR4 not verified)
 - [x] Help topics, F1 (written by us, not WinRAR's help; tested offscreen, not tried by hand)
-- [ ] Error log
+- [x] Error log (content not confirmed against WinRAR; tested offscreen)
 
 ## Stage 6: desktop integration
 - [ ] File associations, menu entry, icon in the menu (in the RPM)

@@ -5,6 +5,9 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
+import shiboken6
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -13,6 +16,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QPlainTextEdit,
     QPushButton,
     QRadioButton,
     QTabWidget,
@@ -20,8 +24,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from day41.core import errorlog, integration
 from day41.core.profiles import ProfileStore
-from day41.core.settings import SettingsStore, Values
+from day41.core.settings import MASKS, SettingsStore, Values, sound_mask
+from day41.process import landlock
 from day41.ui.dialogs import _ok_cancel, _PathEdit, _plain
 from day41.ui.entry_model import escape_text
 from day41.ui.profiles import _shown
@@ -94,6 +100,16 @@ class SettingsDialog(QDialog):
         _choose(self.language, values["language"])
         form.addRow(self.tr("Language:"), self.language)
         form.addRow(_plain(self.tr("The language is used the next time Day 41 starts.")))
+        self.error_log = QCheckBox(self.tr("Log errors to a file"))
+        self.error_log.setChecked(bool(values["error_log"]))
+        self.open_log = QPushButton(self.tr("Open error log"))
+        self.open_log.setAutoDefault(False)
+        self.open_log.clicked.connect(lambda _=False: self._open_log())
+        row = QHBoxLayout()
+        row.addWidget(self.error_log)
+        row.addStretch()
+        row.addWidget(self.open_log)
+        form.addRow(row)
 
         form = self._page(self.tr("Compression"))
         self.profile = QComboBox()
@@ -160,6 +176,9 @@ class SettingsDialog(QDialog):
         _choose(self.viewer, values["viewer"])
         form.addRow(self.tr("The viewer starts in:"), self.viewer)
 
+        self._security_page(values)
+        self._integration_page()
+
         layout = QVBoxLayout(self)
         layout.addWidget(self.tabs)
         layout.addWidget(_ok_cancel(self))
@@ -174,6 +193,104 @@ class SettingsDialog(QDialog):
         self.tabs.addTab(page, title)
         return form
 
+    def _security_page(self, values: Values) -> None:
+        form = self._page(self.tr("Security"))
+        self._security = self.tabs.count() - 1
+        confirm = QCheckBox(self.tr("Ask before deleting files on disk"))
+        confirm.setChecked(True)
+        confirm.setEnabled(False)
+        form.addRow(confirm)
+        form.addRow(_plain(self.tr("Always on: Delete and Shift+Del ask first.")))
+        form.addRow(_plain(self.tr("Files that are never extracted")))
+        self.skip_masks = QPlainTextEdit()
+        masks = values["skip_masks"]
+        self.skip_masks.setPlainText("\n".join(masks) if isinstance(masks, list) else "")
+        self.skip_masks.setTabChangesFocus(True)
+        self.skip_masks.setMaximumHeight(80)
+        form.addRow(self.skip_masks)
+        explanation = self.tr(
+            "One mask per line, such as *.exe. Extract leaves matching files out; "
+            "viewing, dragging and copying are not affected."
+        )
+        self.masks_help = _plain(explanation)
+        form.addRow(self.masks_help)
+        if landlock.supported():
+            sandbox = self.tr("Sandbox for the engines (Landlock): active")
+        else:
+            sandbox = self.tr("Sandbox for the engines (Landlock): not available on this kernel")
+        for text in (
+            sandbox,
+            self.tr("Disk write limit: extraction is stopped before it fills the disk."),
+            self.tr("No absolute paths or links that lead outside the target folder."),
+        ):
+            form.addRow(_plain(text))
+
+    def _integration_page(self) -> None:
+        form = self._page(self.tr("Integration"))
+        self.opens: dict[str, QCheckBox] = {}
+        self._opened: set[str] = set()
+        keep = self.tr(
+            "Ticking makes Day 41 the default when you press OK. Unticking changes "
+            "nothing, since Day 41 does not know what to restore."
+        )
+        for kind in integration.TYPES:
+            box = QCheckBox(self.tr("Open with Day 41") + f": {kind}")
+            box.setEnabled(False)
+            box.setToolTip(keep)
+            self.opens[kind] = box
+            form.addRow(box)
+        self.opens_note = _plain("")
+        self.opens_note.hide()
+        form.addRow(self.opens_note)
+        installed, missing = self.tr("installed"), self.tr("not installed")
+        for name, found in (
+            (self.tr("Dolphin service menu:"), integration.dolphin_menu_installed()),
+            (self.tr("Nautilus extension:"), integration.nautilus_menu_installed()),
+        ):
+            form.addRow(name, _plain(installed if found else missing))
+        self.w.background.run(integration.defaults, self._show_defaults)
+
+    def _show_defaults(self, found: object) -> None:
+        if not shiboken6.isValid(self):
+            return
+        if not isinstance(found, dict):
+            text = self.tr("xdg-mime is missing or does not answer: install xdg-utils.")
+            self.opens_note.setText(text)
+            self.opens_note.show()
+            return
+        for kind, box in self.opens.items():
+            if found.get(kind):
+                self._opened.add(kind)
+                box.setChecked(True)
+            box.setEnabled(True)
+
+    def _make_default(self) -> None:
+        kinds = [
+            kind for kind, box in self.opens.items() if box.isChecked() and kind not in self._opened
+        ]
+        if not kinds:
+            return
+        window, title = self.w, self.tr("Settings")
+        text = self.tr("Day 41 could not be made the default for these file types.")
+
+        def done(failed: object) -> None:
+            if failed:
+                details = "\n".join(failed) if isinstance(failed, list) else ""
+                window._tell(title, text, details)
+
+        window.background.run(lambda: integration.make_default(kinds), done)
+
+    def _open_log(self) -> None:
+        path = errorlog.log_file()
+        if not path.is_file():
+            self.w._tell(self.tr("Settings"), self.tr("No errors have been logged."))
+        elif not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+            self.w._tell(self.tr("Settings"), self.tr("The error log could not be opened."))
+
+    def _masks(self) -> list[str]:
+        lines = (line.strip() for line in self.skip_masks.toPlainText().splitlines())
+        return [line for line in lines if line]
+
     def _profile_chosen(self) -> None:
         chosen = bool(self.profile.currentData())
         self.format.setEnabled(not chosen)
@@ -187,6 +304,8 @@ class SettingsDialog(QDialog):
             "show_hidden": self.show_hidden.isChecked(),
             "exact_sizes": self.exact_sizes.isChecked(),
             "viewer": self.viewer.currentData(),
+            "error_log": self.error_log.isChecked(),
+            "skip_masks": self._masks(),
         }
         if self.format.count():
             found["format"] = self.format.currentData()
@@ -204,6 +323,12 @@ class SettingsDialog(QDialog):
             self.error.setText(self.tr("Give the whole path of the folder."))
             self.tabs.setCurrentIndex(2)
             return
+        masks = self._masks()
+        if len(masks) > MASKS or not all(map(sound_mask, masks)):
+            # A list that is not sound would be dropped as a whole when saved.
+            self.masks_help.setText(self.tr("At most 100 masks, of file names without “/”."))
+            self.tabs.setCurrentIndex(self._security)
+            return
         changes = {k: v for k, v in self._values().items() if self._shown.get(k) != v}
         default = self.profile.currentData()
         try:
@@ -217,4 +342,5 @@ class SettingsDialog(QDialog):
             self.w.hidden_action.setChecked(bool(changes["show_hidden"]))
         if "exact_sizes" in changes:
             self.w.set_exact_sizes(bool(changes["exact_sizes"]))
+        self._make_default()
         super().accept()
