@@ -57,11 +57,18 @@ class MaskDialog(QDialog):
 class Selector(QObject):
     """Works on the rows the list holds now; the ".." row is never touched."""
 
-    def __init__(self, view: QTableView, model: EntryModel, window: QWidget) -> None:
+    def __init__(
+        self,
+        view: QTableView,
+        model: EntryModel,
+        window: QWidget,
+        focus: Callable[[], None],
+    ) -> None:
         super().__init__(window)
         self._view = view
         self._model = model
         self._window = window
+        self._focus = focus
         self.dialog: MaskDialog | None = None
 
     def select_group(self) -> None:
@@ -85,7 +92,7 @@ class Selector(QObject):
             if result == QDialog.DialogCode.Accepted:
                 matches = mask_filter(dialog.mask_edit.text())
                 self._apply(matches, how)
-            self._view.setFocus()
+            self._focus()
 
         dialog.finished.connect(finished)
         dialog.open()
