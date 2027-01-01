@@ -62,9 +62,11 @@ Next round:
 - [ ] Convert to SFX and remove SFX (the Linux module)
 - [x] Favorites with Ctrl+1 to Ctrl+0, archive history (menu placement not confirmed against WinRAR)
 - [x] Folder tree (Ctrl+T); menu placement not confirmed against WinRAR
-- [ ] Flat view (Ctrl+H), comment pane, list view, column choice
 - [x] Address list (F4), disk list (Ctrl+D), root (Ctrl+\); menu placement not confirmed against WinRAR
-- [ ] Select by mask, invert
+- [x] Flat view (Ctrl+H), comment pane, column choice (tested offscreen; menu placement not confirmed against WinRAR)
+- [x] Select by mask, deselect by mask, invert (numpad +, -, *; tested offscreen; menu placement not confirmed against WinRAR)
+- [x] Ctrl+E goes to the archive filter field (our key, not WinRAR's)
+- [ ] List view
 - [ ] Default password (Ctrl+P) and key icon; saved passwords in the desktop's keyring
 - [ ] Settings: General, Compression, Paths, File list and Viewer have the choices that matter so far; Security and Integration are not done
 - [ ] Choose and order toolbar buttons, themes, export and import settings

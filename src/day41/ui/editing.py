@@ -555,7 +555,8 @@ class Editing(QObject):
             if isinstance(node, DiskEntry):
                 self._rename_on_disk(Path(node.path), new)
                 return
-            siblings = w.folder.children
+            # Flat view and the filter show files from other folders than the current one.
+            siblings = (node.parent or w.folder).children
             if any(n.name == new for n in siblings):
                 w._tell(w.tr("Rename"), w.tr("That name is already taken."))
                 return

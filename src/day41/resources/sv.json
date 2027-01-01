@@ -506,5 +506,15 @@
   "Folder &tree": "Mapp&träd",
   "&Disk list": "&Enhetslista",
   "Go to &root": "Gå till &roten",
-  "Address list": "Adresslista"
+  "Address list": "Adresslista",
+  "File mask:": "Filmask:",
+  "Select group": "Markera grupp",
+  "Deselect group": "Avmarkera grupp",
+  "Select &group…": "Markera &grupp…",
+  "&Deselect group…": "A&vmarkera grupp…",
+  "&Invert selection": "&Invertera markeringen",
+  "&Flat view": "&Platt vy",
+  "&Comment pane": "&Kommentarsfält",
+  "&File list": "Fil&lista",
+  "Reset columns": "Återställ kolumnerna"
 }

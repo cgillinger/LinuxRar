@@ -93,10 +93,11 @@ from day41.ui.dialogs import ExtractDialog, default_name
 from day41.ui.editing import Editing
 from day41.ui.engine_setup import EngineDialog, Installer
 from day41.ui.entry_model import (
-    CHECKSUM,
+    EXACT_WIDTH,
     NAME,
     PACKED,
     SIZE,
+    ColumnChoice,
     EntryModel,
     escape_text,
     format_size,
@@ -119,6 +120,7 @@ from day41.ui.recovery import (
     RepairResultDialog,
     VolumeRepairResultDialog,
 )
+from day41.ui.selection import Selector
 from day41.ui.settings import SettingsDialog
 from day41.ui.tempstore import TempStore
 from day41.ui.viewer import printable
@@ -375,6 +377,7 @@ class PasswordDialog(QDialog):
 class _EntryView(QTableView):
     up_requested = Signal()
     drag_requested = Signal()
+    keypad_pressed = Signal(int)  # the numpad's +, - or *
 
     def startDrag(self, actions: Qt.DropAction) -> None:
         self.drag_requested.emit()
@@ -382,7 +385,11 @@ class _EntryView(QTableView):
     def keyPressEvent(self, event: QKeyEvent) -> None:
         key = event.key()
         control = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
-        if key == Qt.Key.Key_Backspace or (control and key == Qt.Key.Key_PageUp):
+        # The same characters from the main keyboard go to type-ahead.
+        keypad = bool(event.modifiers() & Qt.KeyboardModifier.KeypadModifier)
+        if keypad and key in (Qt.Key.Key_Plus, Qt.Key.Key_Minus, Qt.Key.Key_Asterisk):
+            self.keypad_pressed.emit(key)
+        elif key == Qt.Key.Key_Backspace or (control and key == Qt.Key.Key_PageUp):
             self.up_requested.emit()
         elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) or (
             control and key == Qt.Key.Key_PageDown
@@ -508,10 +515,9 @@ class MainWindow(QMainWindow):
         self.view.setTabKeyNavigation(False)
         self.view.verticalHeader().hide()
         self.view.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        header = self.view.horizontalHeader()
-        for column, width in enumerate((340, 90, 90, 180, 150, 90)):
-            header.resizeSection(column, width)
-        header.setStretchLastSection(True)
+        self.view.horizontalHeader().setStretchLastSection(True)
+        self.columns = ColumnChoice(self.view, self.model)
+        self.columns.save_failed.connect(self._settings_not_saved)
         if values["exact_sizes"]:
             self.set_exact_sizes(True)
         self.view.activated.connect(self._activate)
@@ -830,6 +836,40 @@ class MainWindow(QMainWindow):
         self.settings_action = QAction(self.tr("Settings…"), self)
         self.settings_action.setShortcut(QKeySequence("Ctrl+S"))
         self.settings_action.triggered.connect(lambda _=False: self.show_settings())
+        self.selector = Selector(self.view, self.model, self)
+        keys = {
+            Qt.Key.Key_Plus: self.selector.select_group,
+            Qt.Key.Key_Minus: self.selector.deselect_group,
+            Qt.Key.Key_Asterisk: self.selector.invert,
+        }
+        self.view.keypad_pressed.connect(lambda key: keys[Qt.Key(key)]())
+        # No shortcuts: "+" on the main keyboard would then trigger them.
+        self.selection_actions = []
+        for text, slot in (
+            (self.tr("Select &group…"), self.selector.select_group),
+            (self.tr("&Deselect group…"), self.selector.deselect_group),
+            (self.tr("&Invert selection"), self.selector.invert),
+        ):
+            action = QAction(text, self)
+            action.triggered.connect(lambda _=False, s=slot: s())
+            self.selection_actions.append(action)
+        values = SettingsStore().load()
+        self.flat_action = QAction(self.tr("&Flat view"), self)
+        self.flat_action.setCheckable(True)
+        self.flat_action.setChecked(bool(values["flat_view"]))
+        self.flat_action.setShortcut(QKeySequence("Ctrl+H"))
+        self.flat_action.toggled.connect(lambda _: self._toggle_flat())
+        self.flat_action.triggered.connect(lambda on: self._save_view("flat_view", on))
+        self.comment_pane_action = QAction(self.tr("&Comment pane"), self)
+        self.comment_pane_action.setCheckable(True)
+        self.comment_pane_action.setChecked(bool(values["comment_pane"]))
+        self.comment_pane_action.toggled.connect(lambda _: self._update_comment())
+        self.comment_pane_action.triggered.connect(lambda on: self._save_view("comment_pane", on))
+        # Our own key, not WinRAR's: F3 is Find.
+        self.filter_action = QAction(self.tr("Find in archive"), self)
+        self.filter_action.setShortcut(QKeySequence("Ctrl+E"))
+        self.filter_action.triggered.connect(lambda _=False: self._focus_filter())
+        self.addAction(self.filter_action)
         about = QAction(self.tr("&About {name}").format(name=APP_NAME), self)
         about.triggered.connect(lambda _=False: self.show_about())
 
@@ -854,7 +894,12 @@ class MainWindow(QMainWindow):
             ),
             (
                 self.tr("&Commands"),
-                [*self.commands[:4], *self.edit_actions, *self.commands[4:]],
+                [
+                    *self.commands[:4],
+                    *self.edit_actions,
+                    *self.commands[4:],
+                    *self.selection_actions,
+                ],
             ),
             (
                 self.tr("T&ools"),
@@ -875,6 +920,9 @@ class MainWindow(QMainWindow):
                 self.encoding_menu = self._make_encoding_menu()
                 self.encoding_menu.setEnabled(False)  # until an archive is open
                 made.insertMenu(self.settings_action, self.encoding_menu)
+                file_list = QMenu(self.tr("&File list"), self)
+                file_list.addActions([self.flat_action, self.comment_pane_action])
+                made.insertMenu(self.encoding_menu.menuAction(), file_list)
         toolbar = QToolBar(self.tr("Main toolbar"))
         toolbar.setIconSize(QSize(48, 48))
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
@@ -1020,7 +1068,7 @@ class MainWindow(QMainWindow):
         if exact:  # the numbers are longer than "1.5 GiB"
             header = self.view.horizontalHeader()
             for column in (SIZE, PACKED):
-                header.resizeSection(column, max(header.sectionSize(column), 130))
+                header.resizeSection(column, max(header.sectionSize(column), EXACT_WIDTH))
 
     def show_find(self) -> None:
         if self.find_dialog is None:
@@ -1329,7 +1377,7 @@ class MainWindow(QMainWindow):
 
     def navigate(self, folder: Folder) -> None:
         """Go to a folder inside the open archive."""
-        if folder is not self.folder:
+        if folder is not self.folder and not self.flat:  # flat view has no folders
             self._back.append(self.folder)
             self._forward.clear()
             self.folder = folder
@@ -1412,8 +1460,9 @@ class MainWindow(QMainWindow):
 
     def _apply_mode(self) -> None:
         inside = self.in_archive
-        for column in (PACKED, CHECKSUM):
-            self.view.setColumnHidden(column, not inside)
+        self.columns.apply(inside)
+        self.flat_action.setEnabled(inside)
+        self.filter_action.setEnabled(inside)
         self.info_action.setEnabled(inside)
         self.search.setEnabled(inside)
         self._update_title()
@@ -1422,7 +1471,7 @@ class MainWindow(QMainWindow):
     def _update_comment(self) -> None:
         comment = self.listing.comment if self.listing is not None else ""
         self.comment_pane.setPlainText(printable(comment))
-        self.comment_pane.setVisible(bool(comment))
+        self.comment_pane.setVisible(bool(comment) and self.comment_pane_action.isChecked())
 
     def _update_title(self) -> None:
         title = APP_NAME
@@ -1446,13 +1495,63 @@ class MainWindow(QMainWindow):
         if not self.in_archive and self.cwd:
             self._show_folder()
 
+    def _save_view(self, key: str, value: bool) -> None:
+        try:
+            SettingsStore().save({key: value})
+        except OSError:
+            self._settings_not_saved()
+
+    def _settings_not_saved(self) -> None:
+        self._tell(self.tr("Settings"), self.tr("The settings could not be saved."))
+
+    @property
+    def flat(self) -> bool:
+        return self.in_archive and self.flat_action.isChecked()
+
+    def _toggle_flat(self) -> None:
+        """Show the open archive the other way, from the tree already read.
+
+        Nothing is listed again, so a listing on its way is not disturbed.
+        """
+        if not self.in_archive:
+            return
+        # In an archive the history holds only folders, which flat view has none of.
+        self._back.clear()
+        self._forward.clear()
+        if self.search.text():
+            if self.flat:
+                self.folder = self.tree.root
+            self.address.setText(self.address_text())
+            self.run_search()
+            self._update_actions()
+        else:
+            self._show_folder()
+
+    def _focus_filter(self) -> None:
+        self.search.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.search.selectAll()
+
     def _show_folder(self, select: str = "") -> None:
+        """Show ``self.folder``, or the disk folder.
+
+        In flat view an archive shows all its files with their paths, and the
+        current folder is always its root: that is where Add and Paste put
+        files, and ".." leaves the archive. Folders, empty ones too, are not rows.
+        """
+        if self.flat:
+            # ``select`` was a name in the folder asked for.
+            if select and self.folder.path:
+                select = f"{self.folder.path}/{select}"
+            self.folder = self.tree.root
         self._search_timer.stop()
         self.search.blockSignals(True)
         self.search.clear()
         self.search.blockSignals(False)
         self.address.setText(self.address_text())
-        if self.in_archive:
+        if self.flat:
+            files = [n for n in self.tree.walk() if not n.is_dir]
+            self.model.set_nodes(files, show_path=True, parent_row=True)
+        elif self.in_archive:
             self.model.set_nodes(self.folder.children, parent_row=True)
         else:
             has_parent = os.path.dirname(self.cwd) != self.cwd
@@ -1488,7 +1587,11 @@ class MainWindow(QMainWindow):
         if not needle:
             self._show_folder()
             return
-        hits: list[Node] = [n for n in self.tree.walk() if needle in n.name.casefold()]
+        hits: list[Node] = [
+            n
+            for n in self.tree.walk()
+            if needle in n.name.casefold() and not (self.flat and n.is_dir)
+        ]
         self.model.set_nodes(hits, show_path=True)
         self._select_first()
         self._update_status()
