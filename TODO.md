@@ -94,6 +94,8 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
 
 - Info for an archive shows a packed size of zero and a ratio of 0% where libarchive gives no
   packed size (seen with TAR, CAB, LZH and DEB), instead of saying that it is not known.
+- Find with text in 2000 `.gz` files of 1–4 KiB: 345 s through the worker, 0.4 s reading them in the
+  process (measured with a script, one machine; `core/quickread.py`).
 - Session password (0.10.0), two choices for the product owner to confirm: Add to the open archive
   uses it only to read encrypted names, it does not encrypt the added files with it (WinRAR's
   default password does); and a job that ends with a password error clears it, a fourth way of

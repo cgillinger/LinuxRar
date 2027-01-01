@@ -11,13 +11,15 @@ import re
 import shutil
 import stat
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from fnmatch import translate
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Protocol
 
+from day41.core import quickread
 from day41.core.formats import is_document, stem
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
@@ -305,6 +307,8 @@ class _Search:
                     self.summary.searched += 1
                     self._hit(Hit(item.path, name, mtime_ns=info.st_mtime_ns))
                     return
+                if self._quickly(item.path, info):
+                    return
             self._archive(item.path, None, "")
 
     def _opens(self, item: os.DirEntry[str]) -> bool:
@@ -322,22 +326,56 @@ class _Search:
     def _holds(self, path: str, shown: str) -> bool:
         if self.content is None:
             return True
-        overlap = self.content.longest - 1
         try:
             fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
             with os.fdopen(fd, "rb", buffering=0) as stream:
                 if not stat.S_ISREG(os.fstat(fd).st_mode):
                     return False
-                tail = b""
-                while chunk := stream.read(_CHUNK):
-                    self._check()
-                    data = tail + chunk
-                    if self.content.within(data):
-                        return True
-                    tail = data[-overlap:] if overlap else b""
+                return any(self._matches(iter(partial(stream.read, _CHUNK), b"")))
         except OSError:
             self._skip(shown, Skip.UNREADABLE)
         return False
+
+    def _matches(self, chunks: Iterable[bytes]) -> Iterator[bool]:
+        """For each chunk, whether what is looked for ends in it."""
+        content = self.content
+        if content is None:
+            return
+        overlap = content.longest - 1
+        tail = b""
+        for chunk in chunks:
+            self._check()
+            data = tail + chunk
+            yield content.within(data)
+            tail = data[-overlap:] if overlap else b""
+
+    def _quickly(self, path: str, info: os.stat_result) -> bool:
+        """Search one small packed file without starting a program. False when that
+        has to be done after all; nothing has been told then."""
+        name = quickread.inner_name(os.path.basename(path))
+        if name is None:
+            return False
+        self._check()
+        size, found = 0, False
+
+        def counted() -> Iterator[bytes]:
+            nonlocal size
+            for chunk in quickread.chunks(path):
+                size += len(chunk)
+                yield chunk
+
+        try:
+            for match in self._matches(counted()):
+                found = found or match  # read on: the checksum and the size
+        except _Stop:
+            raise
+        except Exception:  # hostile input: the worker gets it, and tells
+            return False
+        self.on_place(path)
+        self.summary.searched += 1
+        if found:
+            self._hit(Hit(path, name, size=size, mtime_ns=info.st_mtime_ns))
+        return True
 
     # In archives
 
