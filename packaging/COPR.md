@@ -1,7 +1,10 @@
 # Publishing through Fedora COPR
 
-**Status: not yet done.** The COPR project does not exist yet. The steps below need
-the owner's Fedora account. Nothing else in the repository may say that the COPR
+**Status: paused (owner, 2027-01-01).** The COPR project does not exist yet. COPR only
+takes free software, so a package that ships `rar` could never go there. RARLAB has been
+asked whether `rar` may be shipped with Day 41; the answer decides whether COPR is the
+way for the rar-free package or whether a repository of our own is needed. The steps
+below need the owner's Fedora account. Nothing else in the repository may say that the COPR
 exists until it does.
 
 COPR signs the packages with its own key for the project, so no separate signing

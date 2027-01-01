@@ -30,8 +30,9 @@ keyboard only, KDE and GNOME. An item is ticked in the checklist only after that
 
 A. Getting in (3 h + owner's test): first run proven end to end on clean Fedora KDE and
    GNOME: download of the right RARLAB package, cancelled download, wrong file, the
-   engine installed, `rarreg.key` imported, invalid key, offline start. Signed RPM and
-   a COPR so `dnf` updates. File associations and menu entry proven by hand.
+   engine installed, `rarreg.key` imported, invalid key, offline start. RPM attached
+   to every release; COPR paused until RARLAB has answered about shipping `rar`.
+   File associations and menu entry proven by hand.
 B. Desktop (4 h): the six menu commands proven in Dolphin and the same menu in
    Nautilus; one menu for mixed selections (archives with other files) in a fixed
    order; the archive's name in the labels only if a KIO plugin also solves that;
@@ -92,8 +93,10 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
 - "Get RAR" cannot be closed while a package is being installed, so the waiting job is
   never started twice. `locate` has no timeout, so a `rar` that never answers `-iver`
   would leave the dialog stuck with grey buttons.
-- The COPR project does not exist yet; `packaging/COPR.md` has the owner's steps. Until
-  then the README says "not yet available".
+- COPR is paused (owner, 2027-01-01) until RARLAB has answered whether `rar` may be
+  shipped with Day 41: a package with `rar` can never go on COPR, so the answer decides
+  whether there are one or two ways to distribute. `packaging/COPR.md` has the steps;
+  the README says "not yet available".
 - `test_copy_from_archive_extracts_first` timed out once in about 290 runs, and could not
   be provoked again. Cause unknown; look here if copying ever does nothing.
 - ZIP, 7z and TAR files get both Add and Extract in Dolphin, in no fixed order.
