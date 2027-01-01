@@ -68,12 +68,14 @@ F. Tools (done 2027-01-01 in 0.11.0 except Benchmark, moved to H; offscreen test
    infected, not available, old signatures, limit reached, failed; encrypted contents
    are never reported clean; nothing is deleted automatically. Last: compression
    estimate, Benchmark, Print.
-G. Formats (4 h): real samples of CAB and LZH; faster
-   text search in many small `.gz` files. Own pass after that: change 7z (`d`, `rn`,
-   `u`) and TAR (rewrite), each with preservation tests and swap-in-place.
-H. Last (2 h): Benchmark (rar has none; needs our own measurement), choose and order toolbar buttons, export and import of settings
-   (without passwords or keys), themes; README and checklist updated; ADRs marked
-   "tried by the owner" only after the owner's test.
+G. Formats (done 2027-01-01 in 0.12.0, about 1 h with 4 agents; automatic tests only): 7z and ZIP volumes
+   (`.001` sets; WinRAR's `.z01` reading not verified), CAB/LZH/DEB samples (CAB and LZH stored only),
+   text search in small packed files in the process (345 s → 0.4 s on 2000 files), and changing 7z
+   (`d`, `rn`, `u`) and TAR (rewrite, always pax) with preservation tests and swap-in-place.
+H. Last (done 2027-01-01 in 0.12.0, about 30 min with 2 agents; offscreen tests only): Benchmark (our own
+   measurement), toolbar buttons with Reset to ADR 0003's order, export and import of settings (no passwords,
+   keys or history), themes (Light/Dark switch to Fusion); README and checklist updated. ADRs are marked
+   "tried by the owner" only after the owner's test, which is still to come.
 
 Decided 2027-01-01 (owner, on the architect's recommendation):
 - "Allow absolute links" on extract is not built: a deliberate restriction, not a

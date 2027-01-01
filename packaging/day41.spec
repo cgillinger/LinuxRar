@@ -86,6 +86,9 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_metainfodir}/%{app_id}.metainfo.xml
 
 %changelog
+* Fri Jan 01 2027 cgillinger <https://github.com/cgillinger/day41> - 0.12.0-1
+- 7z and ZIP volumes, editing 7z and TAR, fast search in packed files, Benchmark, toolbar buttons, themes, settings export, ClamAV recommended
+
 * Fri Jan 01 2027 cgillinger <https://github.com/cgillinger/day41> - 0.11.0-1
 - Wizard, Info on disk, reports and print, convert archives, Linux SFX, virus scan
 
