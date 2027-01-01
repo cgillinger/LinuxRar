@@ -27,6 +27,9 @@ Requires:       libnotify
 # For the sound when a job is done; without them the desktop's beep is used.
 Recommends:     pipewire-utils
 Recommends:     sound-theme-freedesktop
+# Tools → Scan archive for viruses; the freshclam service keeps the signatures current.
+Recommends:     clamav
+Recommends:     clamav-freshclam
 # The menu in GNOME's Files, only where that is installed.
 Recommends:     (nautilus-python if nautilus)
 # The icons are SVG files.
