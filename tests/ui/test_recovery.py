@@ -31,7 +31,7 @@ class Recovery(Fake):
         if archive.name == "broken.rar":
             raise ArchiveError(ErrorKind.BAD_ARCHIVE)
         if archive.name == "warned.rar":
-            return ArchiveListing(archive, "RAR", warnings=["the archive is damaged"])
+            return ArchiveListing(archive, "RAR", warnings=["the archive is damaged"], damaged=True)
         return super().list_archive(archive, password)
 
     def can_open(self, archive):  # type: ignore[no-untyped-def]

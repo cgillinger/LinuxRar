@@ -101,6 +101,13 @@ class RarBackend:
         edit = Capability.EDIT | Capability.LOCK
         return reading | writing | Capability.REPAIR | Capability.RECOVERY_VOLUMES | edit
 
+    def outdated_engine(self) -> tuple[int, int] | None:
+        try:
+            engine = self.engine
+        except ArchiveError:
+            return None
+        return engine.version if engine.outdated else None
+
     def abilities(self, format_name: str) -> Capability:
         return self.capabilities
 
@@ -184,9 +191,10 @@ class RarBackend:
 
         printed = bare.decode("utf-8", "surrogateescape").split("\n")[:-1]
         entries, warnings = self._verify(path, parsed, printed, cancel)
+        damaged = listed.exit_code not in (0, 6)
         if listed.exit_code == 6:
             warnings.insert(0, "a volume is missing; the list is incomplete")
-        elif listed.exit_code != 0:
+        elif damaged:
             warnings.insert(0, "the archive is damaged; the list may be incomplete")
         return ArchiveListing(
             archive=archive,
@@ -199,6 +207,7 @@ class RarBackend:
             volume=parsed.volume,
             comment=self._comment(engine, path, secret, cancel) if parsed.has_comment else "",
             warnings=warnings,
+            damaged=damaged,
         )
 
     def _comment(

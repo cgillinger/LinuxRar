@@ -424,6 +424,7 @@ def test_a_wrong_gzip_checksum_is_found(backend: Backends, tree: Path, tmp_path:
     listing = backend.list_archive(archive)
     assert listing.entries
     assert "damaged" in listing.warnings[0]
+    assert listing.damaged
 
 
 def test_what_came_before_the_damage_is_kept(backend: Backends, tree: Path, tmp_path: Path) -> None:

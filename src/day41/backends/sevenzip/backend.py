@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from day41.backends.base import Capability
-from day41.backends.libarchive.client import DEVICES, SYSTEM, check_password
+from day41.backends.libarchive.client import DEVICES, check_password
 from day41.backends.shared.after import Snapshot, snapshot
 from day41.backends.shared.choose import Chosen, choose
 from day41.backends.shared.files import rename_new
@@ -40,7 +40,7 @@ from day41.core.operations import (
     ProgressCallback,
     Report,
 )
-from day41.process.landlock import Limits
+from day41.process.landlock import SYSTEM_PATHS, Limits
 from day41.process.runner import RunResult, run
 
 _READ = Capability.LIST | Capability.TEST | Capability.EXTRACT
@@ -207,7 +207,7 @@ class SevenZipBackend(NoRecovery):
                 cancel=cancel,
                 on_stdout=on_stdout,
                 limits=Limits(
-                    (*SYSTEM, program, os.path.realpath(program), *read), (*write, *DEVICES)
+                    (*SYSTEM_PATHS, program, os.path.realpath(program), *read), (*write, *DEVICES)
                 ),
             )
         except OSError as error:
@@ -240,7 +240,8 @@ class SevenZipBackend(NoRecovery):
         about, entries = parse(text)
         if result.cancelled or (result.exit_code != 0 and not entries):
             raise _failure(result, text, password)
-        warnings = [] if result.exit_code == 0 else ["the archive is damaged"]
+        damaged = result.exit_code != 0
+        warnings = ["the archive is damaged"] if damaged else []
         volume = _FIRST_VOLUME.search(path.name)
         # A name of its own: what can be done with a whole ZIP cannot be done here.
         kind = volume[0][1:].upper() if volume else about.get("Type", "?")
@@ -253,6 +254,7 @@ class SevenZipBackend(NoRecovery):
             headers_encrypted=password is not None,
             volume=volume is not None,
             warnings=warnings,
+            damaged=damaged,
         )
 
     def test(

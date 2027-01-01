@@ -35,6 +35,7 @@ class ArchiveListing:
     comment: str = ""  # untrusted
     # Human-readable reasons why the listing may not be trustworthy.
     warnings: list[str] = field(default_factory=list)
+    damaged: bool = False  # the list may be incomplete; such an archive is not changed
 
 
 class ErrorKind(Enum):

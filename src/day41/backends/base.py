@@ -52,6 +52,13 @@ class ArchiveBackend(Protocol):
         """The formats that can be created now, the preferred one first."""
         ...
 
+    def outdated_engine(self) -> tuple[int, int] | None:
+        """The version of an installed engine that lacks known security fixes.
+
+        None when there is nothing to warn about. May block; call from a worker thread.
+        """
+        ...
+
     def can_open(self, archive: Path) -> bool:
         """Decide from file content, not from the extension."""
         ...

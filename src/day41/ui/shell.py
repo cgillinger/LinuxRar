@@ -113,6 +113,7 @@ class ShellJob(QObject):
         """With whatever engine there is now."""
         if self.action is None:
             self.w.refresh_license(self.w.remind)
+            self.w.background.run(self.w._backend.outdated_engine, self._warn_outdated)
             if installed and self.files:  # opening it failed without the engine
                 self.w.open_path(self.files[0])
             # Without rar most buttons are grey; say why.
@@ -138,6 +139,18 @@ class ShellJob(QObject):
                 self._run(action, found)
 
         self.w.background.run(look, looked)
+
+    def _warn_outdated(self, version: object) -> None:
+        # A notice already shown is about what the user just did; it stays.
+        if not isinstance(version, tuple) or not self.w.notice.isHidden():
+            return
+        major, minor = version
+        self.w._set_notice(
+            self.w.tr(
+                "rar {version} is installed. Version 7.30 or later fixes a security problem "
+                "where files could be written outside the destination folder; please update RAR."
+            ).format(version=f"{major}.{minor:02}")
+        )
 
     def _concerns_rar(self) -> bool:
         """Whether to bring up the rar engine: not for work on other formats only."""

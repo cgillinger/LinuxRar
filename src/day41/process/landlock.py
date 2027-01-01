@@ -22,6 +22,8 @@ _READ = 1 << 0 | 1 << 2 | 1 << 3
 _ON_FILE = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 14
 # Before 3 (Linux 6.2) files elsewhere could still be emptied.
 _OLDEST = 3
+# What any confined program needs to read in order to start.
+SYSTEM_PATHS = ("/usr", "/lib", "/lib64", "/bin", "/etc", "/nix", "/run/systemd/userdb")
 
 
 @dataclass(frozen=True, slots=True)

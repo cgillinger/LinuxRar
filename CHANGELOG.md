@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Day 41 now warns at start when the installed `rar` is older than 7.30, which fixes a security problem.
+- A second Day 41 starting at the same moment can no longer remove the folder for files opened out of an archive.
+- Deleting an archive after extracting it now removes all files of an old-style volume set (`.rar`, `.r00`, `.r01`, …), not only the first.
+
 ## 0.5.0 – 2027-01-01
 
 - Find (F3): search for files by name, text or hex, in folders and in archives. F3 used to jump to the filter field, which is still there.

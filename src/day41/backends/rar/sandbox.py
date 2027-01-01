@@ -12,9 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from day41.process import runner
-from day41.process.landlock import Limits
+from day41.process.landlock import SYSTEM_PATHS, Limits
 
-_SYSTEM = ("/usr", "/lib", "/lib64", "/bin", "/etc", "/nix", "/run/systemd/userdb")
 _DEVICES = ("/dev/null", "/dev/urandom")
 # The user chose the files to pack, and they can be anywhere.
 _PACK = {"a", "u", "f"}
@@ -49,7 +48,7 @@ def limits(argv: Sequence[str], cwd: str | os.PathLike[str] | None = None) -> Li
     here = os.fspath(cwd) if cwd is not None else os.getcwd()
     archive = os.path.join(here, argv[argv.index("--") + 1])
     folders = [os.path.dirname(archive), os.path.dirname(os.path.realpath(archive))]
-    read = [*_SYSTEM, argv[0], os.path.realpath(argv[0]), str(Path.home() / ".config" / "rar")]
+    read = [*SYSTEM_PATHS, argv[0], os.path.realpath(argv[0]), str(Path.home() / ".config" / "rar")]
     read += [os.path.realpath(Path.home() / ".config" / "rar" / "rarreg.key")]
     read += [*folders, *(arg[2:] for arg in argv if arg.startswith("-z/"))]
     write = [*_DEVICES]

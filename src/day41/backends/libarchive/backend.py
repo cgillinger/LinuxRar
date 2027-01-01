@@ -118,6 +118,7 @@ class LibarchiveBackend(NoRecovery):
             entries=[_shown(entry) for entry in answer.entries],
             comment=answer.end["comment"],
             warnings=answer.end["warnings"],
+            damaged=any(w.startswith("the archive is damaged") for w in answer.end["warnings"]),
         )
 
     def test(
@@ -272,7 +273,7 @@ def editable(
         if not stream.read(2) == b"PK":
             raise ArchiveError(ErrorKind.USAGE, "only ZIP and RAR archives can be changed")
     listing = backend.list_archive(path, password, cancel=control.cancel)
-    if any("damaged" in warning for warning in listing.warnings):
+    if listing.damaged:
         raise ArchiveError(ErrorKind.BAD_ARCHIVE, "the archive is damaged")
     return listing
 

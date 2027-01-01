@@ -32,6 +32,9 @@ class Fake:
     def abilities(self, format_name: str) -> Capability:
         return self.capabilities
 
+    def outdated_engine(self) -> tuple[int, int] | None:
+        return None
+
     @property
     def creatable(self) -> tuple[Format, ...]:
         return (RAR,) if self.capabilities & Capability.CREATE else ()

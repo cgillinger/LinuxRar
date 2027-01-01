@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from day41.backends.libarchive.client import SYSTEM, Answer, ask
+from day41.backends.libarchive.client import Answer, ask
 from day41.backends.shared.after import Snapshot, snapshot
 from day41.backends.shared.choose import choose
 from day41.backends.shared.files import rename_new
@@ -26,6 +26,7 @@ from day41.core.operations import (
     Report,
     UpdateMode,
 )
+from day41.process.landlock import SYSTEM_PATHS
 
 if TYPE_CHECKING:
     from day41.backends.libarchive.backend import LibarchiveBackend
@@ -44,9 +45,7 @@ _DEFLATE = (0, 1, 3, 6, 8, 9)
 
 def _packing(kind: Format, level: int) -> dict[str, Any]:
     if kind is formats.ZIP:
-        option = "zip:compression=store" if level == 0 else f"zip:compression-level={level}"
-        if level:
-            option = f"zip:compression-level={_DEFLATE[level]}"
+        option = f"zip:compression-level={_DEFLATE[level]}" if level else "zip:compression=store"
         return {"format": "zip", "options": [option]}
     name, levels = _FILTERS[kind]
     options = [f"{name}:compression-level={levels[level]}"] if name else []
@@ -136,7 +135,7 @@ def create(
                 plain, made = made, stage / "out.zip"
                 request = {"do": "change", "archive": str(plain), "out": str(made)}
                 request["comment"] = options.comment
-                ask(request, [*SYSTEM, str(stage)], [str(stage)], cwd=stage, control=control)
+                ask(request, [*SYSTEM_PATHS, str(stage)], [str(stage)], cwd=stage, control=control)
             check(made)
             if control.cancel.is_set():
                 raise ArchiveError(ErrorKind.CANCELLED)
