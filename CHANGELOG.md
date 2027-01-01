@@ -10,6 +10,12 @@
 - Settings → Toolbar chooses and orders the toolbar buttons, with large or small icons, with or without text; Reset restores WinRAR's order.
 - Settings → General → Theme: the system's colours, a light or a dark palette, or Fusion.
 - File → Export settings and Import settings carry settings, profiles and favorites in one file, without passwords or keys.
+- 7z and ZIP can be split into volumes (`name.7z.001`, `name.zip.001`, …); ZIP volumes need `7z`.
+- Any volume of such a set opens the whole set, and split ZIP sets (`.z01`, …, `.zip`) made by Info-ZIP can be opened and extracted. Sets made by WinRAR are not verified.
+
+### Changed
+
+- Deleting the archive after extracting now removes all files of a 7z or ZIP volume set; before, the set was kept.
 
 ## 0.11.0 – 2027-01-01
 

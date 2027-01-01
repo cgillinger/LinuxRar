@@ -95,11 +95,11 @@ _SETTINGS = (
     (Choice.THREADS, ("threads",)),
     (Choice.COMMENT, ("comment",)),
     (Choice.UPDATE, ("update_mode",)),
+    (Choice.VOLUMES, ("volume_bytes",)),
     (
         Choice.RAR,
         (
             "dictionary_bytes",
-            "volume_bytes",
             "recovery_percent",
             "recovery_volumes",
             "keep_versions",
@@ -591,12 +591,11 @@ class AddDialog(QDialog):
             (Choice.THREADS, (self.threads,)),
             (Choice.COMMENT, (self.comment,)),
             (Choice.UPDATE, (self.mode,)),
+            (Choice.VOLUMES, (self.volume, self.unit)),
             (
                 Choice.RAR,
                 (
                     self.dictionary,
-                    self.volume,
-                    self.unit,
                     self.recovery,
                     self.lock,
                     self.quick,
@@ -757,7 +756,7 @@ class AddDialog(QDialog):
         chosen = self.chosen_format
         if os.path.basename(self.name.path()).lower() in ("", chosen.suffix):
             return self.tr("Enter an archive name.")
-        if chosen.choices & Choice.RAR:
+        if chosen.choices & Choice.VOLUMES:
             try:
                 self._volume_bytes()
             except (ValueError, OverflowError):
@@ -775,8 +774,8 @@ class AddDialog(QDialog):
         size = self.dictionary.currentData() * _KB
         password = self.password.text() or None
         has = self.chosen_format.choices
-        volume_bytes = self._volume_bytes() if has & Choice.RAR else None
-        count = self.recovery_volumes.value() if volume_bytes else 0
+        volume_bytes = self._volume_bytes() if has & Choice.VOLUMES else None
+        count = self.recovery_volumes.value() if volume_bytes and has & Choice.RAR else 0
         after = AfterArchiving.KEEP
         if self.delete.isChecked() and self.delete_mode.currentData() != "trash":
             wipe = self.delete_mode.currentData() == "wipe"

@@ -77,8 +77,8 @@ It is less mysterious than it sounds:
 
 Not there yet:
 
-- Choosing the toolbar buttons
-- volumes for ZIP and 7z
+- ACE archives, and CAB and LZH with compressed data (only stored samples are tested)
+- split ZIP sets made by WinRAR (`.z01`) are read but not verified against a real one
 
 The goal is everything WinRAR does that makes sense on Linux. The [checklist](docs/research/winrar-parity.md) shows what is done and what is left.
 

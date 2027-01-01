@@ -8,11 +8,11 @@ Status: accepted by the product owner 2026-12-31.
 
 | Format | Read by | Create | Change |
 |---|---|---|---|
-| ZIP | libarchive | yes, AES-256 | add, delete, rename, comment |
+| ZIP | libarchive; volumes by `7z` | yes, AES-256; volumes by `7z` | add, delete, rename, comment |
 | TAR, and TAR with GZ, BZ2, XZ, ZST | libarchive | yes | add, delete, rename |
 | TAR with LZ4, LZMA, LZ, Z; single packed files; ISO, CAB, LZH, CPIO, DEB, RPM, XAR | libarchive | no | no |
-| 7z, also encrypted | `7z` | yes, AES-256 | add, delete, rename |
-| ARJ, first volume of 7z and ZIP sets (`.001`) | `7z` | no | no |
+| 7z, also encrypted | `7z` | yes, AES-256, also volumes | add, delete, rename |
+| ARJ; 7z and ZIP volume sets | `7z` | see "Volumes" | no |
 
 - `backends/router.py` asks each backend by the content of the file, RAR first, then
   `7z`, which knows volumes by their name. The window asks what can be done with the format of the open archive.
@@ -33,6 +33,20 @@ accepts the ordinary samples.
 - **LZH**: hand-built, `-lh0-` (stored), header level 0, shown as `LHA`. No LZH writer was
   at hand. `-lh5-` and other compressed methods, header levels 1 and 2, and names in
   Japanese or Western code pages are not tried.
+## Volumes
+
+- Written: 7z sets `name.7z.001`, … and ZIP sets `name.zip.001`, …, both by
+  `7z -v<bytes>b`. ZIP gets `-mem=AES256` with a password (7z's default is ZipCrypto).
+  Neither libarchive nor 7z writes WinRAR's `.z01` scheme. Without `7z`, ZIP volumes
+  are refused.
+- Nothing is written if a file `name.<format>.NNN` is already there. Volumes take no
+  ZIP comment and no "no paths".
+- Read: `.001` sets, and split ZIP sets `name.z01`, …, `name.zip` as made by Info-ZIP
+  `zip -s` (tested). Sets made by WinRAR are **not verified**. A `.zip` counts as split
+  when its own end record says so, not because a `.z01` lies beside it.
+- Opening a later volume starts from `.001`, or from the `.zip` of a split ZIP. A gap
+  in the names is reported as the missing volume; lacking last `.NNN` files cannot be
+  told from the names. Deleting after extraction removes exactly the files of the set.
 
 ## libarchive runs in a process of its own
 
@@ -124,4 +138,4 @@ comparisons are shared (`backends/shared/rewrite.py`). Neither format has a comm
 - TAR files store neither the user's name nor extended attributes, and none are restored.
 - `7z` replaces control characters in names. Such a file can be extracted with the whole
   archive, but not alone.
-- With `.001` volumes, `7z` may read the other files in the folder.
+- With volume sets, `7z` may read the other files in the folder.

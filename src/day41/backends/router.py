@@ -88,6 +88,8 @@ class Backends:
         else:
             kind = formats.by_name(options.archive.name) or formats.RAR
             backend = next((b for b in self._all if kind in b.creatable), self._rar)
+            if options.volume_bytes:  # some write a format only as volumes
+                backend = next((b for b in self._all if kind in getattr(b, "splits", ())), backend)
         return backend.create(options, progress, control)
 
     def extract(

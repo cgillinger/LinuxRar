@@ -35,7 +35,8 @@ from day41.backends.shared.stage import (
 )
 from day41.backends.shared.swap import new_folder
 from day41.backends.shared.unsupported import NoRecovery
-from day41.core import formats
+from day41.backends.shared.volumes_other import publish, refuse_existing
+from day41.core import formats, split
 from day41.core.formats import Format
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
@@ -56,7 +57,6 @@ _READ = Capability.LIST | Capability.TEST | Capability.EXTRACT
 _CHANGE = Capability.CREATE | Capability.UPDATE | Capability.EDIT
 _SIGNATURE = b"7z\xbc\xaf\x27\x1c"
 _ARJ = b"\x60\xea"
-_FIRST_VOLUME = re.compile(r"\.(?:7z|zip)\.001$", re.I)
 _PERCENT = re.compile(r"(\d{1,3})%")
 _LEVELS = (0, 1, 3, 5, 7, 9)
 _DETAIL = 2000
@@ -252,6 +252,11 @@ class SevenZipBackend(NoRecovery):
         except ArchiveError:
             return ()
 
+    @property
+    def splits(self) -> tuple[Format, ...]:
+        """The formats written as volumes. ZIP only so: libarchive writes whole ones."""
+        return (formats.SEVEN_ZIP, formats.ZIP) if self.creatable else ()
+
     def can_open(self, archive: Path) -> bool:
         try:
             if not archive.is_file():
@@ -260,8 +265,10 @@ class SevenZipBackend(NoRecovery):
                 head = stream.read(6)
         except OSError:
             return False
-        if head.startswith(_SIGNATURE) or _FIRST_VOLUME.search(archive.name):
+        if head.startswith(_SIGNATURE) or split.is_split(archive):
             return True
+        if split.earlier(archive.name):  # "x.z01": read from "x.zip" (volumes.first)
+            return split.last_part(archive) is not None
         return head.startswith(_ARJ) and archive.suffix.lower() == ".arj"
 
     def _run(
@@ -317,7 +324,7 @@ class SevenZipBackend(NoRecovery):
                 pass
         except OSError as error:
             raise ArchiveError(ErrorKind.OPEN, f"{error.strerror}: {path}") from error
-        if _FIRST_VOLUME.search(path.name):  # the others are beside it
+        if split.is_split(path):  # the others are beside it
             return path, [str(path.parent)]
         return path, [str(path), os.path.realpath(path)]
 
@@ -337,9 +344,13 @@ class SevenZipBackend(NoRecovery):
             raise _failure(result, text, password)
         damaged = result.exit_code != 0
         warnings = ["the archive is damaged"] if damaged else []
-        volume = _FIRST_VOLUME.search(path.name)
+        volume = split.is_split(path)
         # A name of its own: what can be done with a whole ZIP cannot be done here.
-        kind = volume[0][1:].upper() if volume else about.get("Type", "?")
+        kind = about.get("Type", "?")
+        if found := split.numbered(path.name):
+            kind = f"{found[0].rpartition('.')[2]}.{found[1]:03}".upper()
+        elif volume:
+            kind = "ZIP.Z01"
         return ArchiveListing(
             archive=archive,
             format_name={"7z": "7z", "Arj": "ARJ"}.get(kind, kind.upper()),
@@ -347,7 +358,7 @@ class SevenZipBackend(NoRecovery):
             solid=about.get("Solid") == "+",
             # The window only passes a password on when the list could not be read without.
             headers_encrypted=password is not None,
-            volume=volume is not None,
+            volume=volume,
             warnings=warnings,
             damaged=damaged,
         )
@@ -425,7 +436,8 @@ class SevenZipBackend(NoRecovery):
             deliver(stage, destination, options, on_conflict, outcome, control)
             if options.delete_archive:
                 listing = self.list_archive(path, password, cancel=control.cancel)
-                delete_archive(options, path, listing, outcome)
+                parts = split.whole_set(path) if listing.volume else []
+                delete_archive(options, path, listing, outcome, parts)
         return outcome
 
     def create(
@@ -436,12 +448,18 @@ class SevenZipBackend(NoRecovery):
             from day41.backends.sevenzip import edit
 
             return edit.add(self, options, self._free_space, progress, control)
-        if formats.by_name(target.name) is not formats.SEVEN_ZIP:
+        kind = formats.by_name(target.name)
+        size = options.volume_bytes
+        if kind is not formats.SEVEN_ZIP and not (kind is formats.ZIP and size):
             raise ArchiveError(ErrorKind.USAGE, f"not a format to create: {target.name}")
-        if options.volume_bytes or options.into or options.path_mode is PathMode.NONE:
+        zipped = kind is formats.ZIP
+        unable = zipped and (options.comment or options.encrypt_names)
+        if unable or options.into or options.path_mode is PathMode.NONE:
             raise ArchiveError(ErrorKind.USAGE, "7z cannot do that here")
         if os.path.lexists(target):
             raise ArchiveError(ErrorKind.CREATE, f"already exists: {target}")
+        if size:
+            refuse_existing(target)
         sources = find_sources(options)
         try:
             chosen = choose(options, sources)
@@ -453,19 +471,25 @@ class SevenZipBackend(NoRecovery):
         if not chosen.items:
             raise ArchiveError(ErrorKind.NO_FILES, "nothing to add")
         password = options.password
-        arguments = ["a", "-t7z", "-y", "-spd", "-sccUTF-8", "-scsUTF-8", "-bsp1"]
-        arguments += [f"-mx={_LEVELS[options.level]}", f"-ms={'on' if options.solid else 'off'}"]
+        arguments = ["a", "-tzip" if zipped else "-t7z", "-y", "-spd", "-sccUTF-8", "-scsUTF-8"]
+        arguments += ["-bsp1", f"-mx={_LEVELS[options.level]}"]
+        # "-mcu": names as UTF-8. 7z rejects "-ms" and "-mhe" for ZIP.
+        arguments.append("-mcu=on" if zipped else f"-ms={'on' if options.solid else 'off'}")
+        if size:
+            arguments.append(f"-v{size}b")
         if not options.follow_symlinks:
             arguments.append("-snl")
         if options.threads:
             arguments.append(f"-mmt={options.threads}")
         if password:
-            arguments += ["-p", f"-mhe={'on' if options.encrypt_names else 'off'}"]
+            # Without "-mem" 7z gives a ZIP the old, broken ZipCrypto.
+            hidden = f"-mhe={'on' if options.encrypt_names else 'off'}"
+            arguments += ["-p", "-mem=AES256" if zipped else hidden]
         with new_folder(target) as stage:
             base, names = _names(options, sources, chosen)
             listed = stage / "names"
             listed.write_bytes("\n".join(names).encode())
-            made = stage / "new.7z"
+            made = stage / ("new.zip" if zipped else "new.7z")
             result, text = self._run(
                 [*arguments, f"-i@{listed}", "--", str(made)],
                 password,
@@ -483,22 +507,27 @@ class SevenZipBackend(NoRecovery):
                 outcome.problems = [line for line in _TROUBLE.findall(text) if line][:_PROBLEMS]
                 outcome.worst = ErrorKind.WARNING
             if options.test_after or options.after is not AfterArchiving.KEEP:
-                tested = self.test(made, password, progress, control)
+                written = made.with_name(f"{made.name}.001") if size else made
+                tested = self.test(written, password, progress, control)
                 if not tested.ok:
                     raise ArchiveError(ErrorKind.CHECKSUM, "\n".join(tested.problems))
             if control.cancel.is_set():
                 raise ArchiveError(ErrorKind.CANCELLED)
-            try:
-                rename_new(made, target)
-            except OSError as error:
-                raise ArchiveError(ErrorKind.CREATE, f"{error.strerror}: {target}") from error
+            archive = target
+            if size:
+                archive = publish(made, target)
+            else:
+                try:
+                    rename_new(made, target)
+                except OSError as error:
+                    raise ArchiveError(ErrorKind.CREATE, f"{error.strerror}: {target}") from error
         if sources.special:
             outcome.problems += [
                 f"not archived, a pipe, socket or device: {shown(path)}" for path in sources.special
             ]
             outcome.worst = outcome.worst or ErrorKind.WARNING
         if options.after is not AfterArchiving.KEEP:
-            listing = self.list_archive(target, password, cancel=control.cancel)
+            listing = self.list_archive(archive, password, cancel=control.cancel)
             stored = {i: stored_as(i, sources.base, options.path_mode) for i in before}
             try:
                 delete_sources(options, before, stored, listing, outcome, 1000)

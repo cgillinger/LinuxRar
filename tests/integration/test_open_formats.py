@@ -521,8 +521,8 @@ def test_volumes(backend: Backends, tree: Path, tmp_path: Path, kind: str) -> No
     assert not backend.abilities(listing.format_name) & Capability.EDIT
     result = unpack(backend, first, tmp_path / "ut", delete_archive=True)
     assert (tmp_path / "ut/mapp å/sub/b.bin").stat().st_size == 300_000
-    assert first.exists()
-    assert not result.ok  # it says that the archive was kept
+    assert result.ok, result.problems
+    assert not list(tmp_path.glob("v.*"))  # the whole set, as for RAR volumes
 
 
 @needs_7z

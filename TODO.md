@@ -68,7 +68,7 @@ F. Tools (done 2027-01-01 in 0.11.0 except Benchmark, moved to H; offscreen test
    infected, not available, old signatures, limit reached, failed; encrypted contents
    are never reported clean; nothing is deleted automatically. Last: compression
    estimate, Benchmark, Print.
-G. Formats (4 h): volumes for ZIP and 7z; real samples of CAB and LZH; faster
+G. Formats (4 h): real samples of CAB and LZH; faster
    text search in many small `.gz` files. Own pass after that: change 7z (`d`, `rn`,
    `u`) and TAR (rewrite), each with preservation tests and swap-in-place.
 H. Last (2 h): Benchmark (rar has none; needs our own measurement), choose and order toolbar buttons, export and import of settings
@@ -129,7 +129,7 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
   files that the engine then leaves out.
 
 ## Other formats
-- Not possible yet: volumes for ZIP and 7z, changing 7z and TAR, ACE (pass G).
+- Not possible yet: changing 7z and TAR, ACE (pass G).
 - Tags and extended attributes in TAR archives are neither stored nor restored.
 - CAB and LZH are only tried with hand-built stored samples: MSZIP, LZX, Quantum and `-lh5-`
   data, and files from a real writer, are not.

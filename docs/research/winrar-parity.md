@@ -89,6 +89,7 @@ Next round:
 - [x] RPM for Fedora (built and installed in a clean Fedora 44 by GitHub Actions)
 
 ## Stage 7: other formats
+- [x] Volumes for ZIP and 7z (7z `.001` scheme; WinRAR's `.z01` reading not verified)
 - [x] Create, update and extract ZIP
 - [x] Delete, rename and add in existing 7z and TAR archives (tested with 7-Zip 26.06 and
       libarchive; not tried by hand)

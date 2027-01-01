@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
 from pathlib import Path
 
 from day41.backends.shared.after import Snapshot, remove_sources
@@ -11,9 +12,14 @@ from day41.core.operations import AfterArchiving, CreateOptions, ExtractMode, Ex
 
 
 def delete_archive(
-    options: ExtractOptions, archive: Path, listing: ArchiveListing, outcome: Report
+    options: ExtractOptions,
+    archive: Path,
+    listing: ArchiveListing,
+    outcome: Report,
+    parts: Sequence[Path] = (),
 ) -> None:
-    """Only when everything in it has certainly been written out."""
+    """Only when everything in it has certainly been written out. ``parts``: all files
+    of a volume set; without them a set is kept."""
     files = sum(not entry.is_dir for entry in listing.entries)
     certain = (
         options.entries is None
@@ -23,11 +29,12 @@ def delete_archive(
         and not outcome.problems
         and not outcome.files_skipped
         and not listing.warnings
-        and not listing.volume
+        and (not listing.volume or bool(parts))
         and files == outcome.files_done
     )
     if certain:
-        os.unlink(archive)
+        for path in parts or (archive,):
+            os.unlink(path)
         return
     outcome.problems.append("the archive was kept: not everything was certainly extracted")
     outcome.worst = outcome.worst or ErrorKind.WARNING

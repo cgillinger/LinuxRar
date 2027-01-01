@@ -356,16 +356,16 @@ class OptionsPage(_Page):
 
     def _update_state(self) -> None:
         self.level.setEnabled(self._has(Choice.LEVEL))
-        self.split.setEnabled(self._has(Choice.RAR))
+        self.split.setEnabled(self._has(Choice.VOLUMES))
         for widget in (self.volume_size, self.unit):
-            widget.setEnabled(self._has(Choice.RAR) and self.split.isChecked())
+            widget.setEnabled(self._has(Choice.VOLUMES) and self.split.isChecked())
         self.encrypt.setEnabled(self._has(Choice.PASSWORD))
         for edit in (self.password, self.repeat):
             edit.setEnabled(self._has(Choice.PASSWORD) and self.encrypt.isChecked())
 
     def volume_bytes(self) -> int | None:
         """None for no volumes. Raises ``ValueError`` on nonsense."""
-        if not (self._has(Choice.RAR) and self.split.isChecked()):
+        if not (self._has(Choice.VOLUMES) and self.split.isChecked()):
             return None
         size = int(
             float(self.volume_size.text().strip().replace(",", ".")) * self.unit.currentData()
