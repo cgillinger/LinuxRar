@@ -8,7 +8,7 @@ from operator import or_
 from pathlib import Path
 
 from day41.backends.base import ArchiveBackend, Capability
-from day41.core import formats
+from day41.core import formats, volumes
 from day41.core.formats import Format
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
@@ -59,9 +59,22 @@ class Backends:
     def can_open(self, archive: Path) -> bool:
         return any(backend.can_open(archive) for backend in self._all)
 
-    def list_archive(self, archive: Path, password: str | None = None) -> ArchiveListing:
-        backend = self._for(archive)
-        listing = backend.list_archive(archive, password)
+    def _reading(self, archive: Path, encoding: str) -> ArchiveBackend:
+        """``_for``, except that rar cannot be told the code page of RAR4 names."""
+        if not encoding or not volumes.is_rar4(archive):
+            return self._for(archive)
+        if volumes.is_volume(archive):
+            raise ArchiveError(ErrorKind.ENCODING, "not possible for a RAR 4 volume set")
+        return next(b for b in self._all if getattr(b, "reads_rar4", False))
+
+    def list_archive(
+        self, archive: Path, password: str | None = None, *, name_encoding: str = ""
+    ) -> ArchiveListing:
+        backend = self._reading(archive, name_encoding)
+        if name_encoding:
+            listing = backend.list_archive(archive, password, name_encoding=name_encoding)
+        else:
+            listing = backend.list_archive(archive, password)
         self._by_format[listing.format_name] = backend
         return listing
 
@@ -84,7 +97,8 @@ class Backends:
         control: JobControl,
         on_conflict: ConflictCallback,
     ) -> Report:
-        return self._for(options.archive).extract(options, progress, control, on_conflict)
+        backend = self._reading(options.archive, options.name_encoding)
+        return backend.extract(options, progress, control, on_conflict)
 
     def test(
         self,

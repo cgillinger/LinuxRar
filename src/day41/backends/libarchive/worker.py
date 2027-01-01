@@ -88,6 +88,7 @@ def load() -> Any:
     signatures: dict[str, tuple[Any, list[Any]]] = {
         "archive_read_new": (pointer, []),
         "archive_read_add_passphrase": (number, [pointer, text]),
+        "archive_read_set_options": (number, [pointer, text]),
         "archive_read_open_filename": (number, [pointer, text, size]),
         "archive_read_open": (number, [pointer, pointer, pointer, _READER, pointer]),
         "archive_read_next_header": (number, [pointer, pointer]),
@@ -168,6 +169,14 @@ def place(path: str) -> str:
     return "/".join(part for part in parts if part not in ("", "."))
 
 
+def _is_utf8(raw: bytes) -> bool:
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
 def decode(raw: bytes, is_zip: bool) -> str:
     """Old ZIP programs wrote names in the code page of DOS, without saying so."""
     try:
@@ -220,13 +229,20 @@ class Reader:
         self.single = request.get("single", "data")
         self.has_password = bool(request.get("password"))
         self.total = os.stat(self.path).st_size
+        # The caller takes the name from a fixed list: a comma would add options.
+        self.encoding = request.get("encoding", "")
+        self.foreign = False  # some name was not stored as UTF-8
+        self.trouble = ""
         self.handle = lib.archive_read_new()
-        for name in _FORMATS:
+        for name in (*_FORMATS, *(("rar",) if request.get("rar4") else ())):
             getattr(lib, f"archive_read_support_format_{name}")(ctypes.c_void_p(self.handle))
+        if self.encoding:
+            option = f"hdrcharset={self.encoding}".encode()
+            if lib.archive_read_set_options(self.handle, option) != _OK:
+                raise self.failure("ENCODING")
         if self.has_password:
             lib.archive_read_add_passphrase(self.handle, request["password"].encode())
         self.entry = ctypes.c_void_p()
-        self.trouble = ""
         self.unpacker = _unpacker(self.path)
         if self.unpacker is None:
             for name in _FILTERS:
@@ -309,7 +325,15 @@ class Reader:
             packed = self.unpacker is not None or self.lib.archive_filter_count(self.handle) > 1
             if self.is_raw and not packed:
                 raise Failure("BAD_ARCHIVE", "not an archive")
-            raw = self.lib.archive_entry_pathname(self.entry) or b"?"
+            raw = self.lib.archive_entry_pathname(self.entry)
+            # libarchive gives no name, or a wrong one, for what it cannot convert.
+            if self.encoding and (
+                raw is None or (status == _WARN and "converted" in self.error().lower())
+            ):
+                raise Failure("ENCODING", f"a name cannot be read as {self.encoding}")
+            raw = raw or b"?"
+            if not self.is_raw and not _is_utf8(raw):
+                self.foreign = True
             self.name = self.single if self.is_raw else tidy(decode(raw, self.is_zip))
             if self.name:  # else the folder "." of a tar
                 return True
@@ -353,6 +377,7 @@ _FAMILIES = {
     0xA0000: "XAR",
     0xB0000: "LHA",
     0xC0000: "CAB",
+    0xD0000: "RAR4",  # only with a chosen code page (ADR 0013)
 }
 _PACKED = (
     (b"\x1f\x8b", "GZ"),
@@ -370,8 +395,14 @@ def _raw_name(info: zipfile.ZipInfo) -> bytes:
     return info.orig_filename.encode("utf-8" if info.flag_bits & 0x800 else "cp437")
 
 
-def _zip_name(info: zipfile.ZipInfo) -> str:
-    return tidy(decode(_raw_name(info), True))
+def _zip_name(info: zipfile.ZipInfo, encoding: str = "") -> str:
+    raw = _raw_name(info)
+    if encoding and not info.flag_bits & 0x800:
+        try:
+            return tidy(raw.decode(encoding))
+        except UnicodeDecodeError:
+            pass
+    return tidy(decode(raw, True))
 
 
 def _zip_facts(path: str) -> tuple[list[zipfile.ZipInfo], bytes]:
@@ -419,7 +450,7 @@ def list_archive(lib: Any, request: dict[str, Any]) -> None:
                 ]
             )
     except Failure as failure:
-        if not entries or failure.kind == "PASSWORD_REQUIRED":
+        if not entries or failure.kind in ("PASSWORD_REQUIRED", "ENCODING"):
             raise
         damaged = failure.text or "unreadable"
     comment = ""
@@ -428,7 +459,7 @@ def list_archive(lib: Any, request: dict[str, Any]) -> None:
         comment = decode(raw, True)
         # Only where both agree on every name, in some order.
         infos.sort(key=lambda info: info.header_offset)
-        if [_zip_name(info) for info in infos] == [entry[0] for entry in entries]:
+        if [_zip_name(info, reader.encoding) for info in infos] == [e[0] for e in entries]:
             for entry, info in zip(entries, infos, strict=True):
                 entry[7] = info.compress_size
                 if not entry[1] and not entry[5]:
@@ -437,7 +468,8 @@ def list_archive(lib: Any, request: dict[str, Any]) -> None:
         say("e", entry)
     if damaged:
         warnings.append(f"the archive is damaged: {damaged}")
-    say("end", {"format": reader.format_name(), "comment": comment, "warnings": warnings})
+    end = {"format": reader.format_name(), "comment": comment, "warnings": warnings}
+    say("end", end | {"foreign": reader.foreign})
 
 
 def _measure(reader: Reader) -> int | None:

@@ -60,6 +60,7 @@ Status: accepted by the product owner 2026-12-31.
   "Open archive" and the address field show what is inside.
 - Names in old ZIP files without the UTF-8 mark are read as UTF-8 if valid, else as DOS
   code page 437. That is right for å, ä and ö from Swedish Windows, not for Cyrillic.
+  Another code page can be chosen (ADR 0013).
 - ZIP keeps times in whole seconds. Encrypted ZIP files show their names.
 - TAR has no checksums for contents, so damage there goes unnoticed.
 - TAR files store neither the user's name nor extended attributes, and none are restored.

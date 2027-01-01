@@ -107,6 +107,7 @@ class ExtractOptions:
     restore_mtime: bool = True
     restore_owner: bool = False
     restore_linux_metadata: bool = True  # ADR 0007
+    name_encoding: str = ""  # for names that are not stored as Unicode (ADR 0013)
 
 
 @dataclass(frozen=True, slots=True)

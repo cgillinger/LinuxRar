@@ -23,7 +23,8 @@ from day41.backends.shared.stage import (
 )
 from day41.backends.shared.swap import PrivateCopy, private_copy
 from day41.backends.shared.unsupported import NoRecovery
-from day41.core import formats
+from day41.core import formats, volumes
+from day41.core.encodings import NAME_ENCODINGS
 from day41.core.formats import Format
 from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
@@ -92,6 +93,8 @@ def _shown(entry: list[Any]) -> ArchiveEntry:
 
 
 class LibarchiveBackend(NoRecovery):
+    reads_rar4 = True  # for the router, when a code page is chosen (ADR 0013)
+
     def __init__(self, space: Callable[[Path], int] = free_space) -> None:
         self._free_space = space
 
@@ -115,9 +118,11 @@ class LibarchiveBackend(NoRecovery):
         password: str | None = None,
         *,
         cancel: threading.Event | None = None,
+        name_encoding: str = "",
     ) -> ArchiveListing:
         path = _existing(archive)
-        answer = ask(_request("list", path, password), reading(path), cancel=cancel)
+        request = _request("list", path, password) | _reading_names(path, name_encoding)
+        answer = ask(request, reading(path), cancel=cancel)
         return ArchiveListing(
             archive=archive,
             format_name=answer.end["format"],
@@ -125,6 +130,8 @@ class LibarchiveBackend(NoRecovery):
             comment=answer.end["comment"],
             warnings=answer.end["warnings"],
             damaged=any(w.startswith("the archive is damaged") for w in answer.end["warnings"]),
+            name_encoding=name_encoding,
+            names_not_utf8=answer.end["foreign"],
         )
 
     def test(
@@ -151,7 +158,7 @@ class LibarchiveBackend(NoRecovery):
             "names": options.entries,
             "broken": options.keep_broken,
             "times": options.restore_mtime,
-        }
+        } | _reading_names(path, options.name_encoding)
         with staging(options) as (stage, destination):
             request["limit_bytes"] = unpack_limit(self._free_space(stage))
             request["limit_entries"] = UNPACK_ENTRIES
@@ -161,7 +168,12 @@ class LibarchiveBackend(NoRecovery):
             outcome.files_done = 0  # counted as they are put in place
             deliver(stage, destination, options, on_conflict, outcome, control)
             if options.delete_archive:
-                listing = self.list_archive(path, options.password, cancel=control.cancel)
+                listing = self.list_archive(
+                    path,
+                    options.password,
+                    cancel=control.cancel,
+                    name_encoding=options.name_encoding,
+                )
                 delete_archive(options, path, listing, outcome)
         return outcome
 
@@ -254,6 +266,14 @@ def _request(job: str, path: Path, password: str | None) -> dict[str, Any]:
     if single == path.name or not single.strip("."):
         single = f"{path.name}.unpacked"
     return {"do": job, "archive": str(path), "password": password, "single": single}
+
+
+def _reading_names(path: Path, encoding: str) -> dict[str, Any]:
+    if not encoding:
+        return {}
+    if encoding not in NAME_ENCODINGS:
+        raise ArchiveError(ErrorKind.USAGE, f"not a known code page: {encoding!r}")
+    return {"encoding": encoding, "rar4": volumes.is_rar4(path)}
 
 
 def _existing(archive: Path) -> Path:

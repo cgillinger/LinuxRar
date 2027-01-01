@@ -66,7 +66,8 @@ Next round:
 - [ ] Default password (Ctrl+P) and key icon; saved passwords in the desktop's keyring
 - [ ] Settings: General, Compression, Paths, File list and Viewer have the choices that matter so far; Security and Integration are not done
 - [ ] Choose and order toolbar buttons, themes, export and import settings
-- [ ] Name encoding for old archives, error log, Help topics
+- [x] Name encoding for old archives (ZIP tested; RAR4 not verified)
+- [ ] Error log, Help topics
 
 ## Stage 6: desktop integration
 - [ ] File associations, menu entry, icon in the menu (in the RPM)

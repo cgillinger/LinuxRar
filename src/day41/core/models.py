@@ -36,6 +36,8 @@ class ArchiveListing:
     # Human-readable reasons why the listing may not be trustworthy.
     warnings: list[str] = field(default_factory=list)
     damaged: bool = False  # the list may be incomplete; such an archive is not changed
+    name_encoding: str = ""  # the code page the names were read in; "": as stored
+    names_not_utf8: bool = False  # another code page may show them better
 
 
 class ErrorKind(Enum):

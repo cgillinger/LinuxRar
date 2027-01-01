@@ -124,6 +124,7 @@ class Clipboard:
         w = self.w
         archive, base = Path(w.archive), w.folder.path
         entries = w._stored_paths(nodes)
+        encoding = w.encoding_of(archive)
         made: list[Path] = []
 
         def run(
@@ -142,6 +143,7 @@ class Clipboard:
                 password=password,
                 path_mode=PathMode.RELATIVE,
                 base=base,
+                name_encoding=encoding,
             )
             return w._backend.extract(options, progress, control, on_conflict)
 
