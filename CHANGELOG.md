@@ -13,12 +13,12 @@
 - Choosing the wrong file in “Get RAR” now gives one plain sentence instead of also showing a technical error.
 - Installing a RAR package made for another kind of computer now says so, and Day 41 goes on looking for the right one. A working RAR is kept.
 - Closing “Get RAR” while RAR was being installed could run the waiting job twice.
-
-### Added
-- “Get RAR…” in the Help menu, for as long as RAR is missing.
 - The notice about a missing RAR now says how to get it from within Day 41 instead of asking for files to be copied by hand.
 - RAR installed from Day 41 while only `unrar` was present now works at once, without a restart.
 - A key that cannot be imported now says why, for example that RAR has to be installed first.
+
+### Added
+- “Get RAR…” in the Help menu, for as long as RAR is missing.
 
 ## 0.5.0 – 2027-01-01
 
