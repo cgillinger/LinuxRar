@@ -26,7 +26,7 @@ class Many(Fake):
 
     def __init__(self) -> None:
         super().__init__()
-        self.capabilities = Fake.capabilities | Capability.EDIT
+        self.capabilities = Fake.capabilities | Capability.EDIT | Capability.COMMENT
 
 
 @pytest.fixture

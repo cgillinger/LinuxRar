@@ -90,6 +90,8 @@ Next round:
 
 ## Stage 7: other formats
 - [x] Create, update and extract ZIP
+- [x] Delete, rename and add in existing 7z and TAR archives (tested with 7-Zip 26.06 and
+      libarchive; not tried by hand)
 - [x] Extract 7z, TAR, GZ, BZ2, XZ, ZST, ISO, ARJ, RPM (ISO and ARJ tried with small
       samples made for the tests)
 - [x] DEB: the three outer members, tried with samples made by GNU ar 2.46.1 and by hand

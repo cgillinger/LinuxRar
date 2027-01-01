@@ -566,10 +566,11 @@ def test_cancel_leaves_nothing(backend: Backends, tree: Path, tmp_path: Path) ->
 
 
 def test_abilities_follow_the_format(backend: Backends, tree: Path, tmp_path: Path) -> None:
-    for suffix, can in (("zip", True), ("tar.gz", False)):
+    for suffix, comment in (("zip", True), ("tar.gz", False)):
         make(backend, tmp_path / f"ut.{suffix}", tree)
         listing = backend.list_archive(tmp_path / f"ut.{suffix}")
-        assert bool(backend.abilities(listing.format_name) & Capability.EDIT) is can
+        assert backend.abilities(listing.format_name) & Capability.EDIT
+        assert bool(backend.abilities(listing.format_name) & Capability.COMMENT) is comment
         assert not backend.abilities(listing.format_name) & Capability.LOCK
 
 

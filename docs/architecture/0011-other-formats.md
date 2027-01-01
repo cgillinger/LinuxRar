@@ -9,9 +9,9 @@ Status: accepted by the product owner 2026-12-31.
 | Format | Read by | Create | Change |
 |---|---|---|---|
 | ZIP | libarchive | yes, AES-256 | add, delete, rename, comment |
-| TAR, and TAR with GZ, BZ2, XZ, ZST | libarchive | yes | no |
+| TAR, and TAR with GZ, BZ2, XZ, ZST | libarchive | yes | add, delete, rename |
 | TAR with LZ4, LZMA, LZ, Z; single packed files; ISO, CAB, LZH, CPIO, DEB, RPM, XAR | libarchive | no | no |
-| 7z, also encrypted | `7z` | yes, AES-256 | no |
+| 7z, also encrypted | `7z` | yes, AES-256 | add, delete, rename |
 | ARJ, first volume of 7z and ZIP sets (`.001`) | `7z` | no | no |
 
 - `backends/router.py` asks each backend by the content of the file, RAR first, then
@@ -53,6 +53,46 @@ accepts the ordinary samples.
 - A new ZIP is written beside the old one. Parts that stay are copied packed as they
   are, also encrypted ones; no password is needed and nothing is packed again.
 - The result is listed and must hold exactly what was asked for, or it is discarded.
+
+## Editing 7z and TAR
+
+As for RAR and ZIP, the original is not touched until the changed archive has been made in a
+private folder beside it, listed, found to hold what was asked for, and tested. The
+comparisons are shared (`backends/shared/rewrite.py`). Neither format has a comment.
+
+### 7z
+
+- `7z d`, `7z rn` and `7z a` work on a private copy. Names to delete or add are given in a list
+  file (`-i@`), names to rename after `--`.
+- Size, checksum, time and attributes of every entry that was not edited must be unchanged.
+  The checksum of an encrypted entry is not compared; `7z t` verifies it.
+- `d` and `rn` are given no `-p`: 7z asks for the password when it needs it and keeps the
+  encryption. `a` gets `-p` only when new files are to be encrypted, and `-mhe=on` when the
+  names were encrypted.
+- Testing an archive with encrypted contents needs the password, so every edit of one does.
+  An archive whose files have different passwords cannot be changed.
+- Deleting from a solid block makes 7z unpack and pack the rest of it again. The compression
+  method and settings of that block may then differ from before.
+- Files added into a folder of the archive, and files chosen singly by an update mode, are
+  first copied into the private folder under their stored names.
+
+### TAR
+
+- The worker (`rewrite`) reads every entry and hands libarchive's own entry to a pax writer
+  behind the same compression filter, so mode, owner and group with their names, times,
+  symbolic and hard links, device numbers, extended attributes and access lists are passed on.
+  Holes of sparse files are kept. New files are added at the end, without an owner.
+  Tests compare mode, owner, group and their names, times, symbolic and hard links, one
+  extended attribute and the content of a sparse file. Device numbers, access lists and the
+  layout of holes are passed on the same way but not tested.
+- The compression level is the default of the filter; when files are added, the level chosen
+  in the dialog. XZ and ZST use all processors, which can change the packed bytes.
+- Not kept: the byte-for-byte form (the result is pax, also from GNU and ustar archives),
+  global pax headers such as the commit id of `git archive`, anything after the end-of-archive
+  marker, and what libarchive does not read into an entry.
+- A hard link has no content of its own, so what it leads to cannot be removed or replaced
+  without it.
+- An entry that cannot be read fails the whole edit.
 
 ## Rules for `7z`
 

@@ -14,6 +14,13 @@ from day41.backends.base import Capability
 from day41.backends.libarchive import create
 from day41.backends.libarchive.client import ask, reading
 from day41.backends.shared.finish import delete_archive
+from day41.backends.shared.rewrite import (
+    after_delete,
+    after_rename,
+    below,
+    contents,
+    hard_link,
+)
 from day41.backends.shared.stage import (
     UNPACK_ENTRIES,
     deliver,
@@ -38,6 +45,11 @@ from day41.core.operations import (
 
 _READ = Capability.LIST | Capability.TEST | Capability.EXTRACT
 _CHANGE = Capability.CREATE | Capability.UPDATE | Capability.EDIT
+# The TAR formats that can be created can be changed too.
+TARS = {
+    f.name: f
+    for f in (formats.TAR, formats.TAR_GZ, formats.TAR_BZ2, formats.TAR_XZ, formats.TAR_ZST)
+}
 _MAGIC = (
     b"PK\x03\x04",
     b"PK\x05\x06",  # an empty ZIP
@@ -100,10 +112,12 @@ class LibarchiveBackend(NoRecovery):
 
     @property
     def capabilities(self) -> Capability:
-        return _READ | _CHANGE
+        return _READ | _CHANGE | Capability.COMMENT
 
     def abilities(self, format_name: str) -> Capability:
-        return _READ | _CHANGE if format_name == formats.ZIP.name else _READ
+        if format_name == formats.ZIP.name:
+            return _READ | _CHANGE | Capability.COMMENT
+        return _READ | _CHANGE if format_name in TARS else _READ
 
     @property
     def creatable(self) -> tuple[Format, ...]:
@@ -182,7 +196,7 @@ class LibarchiveBackend(NoRecovery):
     ) -> Report:
         return create.create(self, options, progress, control, self._free_space)
 
-    # Editing, for ZIP only. A new archive is made beside the old one and swapped in.
+    # Editing ZIP and TAR. A new archive is made beside the old one and swapped in.
 
     def _edit(
         self,
@@ -196,9 +210,22 @@ class LibarchiveBackend(NoRecovery):
         path = _existing(archive)
         before = editable(self, path, password, control)
         wanted = expected(before.entries)
+        kind = TARS.get(before.format_name)
+        if kind is not None:
+            check_links(wanted, change.get("drop", []))
         with private_copy(path, control, self._free_space, progress, copy=False) as work:
-            rebuild(work, change, progress, control)
-            verify(self, work.path, password, wanted, control)
+            if kind is None:
+                rebuild(work, change, progress, control)
+                verify(self, work.path, password, wanted, control)
+            else:
+                # At the default level of each compression.
+                rewrite(work, create.packing(kind, 3) | change, progress, control)
+                made = self.list_archive(work.path, cancel=control.cancel)
+                if made.warnings or contents(made.entries) != contents(wanted):
+                    raise ArchiveError(
+                        ErrorKind.BAD_ARCHIVE, "the changed archive was not as expected"
+                    )
+                check_test(self, work.path, progress, control)
             work.commit(control)
         return Report(files_done=abs(len(before.entries) - len(wanted)) or 1)
 
@@ -211,15 +238,7 @@ class LibarchiveBackend(NoRecovery):
         control: JobControl,
     ) -> Report:
         def left(present: list[ArchiveEntry]) -> list[ArchiveEntry]:
-            missing = set(entries) - {entry.path for entry in present}
-            if missing or not entries:
-                raise ArchiveError(ErrorKind.NO_FILES, f"not in the archive: {sorted(missing)}")
-            kept = [e for e in present if not any(below(e.path, name) for name in entries)]
-            if not kept:
-                raise ArchiveError(
-                    ErrorKind.USAGE, "nothing would be left; delete the archive itself instead"
-                )
-            return kept
+            return after_delete(present, entries)
 
         return self._edit(archive, password, {"drop": entries}, left, progress, control)
 
@@ -232,21 +251,8 @@ class LibarchiveBackend(NoRecovery):
         progress: ProgressCallback,
         control: JobControl,
     ) -> Report:
-        if any(part in ("", ".", "..") for part in new.split("/")) or "\0" in new:
-            raise ArchiveError(ErrorKind.USAGE, f"not a usable name: {new!r}")
-        try:
-            new.encode()
-        except UnicodeEncodeError:
-            raise ArchiveError(ErrorKind.ENCODING, "the name is not valid UTF-8") from None
-
         def renamed(present: list[ArchiveEntry]) -> list[ArchiveEntry]:
-            if not any(below(e.path, old) for e in present):
-                raise ArchiveError(ErrorKind.NO_FILES, f"not in the archive: {old!r}")
-            if any(below(e.path, new) for e in present) or below(new, old):
-                raise ArchiveError(ErrorKind.USAGE, f"already in the archive: {new!r}")
-            return [
-                moved(e, new + e.path[len(old) :]) if below(e.path, old) else e for e in present
-            ]
+            return after_rename(present, old, new)
 
         return self._edit(archive, password, {"rename": [old, new]}, renamed, progress, control)
 
@@ -258,6 +264,9 @@ class LibarchiveBackend(NoRecovery):
         progress: ProgressCallback,
         control: JobControl,
     ) -> Report:
+        listing = editable(self, _existing(archive), password, control)
+        if listing.format_name in TARS:
+            raise ArchiveError(ErrorKind.USAGE, "TAR archives have no comment")
         return self._edit(archive, password, {"comment": comment}, list, progress, control)
 
 
@@ -286,24 +295,51 @@ def _existing(archive: Path) -> Path:
     return path
 
 
-def below(path: str, folder: str) -> bool:
-    return path == folder or path.startswith(folder + "/")
-
-
-def moved(entry: ArchiveEntry, path: str) -> ArchiveEntry:
-    return ArchiveEntry(path, entry.is_dir, entry.size, crc=entry.crc, encrypted=entry.encrypted)
-
-
 def editable(
     backend: LibarchiveBackend, path: Path, password: str | None, control: JobControl
 ) -> ArchiveListing:
     with path.open("rb") as stream:
-        if not stream.read(2) == b"PK":
-            raise ArchiveError(ErrorKind.USAGE, "only ZIP and RAR archives can be changed")
+        is_zip = stream.read(2) == b"PK"
     listing = backend.list_archive(path, password, cancel=control.cancel)
+    if not is_zip and listing.format_name not in TARS:
+        raise ArchiveError(ErrorKind.USAGE, f"{listing.format_name} archives cannot be changed")
     if listing.damaged:
         raise ArchiveError(ErrorKind.BAD_ARCHIVE, "the archive is damaged")
     return listing
+
+
+def check_links(kept: list[ArchiveEntry], drop: list[str]) -> None:
+    """A hard link holds no data of its own, and must come after what it leads to."""
+    for entry in kept:
+        target = hard_link(entry)
+        if target is not None and any(below(target, name) for name in drop):
+            raise ArchiveError(
+                ErrorKind.USAGE,
+                f"{entry.path} is a hard link to {target}, which would be removed",
+            )
+
+
+def check_test(
+    backend: LibarchiveBackend, made: Path, progress: ProgressCallback, control: JobControl
+) -> None:
+    tested = backend.test(made, None, progress, control)
+    if not tested.ok:
+        raise ArchiveError(tested.worst or ErrorKind.CHECKSUM, "\n".join(tested.problems))
+
+
+def rewrite(
+    work: PrivateCopy,
+    change: dict[str, Any],
+    progress: ProgressCallback,
+    control: JobControl,
+    more: tuple[str, ...] = (),
+) -> Report:
+    """``more`` is what else may be read, for files that are added."""
+    request = {"do": "rewrite", "archive": str(work.original), "out": str(work.path), **change}
+    read = (*reading(work.original), str(work.stage), *more)
+    return ask(
+        request, read, [str(work.stage)], cwd=work.stage, progress=progress, control=control
+    ).report()
 
 
 def rebuild(

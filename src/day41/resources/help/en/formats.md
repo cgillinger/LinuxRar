@@ -6,11 +6,13 @@ What you can do depends on the format.
 |---|---|---|---|
 | RAR | Yes | Yes | Yes |
 | ZIP | Yes | Yes | Yes |
-| 7z | Yes | Yes | No |
-| TAR, plain or packed with GZ, BZ2, XZ or ZST | Yes | Yes | No |
+| 7z | Yes | Yes | Yes |
+| TAR, plain or packed with GZ, BZ2, XZ or ZST | Yes | Yes | Yes |
 | ISO, CAB, ARJ, LZH, CPIO, DEB, RPM, XAR, single packed files | Yes | No | No |
 
-"Change" means adding to an existing archive, and deleting, renaming and commenting inside it. Locking, recovery records, repair and recovery volumes are for RAR only.
+"Change" means adding to an existing archive, and deleting and renaming inside it. Only RAR and ZIP archives have comments.
+
+The changed archive is written as a new file beside the old one, checked, and only then put in its place, so you need free space for it. Changing a TAR archive packs the whole of it again, at the normal level of its compression. Locking, recovery records, repair and recovery volumes are for RAR only.
 
 ## What you need
 

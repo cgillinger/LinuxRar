@@ -31,7 +31,7 @@ STORED = ["a.txt", "run.sh", "sub/deep.txt"]
 
 
 class Editor(Fake):
-    capabilities = Fake.capabilities | Capability.EDIT | Capability.LOCK
+    capabilities = Fake.capabilities | Capability.EDIT | Capability.COMMENT | Capability.LOCK
 
     def __init__(self) -> None:
         super().__init__()

@@ -44,9 +44,14 @@ ZIP = Format(
 SEVEN_ZIP = Format(
     "7z",
     ".7z",
-    Choice.LEVEL | Choice.PASSWORD | Choice.ENCRYPT_NAMES | Choice.SOLID | Choice.THREADS,
+    Choice.LEVEL
+    | Choice.PASSWORD
+    | Choice.ENCRYPT_NAMES
+    | Choice.SOLID
+    | Choice.THREADS
+    | Choice.UPDATE,
 )
-_TAR = Choice.NO_PATHS
+_TAR = Choice.NO_PATHS | Choice.UPDATE
 TAR_GZ = Format("TAR.GZ", ".tar.gz", _TAR | Choice.LEVEL)
 TAR_BZ2 = Format("TAR.BZ2", ".tar.bz2", _TAR | Choice.LEVEL)
 TAR_XZ = Format("TAR.XZ", ".tar.xz", _TAR | Choice.LEVEL)
