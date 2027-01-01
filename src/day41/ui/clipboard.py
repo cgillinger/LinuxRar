@@ -155,7 +155,7 @@ class Clipboard:
                 then(found)
 
         title = w.tr("Copying from {name}").format(name=archive.name)
-        w._start_reading("copy", [Task(title, archive.name, run)], entries, done)
+        w._start_reading("copy", [Task(title, archive.name, run, target=archive)], entries, done)
 
     def drag_from_archive(self) -> list[Path]:
         """Extract the selection before a drag: the files must exist when it starts.

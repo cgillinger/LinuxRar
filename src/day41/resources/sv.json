@@ -557,5 +557,10 @@
   "&File list": "Fil&lista",
   "Reset columns": "Återställ kolumnerna",
   "&Help topics": "&Hjälpavsnitt",
-  "Day 41 help": "Hjälp för Day 41"
+  "Day 41 help": "Hjälp för Day 41",
+  "Session &password…": "Sessions&lösenord…",
+  "Session password": "Sessionslösenord",
+  "A session password is set for this archive": "Ett sessionslösenord är angivet för det här arkivet",
+  "A session password is set for {name}. Enter another one to replace it:": "Ett sessionslösenord är angivet för {name}. Ange ett annat för att byta det:",
+  "&Clear": "&Rensa"
 }

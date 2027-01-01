@@ -10,7 +10,7 @@ import stat
 import threading
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -294,6 +294,11 @@ class FindDialog(QDialog):
         self.hidden.setChecked(w.hidden_action.isChecked())
         self.error.clear()
         self.names.setFocus()
+
+    def forget_password(self) -> None:
+        self._password = None
+        if self.run is not None:  # a hit is opened with what the search had
+            self.run.options = replace(self.run.options, password=None)
 
     def _closed(self) -> None:
         self.stop()
