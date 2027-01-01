@@ -1,12 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 – 2027-01-01
 
-### Added
 - A right-click menu in GNOME's Files (Nautilus) with the same commands as in Dolphin, when the nautilus-python package is installed.
 - Files can be dragged out of an archive into a file manager (up to 256 MiB per drag).
-
-### Fixed
 - The computer is no longer allowed to go to sleep during a job on GNOME too.
 - Dolphin's right-click menu for an archive now always lists Extract, Extract Here, Extract to folder, Test, Add and Add to name in that order, and no longer shows a second Add group for ZIP, 7z and TAR.
 

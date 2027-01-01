@@ -33,7 +33,7 @@ A. Getting in (3 h + owner's test): first run proven end to end on clean Fedora 
    engine installed, `rarreg.key` imported, invalid key, offline start. RPM attached
    to every release; COPR paused until RARLAB has answered about shipping `rar`.
    File associations and menu entry proven by hand.
-B. Desktop (4 h): the six menu commands proven in Dolphin and the same menu in
+B. Desktop (done 2027-01-01 in 0.7.0 except the hand proofs in Dolphin, Nautilus and GNOME): the six menu commands proven in Dolphin and the same menu in
    Nautilus; one menu for mixed selections (archives with other files) in a fixed
    order; the archive's name in the labels only if a KIO plugin also solves that;
    sleep inhibit on GNOME (`org.gnome.SessionManager`); dragging out of an archive
