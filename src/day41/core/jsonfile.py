@@ -20,11 +20,11 @@ def config_file(name: str) -> Path:
     return Path(config, "day41", name)
 
 
-def read(path: Path) -> object:
+def read(path: Path, limit: int = LIMIT) -> object:
     """Raise ``OSError``, ``ValueError`` or ``RecursionError``."""
     with path.open("rb") as stream:
-        data = stream.read(LIMIT + 1)
-    if len(data) > LIMIT:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
         raise ValueError("too large")
     return json.loads(data)
 
