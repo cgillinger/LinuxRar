@@ -227,7 +227,6 @@ class Reader:
             lib.archive_read_add_passphrase(self.handle, request["password"].encode())
         self.entry = ctypes.c_void_p()
         self.trouble = ""
-        self._raw = open(self.path, "rb")
         self.unpacker = _unpacker(self.path)
         if self.unpacker is None:
             for name in _FILTERS:

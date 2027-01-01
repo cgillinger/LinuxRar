@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from day41.backends.base import Capability
-from day41.backends.libarchive.client import DEVICES, SYSTEM, check_password
+from day41.backends.libarchive.client import DEVICES, check_password
 from day41.backends.shared.after import Snapshot, snapshot
 from day41.backends.shared.choose import Chosen, choose
 from day41.backends.shared.files import rename_new
@@ -40,7 +40,7 @@ from day41.core.operations import (
     ProgressCallback,
     Report,
 )
-from day41.process.landlock import Limits
+from day41.process.landlock import SYSTEM_PATHS, Limits
 from day41.process.runner import RunResult, run
 
 _READ = Capability.LIST | Capability.TEST | Capability.EXTRACT
@@ -207,7 +207,7 @@ class SevenZipBackend(NoRecovery):
                 cancel=cancel,
                 on_stdout=on_stdout,
                 limits=Limits(
-                    (*SYSTEM, program, os.path.realpath(program), *read), (*write, *DEVICES)
+                    (*SYSTEM_PATHS, program, os.path.realpath(program), *read), (*write, *DEVICES)
                 ),
             )
         except OSError as error:

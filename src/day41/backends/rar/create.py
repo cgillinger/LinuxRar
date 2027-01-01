@@ -175,8 +175,9 @@ def create(
         _check_wildcard(base, name)
     target = Path(os.path.abspath(options.archive))
     command = _COMMANDS.get(options.update_mode, "a")
-    # The engine asks twice when creating, and once more to test.
-    stdin = None if secret is None else secret * (4 if options.test_after else 2)
+    # One line for the password, one to confirm it and one to test. rar 7.30 reads
+    # only the first from a pipe; a spare line does no harm, a missing one might.
+    stdin = None if secret is None else secret * (3 if options.test_after else 2)
     existing = os.path.lexists(target)
     sync = existing and options.update_mode is UpdateMode.SYNCHRONIZE
     if options.keep_linux_metadata:

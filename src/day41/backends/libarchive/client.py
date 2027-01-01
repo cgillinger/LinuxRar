@@ -14,11 +14,10 @@ from typing import Any
 
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import JobControl, Progress, ProgressCallback, Report
-from day41.process.landlock import Limits
+from day41.process.landlock import SYSTEM_PATHS, Limits
 from day41.process.runner import run
 
 _WORKER = str(Path(__file__).with_name("worker.py"))
-SYSTEM = ("/usr", "/lib", "/lib64", "/bin", "/etc", "/nix")
 DEVICES = ("/dev/null", "/dev/urandom")
 _PROBLEM_LIMIT = 50
 
@@ -46,7 +45,7 @@ def check_password(password: str | None) -> None:
 
 def reading(archive: str | Path) -> tuple[str, ...]:
     """What may be read to open one archive: it and nothing beside it."""
-    return (*SYSTEM, os.fspath(archive), os.path.realpath(archive))
+    return (*SYSTEM_PATHS, os.fspath(archive), os.path.realpath(archive))
 
 
 def ask(
