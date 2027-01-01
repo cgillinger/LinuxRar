@@ -39,7 +39,11 @@ UNPACK_LIMIT = 4 * 1024**3
 _KEEP_FREE = 1024**3
 _SYSTEM = frozenset({"/proc", "/sys", "/dev"})
 _ENCODINGS = ("utf-8", "utf-16-le", "cp1252")
-_LATER_VOLUME = re.compile(r"\.part0*(?:[2-9]|1\d+|[2-9]\d+)\.rar$|\.r\d\d$", re.IGNORECASE)
+_LATER_VOLUME = re.compile(
+    r"\.part0*(?:[2-9]|1\d+|[2-9]\d+)\.rar$|\.r\d\d$"
+    r"|\.(?:7z|zip)\.(?!001$)\d{3,}$|\.z\d\d+$",
+    re.IGNORECASE,
+)
 # One packed file and nothing else, by its name.
 _SINGLE = re.compile(r"(?<!\.tar)\.(?:gz|bz2|xz|zst|lz4|lzma|lz|z)$", re.IGNORECASE)
 _PROGRAMS = (b"\x7fELF", b"MZ", b"#!")

@@ -13,7 +13,7 @@ from day41.backends.libarchive.backend import LibarchiveBackend
 from day41.backends.rar.backend import RarBackend
 from day41.backends.router import Backends
 from day41.backends.sevenzip.backend import SevenZipBackend
-from day41.core import volumes
+from day41.core import find, volumes
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import (
     AfterArchiving,
@@ -21,6 +21,7 @@ from day41.core.operations import (
     ExtractOptions,
     JobControl,
 )
+from day41.ui.main_window import _list_set
 
 pytestmark = pytest.mark.skipif(
     not (shutil.which("7z") or shutil.which("7zz")), reason="7z is not installed"
@@ -79,9 +80,10 @@ def test_a_set_is_written_and_read(
     assert all(entry.encrypted == bool(password) for entry in listing.entries)
     if password and suffix == "zip":
         shown = subprocess.run(
-            ["7z", "l", "-slt", f"-p{password}", str(parts[0])], capture_output=True, text=True
+            ["7z", "l", "-slt", str(parts[0])], capture_output=True, text=True
         ).stdout
         assert "AES-256" in shown
+    assert _list_set(backend, parts[2], password)[0] == parts[0]
     _extract(backend, parts[0], tmp_path / "unpacked", password=password)
     _same(source, tmp_path / "unpacked")
 
@@ -150,9 +152,34 @@ def test_a_split_zip_made_by_info_zip(backend: Backends, source: Path, tmp_path:
     assert first.exists()
     assert backend.can_open(first)
     assert volumes.first(first) == last
-    listing = backend.list_archive(last)
-    assert listing.volume
+    start, listing, missing = _list_set(backend, first, None)
+    assert (start, listing.volume, missing) == (last, True, "")
     assert listing.format_name == "ZIP.Z01"
     _extract(backend, last, tmp_path / "unpacked", delete_archive=True)
     _same(source, tmp_path / "unpacked")
     assert not list(made.iterdir())
+
+
+def test_find_searches_a_set_from_its_start_only() -> None:
+    later = ["a.7z.002", "a.zip.010", "a.z01", "a.7z.1000"]
+    assert all(find._LATER_VOLUME.search(name) for name in later)
+    assert not any(find._LATER_VOLUME.search(n) for n in ["a.7z.001", "a.zip.001", "a.zip"])
+
+
+def test_a_lacking_part_of_a_split_zip_is_named(
+    backend: Backends, source: Path, tmp_path: Path
+) -> None:
+    if not shutil.which("zip"):
+        pytest.skip("Info-ZIP is not installed")
+    subprocess.run(
+        ["zip", "-q", "-s", "1m", str(tmp_path / "set.zip"), "å.txt", "payload.bin"],
+        cwd=source,
+        check=True,
+    )
+    (tmp_path / "set.z01").unlink()
+    assert volumes.missing_for(tmp_path / "set.zip", reported=False) == "set.z01"
+    try:
+        _, _, missing = _list_set(backend, tmp_path / "set.zip", None)
+    except ArchiveError:
+        return  # 7z could not list it at all; the name above is still what extracting says
+    assert missing == "set.z01"

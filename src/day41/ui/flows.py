@@ -57,7 +57,7 @@ _NAMED = 10
 
 def volume_set(archive: Path) -> list[Path]:
     """Blocking. All files of the set that ``archive`` belongs to, judged by name."""
-    return volumes.members(archive)
+    return split.whole_set(archive) if split.is_split(archive) else volumes.members(archive)
 
 
 def one_per_set(archives: list[Path]) -> list[Path]:
