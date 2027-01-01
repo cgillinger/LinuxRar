@@ -1,0 +1,42 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  rpm:
+    runs-on: ubuntu-latest
+    container: fedora:44
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # git first, so that the checkout is a real repository.
+      - run: >-
+          dnf install -y git gh rpm-build python3-devel pyproject-rpm-macros python3-setuptools
+          python3-pip python3-pyside6 qt6-qtsvg desktop-file-utils appstream
+      - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Check that the tag matches the version
+        run: |
+          version=$(packaging/make-source.sh)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error::tag $GITHUB_REF_NAME does not match __version__ $version"
+              exit 1
+          fi
+      - run: packaging/build-rpm.sh rpms
+      - run: dnf install -y ./rpms/*.rpm && day41 --help
+      - name: Attach the RPM to the release
+        run: |
+          version=$(packaging/make-source.sh)
+          (cd rpms && sha256sum -- *.rpm > SHA256SUMS)
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+              awk -v v="$version" '/^## /{p=($2==v);next} p' CHANGELOG.md > notes.md
+              grep -q . notes.md || echo "See CHANGELOG.md." > notes.md
+              gh release create "$GITHUB_REF_NAME" --prerelease --verify-tag \
+                  --title "Day 41 $version beta" --notes-file notes.md
+          fi
+          gh release upload "$GITHUB_REF_NAME" rpms/*.rpm rpms/SHA256SUMS --clobber

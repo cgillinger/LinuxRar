@@ -84,7 +84,14 @@ The goal is everything WinRAR does that makes sense on Linux. The [checklist](do
 
 The package adds Day 41 to the application menu and a "Day 41" submenu to Dolphin's right-click menu. It does not include RARLAB's `rar`, which is only needed for RAR archives. If you do not have it, Day 41 opens RARLAB's download page for you at the first start, finds the file you downloaded, shows you RARLAB's license, and installs it in your home folder if you accept. You can also download "RAR for Linux" from [rarlab.com](https://www.rarlab.com/download.htm) yourself and copy `rar` and `unrar` to `/usr/local/bin` or `~/.local/bin`.
 
-Download the `.rpm` file from [the releases page](https://github.com/cgillinger/day41/releases) and install it:
+**Coming, not yet available:** the intended way is through Fedora COPR, so that `dnf` also brings you updates:
+
+```sh
+sudo dnf copr enable cgillinger/day41
+sudo dnf install day41
+```
+
+Until then, download the `.rpm` file from [the releases page](https://github.com/cgillinger/day41/releases) and install it:
 
 ```sh
 sudo dnf install ~/Downloads/day41-0.5.0-1.fc44.noarch.rpm
