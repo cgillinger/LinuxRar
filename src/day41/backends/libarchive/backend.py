@@ -14,7 +14,13 @@ from day41.backends.base import Capability
 from day41.backends.libarchive import create
 from day41.backends.libarchive.client import ask, reading
 from day41.backends.shared.finish import delete_archive
-from day41.backends.shared.stage import deliver, free_space, staging
+from day41.backends.shared.stage import (
+    UNPACK_ENTRIES,
+    deliver,
+    free_space,
+    staging,
+    unpack_limit,
+)
 from day41.backends.shared.swap import PrivateCopy, private_copy
 from day41.backends.shared.unsupported import NoRecovery
 from day41.core import formats
@@ -147,6 +153,8 @@ class LibarchiveBackend(NoRecovery):
             "times": options.restore_mtime,
         }
         with staging(options) as (stage, destination):
+            request["limit_bytes"] = unpack_limit(self._free_space(stage))
+            request["limit_entries"] = UNPACK_ENTRIES
             outcome = ask(
                 request, reading(path), [str(stage)], cwd=stage, progress=progress, control=control
             ).report()

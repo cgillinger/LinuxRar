@@ -34,10 +34,22 @@ from day41.core.operations import (
 )
 
 _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+# What extraction by libarchive and 7z leaves free, and how many files and folders it
+# makes at most (ADR 0011). ``rar`` has its own limit, "-limd".
+UNPACK_RESERVE = 256 << 20
+UNPACK_ENTRIES = 1_000_000
 
 
 def free_space(folder: Path) -> int:
     return shutil.disk_usage(folder).free
+
+
+def unpack_limit(free: int) -> int:
+    """How many bytes may be unpacked where ``free`` bytes are free.
+
+    The reserve shrinks on a nearly full disk, so that a small archive can still be
+    extracted there; it is a tenth of the free space at most."""
+    return max(free - min(UNPACK_RESERVE, free // 10), 0)
 
 
 def stored_name(path: str) -> str:

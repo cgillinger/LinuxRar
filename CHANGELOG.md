@@ -12,6 +12,7 @@
 
 - Opening, testing or extracting a later volume now starts from the first volume of the set.
 - A missing volume is now named.
+- ZIP, 7z and TAR archives can no longer fill the disk when extracted: extraction stops when the free space or a million files would be exceeded, as for RAR.
 
 ## 0.7.0 – 2027-01-01
 

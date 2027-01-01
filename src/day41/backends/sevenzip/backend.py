@@ -12,7 +12,9 @@ import os
 import re
 import shutil
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 
@@ -23,7 +25,14 @@ from day41.backends.shared.choose import Chosen, choose
 from day41.backends.shared.files import rename_new
 from day41.backends.shared.finish import delete_archive, delete_sources
 from day41.backends.shared.sources import Sources, find_sources, shown, stored_as
-from day41.backends.shared.stage import deliver, staging, stored_name
+from day41.backends.shared.stage import (
+    UNPACK_ENTRIES,
+    deliver,
+    free_space,
+    staging,
+    stored_name,
+    unpack_limit,
+)
 from day41.backends.shared.swap import new_folder
 from day41.backends.shared.unsupported import NoRecovery
 from day41.core import formats
@@ -51,6 +60,9 @@ _PERCENT = re.compile(r"(\d{1,3})%")
 _LEVELS = (0, 1, 3, 5, 7, 9)
 _DETAIL = 2000
 _PROBLEMS = 50
+# How often the disk is looked at while 7z extracts, and the least time between counts.
+_WATCH = 0.1
+_COUNT = 1.0
 # "ERROR: CRC Failed in encrypted file. Wrong password? : path"
 _BROKEN = re.compile(r"^ERROR: ((?:CRC Failed|Data Error|Unexpected end)[^:]*) : (.+)$", re.M)
 _TROUBLE = re.compile(r"^(?:ERROR|WARNING): (.+)$", re.M)
@@ -80,6 +92,84 @@ def _failure(result: RunResult, text: str, password: str | None) -> ArchiveError
     else:
         kind = ErrorKind.BAD_ARCHIVE
     return ArchiveError(kind, detail, result.exit_code)
+
+
+def _holds_more(folder: Path, limit: int) -> bool:
+    """Whether more than ``limit`` files and folders lie below ``folder``."""
+    seen = 0
+    waiting = [os.fspath(folder)]
+    while waiting:
+        try:
+            with os.scandir(waiting.pop()) as found:
+                for item in found:
+                    seen += 1
+                    if seen > limit:
+                        return True
+                    if item.is_dir(follow_symlinks=False):
+                        waiting.append(item.path)
+        except OSError:  # gone meanwhile, or the stored mode forbids reading
+            continue
+    return False
+
+
+@contextmanager
+def _limited(
+    stage: Path, space: Callable[[Path], int], caller: JobControl
+) -> Iterator[tuple[JobControl, Callable[[], None]]]:
+    """7z has no limit of its own, so what it writes is watched.
+
+    Yields the control to run it with, which follows the caller's and also stops 7z at
+    a limit, and a check to call afterwards. That check raises ``LIMIT``; the caller's
+    own cancel event is left alone. Bytes are measured as the drop in free space since
+    the start, so others writing to the same disk count too.
+    """
+    start = space(stage)
+    limit = unpack_limit(start)
+    control = JobControl()
+    done = threading.Event()
+    reached: list[str] = []
+
+    def measure(count: bool) -> None:
+        if start - space(stage) > limit:
+            reached.append("the archive unpacks to more than the free space")
+        elif count and _holds_more(stage, UNPACK_ENTRIES):
+            reached.append("the archive holds more files than can be extracted here")
+
+    def follow() -> None:
+        if caller.cancel.is_set() or reached:
+            control.stop()
+        elif caller.paused:
+            control.pause()
+        else:
+            control.resume()
+
+    def watch() -> None:
+        due = time.monotonic() + _COUNT
+        while not done.wait(_WATCH):
+            began = time.monotonic()
+            count = began >= due
+            with suppress(OSError):  # the thread has to live: it forwards a cancel
+                measure(count)
+            if count:  # a count of very many files takes a while: do it less often
+                now = time.monotonic()
+                due = now + max(_COUNT, 10 * (now - began))
+            follow()
+
+    def check() -> None:
+        # A fast 7z is done before the watcher has looked.
+        if not reached and not caller.cancel.is_set():
+            measure(True)
+        if reached and not caller.cancel.is_set():
+            raise ArchiveError(ErrorKind.LIMIT, reached[0])
+
+    follow()
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        yield control, check
+    finally:
+        done.set()
+        watcher.join()
 
 
 def _local_ns(text: str) -> int | None:
@@ -134,8 +224,11 @@ def parse(text: str) -> tuple[dict[str, str], list[ArchiveEntry]]:
 
 
 class SevenZipBackend(NoRecovery):
-    def __init__(self, program: str | None = None) -> None:
+    def __init__(
+        self, program: str | None = None, space: Callable[[Path], int] = free_space
+    ) -> None:
         self._program = program
+        self._free_space = space
 
     @property
     def program(self) -> str:
@@ -305,15 +398,17 @@ class SevenZipBackend(NoRecovery):
         password = options.password
         arguments = ["x", "-y", "-spd", "-sccUTF-8", "-bsp1"]
         with staging(options) as (stage, destination):
-            result, text = self._run(
-                [*arguments, "--", str(path), *_wanted(options.entries)],
-                password,
-                read,
-                [str(stage)],
-                stage,
-                progress,
-                control,
-            )
+            with _limited(stage, self._free_space, control) as (watched, check):
+                result, text = self._run(
+                    [*arguments, "--", str(path), *_wanted(options.entries)],
+                    password,
+                    read,
+                    [str(stage)],
+                    stage,
+                    progress,
+                    watched,
+                )
+                check()
             outcome = self._outcome(result, text, password)
             if not options.keep_broken:
                 for _, name in _BROKEN.findall(text):
