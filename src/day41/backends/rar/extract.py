@@ -117,7 +117,7 @@ def _volumes(archive: Path) -> list[Path]:
     """The archive, or all volumes from the first one. Empty if this is a later one."""
     found = re.fullmatch(r"(.+\.part)(\d+)(\.rar)", archive.name, re.IGNORECASE)
     if found is None:
-        return [archive]
+        return [archive, *_old_style_volumes(archive)]
     if int(found[2]) != 1:
         return []
     volumes: list[Path] = []
@@ -127,3 +127,31 @@ def _volumes(archive: Path) -> list[Path]:
             break
         volumes.append(path)
     return volumes
+
+
+def _old_style_volumes(archive: Path) -> list[Path]:
+    """``name.r00``, ``name.r01``, … beside ``name.rar``, if that is a volume that
+    uses these names. Else they are left from something else. The stem must match
+    exactly: another spelling is another file."""
+    if archive.suffix.lower() != ".rar" or not _is_rar4_volume(archive):
+        return []
+    pattern = re.compile(re.escape(archive.stem) + r"\.(?i:r\d\d)")
+    return sorted(
+        path for path in archive.parent.iterdir() if pattern.fullmatch(path.name) and path.is_file()
+    )
+
+
+def _is_rar4_volume(archive: Path) -> bool:
+    """Only the format before RAR5 names volumes ``.rNN``."""
+    try:
+        with archive.open("rb") as stream:
+            head = stream.read(14)
+    except OSError:
+        return False
+    # The signature, then the main header: CRC (2), type (1), flags (2), size (2).
+    return (
+        len(head) == 14
+        and head.startswith(b"Rar!\x1a\x07\x00")
+        and head[9] == 0x73
+        and bool(int.from_bytes(head[10:12], "little") & 0x0001)  # MHD_VOLUME
+    )
