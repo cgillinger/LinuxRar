@@ -22,7 +22,8 @@ def old_zip(path: Path, raw: bytes) -> Path:
     anything but ASCII, so it writes a placeholder that is then replaced."""
     mark = "#" * len(raw)
     with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr(mark, TEXT)
+        # A fixed time: the packed DOS time could otherwise spell out "#" bytes.
+        archive.writestr(zipfile.ZipInfo(mark, (2020, 1, 1, 0, 0, 0)), TEXT)
     data = path.read_bytes()
     assert data.count(mark.encode()) == 2  # the local header and the directory
     path.write_bytes(data.replace(mark.encode(), raw))
