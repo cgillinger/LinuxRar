@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QTextDocument
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QDialog, QWidget
 
 from day41.backends.libarchive.backend import LibarchiveBackend
 from day41.ui import help as help_topics
@@ -49,8 +49,10 @@ def test_f1_opens_one_window_and_links_work(qtbot, monkeypatch) -> None:  # type
     parent.activateWindow()
     qtbot.waitUntil(parent.isActiveWindow)
     qtbot.keyClick(parent, Qt.Key.Key_F1)
-    window = parent.findChild(help_topics.HelpWindow)
-    assert window is not None and window.isVisible() and not window.isModal()
+    assert parent in help_topics._windows
+    window = help_topics.show(parent)
+    assert window.isVisible() and not window.isModal()
+    assert not window.testAttribute(Qt.WidgetAttribute.WA_QuitOnClose)
     assert window.language == "en" and window.topic == "getting-started"
 
     opened: list[str] = []
@@ -71,7 +73,19 @@ def test_the_main_window_has_it_first_in_help(qtbot) -> None:  # type: ignore[no
     first = menu.actions()[0]
     assert first.shortcut().toString() == "F1"
     first.trigger()
-    assert window.findChild(help_topics.HelpWindow).isVisible()
+    shown = help_topics.show(window)
+    assert shown.isVisible()
+
+    # Usable while a window-modal dialog, like Add or Extract, is open.
+    window.show()
+    dialog = QDialog(window)
+    dialog.open()
+    row = shown.topics.visualItemRect(shown.topics.item(3)).center()
+    at = shown.topics.viewport().mapTo(shown, row)
+    qtbot.mouseClick(shown.windowHandle(), Qt.MouseButton.LeftButton, pos=at)
+    assert shown.topic == help_topics.TOPICS[3]
+    dialog.close()
+    shown.close()
 
 
 def test_swedish_pages_with_english_where_one_is_missing(qapp, qtbot) -> None:  # type: ignore[no-untyped-def]

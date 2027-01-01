@@ -71,7 +71,7 @@ Next round:
 - [ ] Settings: General, Compression, Paths, File list and Viewer have the choices that matter so far; Security and Integration are not done
 - [ ] Choose and order toolbar buttons, themes, export and import settings
 - [x] Name encoding for old archives (ZIP tested; RAR4 not verified)
-- [x] Help topics, F1 (written by us, not WinRAR's help)
+- [x] Help topics, F1 (written by us, not WinRAR's help; tested offscreen, not tried by hand)
 - [ ] Error log
 
 ## Stage 6: desktop integration

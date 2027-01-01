@@ -8,7 +8,7 @@ Day 41 varnar om ett lösenord verkar lätt att gissa. **Skapa ett lösenord som
 
 ## Öppna ett krypterat arkiv
 
-Är namnen krypterade får du ange lösenordet när du öppnar arkivet. Annars ser du listan, krypterade filer markeras med `*`, och lösenordet efterfrågas när du packar upp, testar eller visar dem. Ett fel lösenord rapporteras och du kan försöka igen.
+Är namnen krypterade får du ange lösenordet när du öppnar arkivet. Annars ser du listan, krypterade filer markeras med `*`, och lösenordet efterfrågas när du packar upp, testar eller visar dem. Ett fel lösenord rapporteras och du kan försöka igen. Lösenordet hålls i minnet så länge det arkivet är öppet.
 
 ## Ingenting sparas
 

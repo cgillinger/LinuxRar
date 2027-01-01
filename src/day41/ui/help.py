@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from importlib import resources
 from importlib.resources.abc import Traversable
+from weakref import WeakKeyDictionary
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
@@ -32,6 +33,7 @@ TOPICS = (
     "trouble",
 )
 _TITLE = "Day 41 help"
+_windows: WeakKeyDictionary[QWidget, HelpWindow] = WeakKeyDictionary()
 
 
 def help_folder() -> Traversable:
@@ -51,8 +53,12 @@ def topic_title(text: str) -> str:
 
 
 class HelpWindow(QMainWindow):
-    def __init__(self, parent: QWidget) -> None:
-        super().__init__(parent)
+    def __init__(self) -> None:
+        # No parent: a dialog that is modal to the main window would block a child of it,
+        # and the help should be readable beside the Add and Extract windows.
+        super().__init__()
+        # Closing the main window still ends the application.
+        self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
         title = self.tr("Day 41 help")
         self.setWindowTitle(title)
         # Follow the translator that is installed, not the setting: a changed
@@ -101,7 +107,9 @@ class HelpWindow(QMainWindow):
 
 def show(parent: QWidget, topic: str | None = None) -> HelpWindow:
     """The one help window of ``parent``, at ``topic`` if one is given."""
-    window = parent.findChild(HelpWindow) or HelpWindow(parent)
+    window = _windows.get(parent)
+    if window is None:
+        window = _windows[parent] = HelpWindow()
     if topic is not None:
         window.show_topic(topic)
     window.showNormal()

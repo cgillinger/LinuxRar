@@ -18,7 +18,7 @@ Day 41 läser in listan på nytt och statusraden visar hur namnen läses. Prova 
 
 - Valet gäller så länge arkivet är öppet och används när du packar upp det. Det sparas inte.
 - Medan en tabell är vald kan du inte ta bort, byta namn eller kommentera. Gå tillbaka till ”Som lagrat” först.
-- Nyare RAR-arkiv, 7z och ARJ lagrar namnen som Unicode. Valet gör ingenting för dem.
+- RAR5-arkiv (det nuvarande RAR-formatet), 7z och ARJ bryr sig inte om valet.
 - Kan namnen inte läsas med vald tabell misslyckas inläsningen, och den tidigare listan står kvar.
 - Sök, Testa och Reparera använder namnen som de är lagrade.
 - Stödet för gamla RAR4 är begränsat: volymuppsättningar kan inte läsas så här.

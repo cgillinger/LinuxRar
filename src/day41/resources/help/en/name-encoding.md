@@ -18,7 +18,7 @@ Day 41 lists the archive again and the status bar says how the names are read. T
 
 - The choice lasts while the archive is open and is used when you extract it. It is not saved.
 - While a code page is chosen you cannot delete, rename or comment. Go back to "As stored" first.
-- Newer RAR archives, 7z and ARJ store Unicode names. The choice does nothing for them.
+- RAR5 archives (the current RAR format), 7z and ARJ ignore the choice.
 - Names that cannot be read in the chosen code page make the listing fail, and the previous list stays.
 - Find, Test and Repair use the names as stored.
 - Old RAR4 support is limited: volume sets cannot be read this way.

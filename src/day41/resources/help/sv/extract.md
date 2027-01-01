@@ -15,7 +15,7 @@ Fliken Avancerat anger hur sökvägar används, vilka filegenskaper som återst�
 
 ## Ta bort arkivet efteråt
 
-På fliken Avancerat kan du behålla arkivet, bli tillfrågad, flytta det till papperskorgen eller ta bort det permanent. Det gäller bara när hela arkivet packas upp, och inget tas bort om något gick fel. Alla volymer i en uppsättning följer med.
+På fliken Avancerat kan du behålla arkivet, bli tillfrågad, flytta det till papperskorgen eller ta bort det permanent. Väljer du att bli tillfrågad kommer frågan när allt har packats upp: Ta bort flyttar arkivet till papperskorgen, Behåll låter det ligga. Det gäller bara när hela arkivet packas upp, och inget tas bort om något gick fel. Alla volymer i en uppsättning följer med.
 
 ## Diskutrymme
 

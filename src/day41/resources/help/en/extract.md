@@ -15,7 +15,7 @@ The Advanced tab sets how paths are used, which file properties are restored, an
 
 ## Deleting the archive afterwards
 
-On the Advanced tab you can keep the archive, be asked, move it to the trash, or delete it permanently. This applies only when the whole archive is extracted, and nothing is deleted if there were problems. All volumes of a set go together.
+On the Advanced tab you can keep the archive, be asked, move it to the trash, or delete it permanently. If you choose to be asked, the question comes after everything is extracted: Delete moves the archive to the trash, Keep leaves it. This applies only when the whole archive is extracted, and nothing is deleted if there were problems. All volumes of a set go together.
 
 ## Disk space
 

@@ -8,7 +8,7 @@ Day 41 warns if a password looks easy to guess. **Make a memorable password** dr
 
 ## Opening an encrypted archive
 
-If the names are encrypted, you are asked for the password when you open the archive. Otherwise you see the list, encrypted files are marked with `*`, and the password is asked for when you extract, test or view them. A wrong password is reported and you can try again.
+If the names are encrypted, you are asked for the password when you open the archive. Otherwise you see the list, encrypted files are marked with `*`, and the password is asked for when you extract, test or view them. A wrong password is reported and you can try again. The password is kept in memory while that archive is open.
 
 ## Nothing is saved
 
