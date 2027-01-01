@@ -470,3 +470,23 @@ def test_copying_then_unknown_then_percent(qtbot, window, backend) -> None:  # t
     assert shown.total_bar.maximum() == 0
     backend.go.set()
     done(qtbot, window)
+
+
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [
+        (ErrorKind.ENGINE_MISSING, "once RAR is installed"),
+        (ErrorKind.USAGE, "did not accept"),
+        (ErrorKind.OPEN, "could not be read"),
+        (ErrorKind.WRITE, "could not be saved"),
+    ],
+)
+def test_key_not_imported_says_why(qtbot, window, licence, tmp_path, kind, said) -> None:  # type: ignore[no-untyped-def]
+    def refuse(source: Path) -> LicenseState:
+        raise ArchiveError(kind, "detail")
+
+    licence.import_key = refuse
+    window.import_key(tmp_path / "rarreg.key")
+    qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
+    assert said in window.message.text()
+    window.message.accept()

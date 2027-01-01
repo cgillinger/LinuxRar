@@ -18,6 +18,7 @@
 - “Get RAR…” in the Help menu, for as long as RAR is missing.
 - The notice about a missing RAR now says how to get it from within Day 41 instead of asking for files to be copied by hand.
 - RAR installed from Day 41 while only `unrar` was present now works at once, without a restart.
+- A key that cannot be imported now says why, for example that RAR has to be installed first.
 
 ## 0.5.0 – 2027-01-01
 

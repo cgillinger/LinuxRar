@@ -1954,14 +1954,23 @@ class MainWindow(QMainWindow):
                     self.tr("Registered to {owner}").format(owner=escape_text(state.owner)),
                 )
                 return
+            text = self.tr("The engine did not accept this key. Nothing was changed.")
             details = ""
             if isinstance(state, ArchiveError):
                 details = escape_text(state.detail[:500])
-            self._tell(
-                self.tr("Key not imported"),
-                self.tr("The engine did not accept this key. Nothing was changed."),
-                details,
-            )
+                if state.kind is ErrorKind.ENGINE_MISSING:
+                    text, details = (
+                        self.tr(
+                            "A key can only be imported once RAR is installed. Get RAR first, "
+                            "then import the key."
+                        ),
+                        "",
+                    )
+                elif state.kind is ErrorKind.OPEN:
+                    text = self.tr("The key file could not be read. Nothing was changed.")
+                elif state.kind is ErrorKind.WRITE:
+                    text = self.tr("The key could not be saved. Nothing was changed.")
+            self._tell(self.tr("Key not imported"), text, details)
 
         self.background.run(lambda: service.import_key(source), done)
 
