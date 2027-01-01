@@ -3,41 +3,116 @@
 The product goal is full WinRAR parity. The complete checklist, item by item, is
 `docs/research/winrar-parity.md`; tick it only when something works for real.
 
-1. Foundation and measurement (done)
-2. Daily use: open, extract, create, test, license (done)
-3. Recovery: repair, recovery records, recovery volumes (done)
-4. Archive editing and the full Add and Extract dialogs (done; profiles, clipboard, drag out and job queue are next)
-5. Tools, view and settings (Find and Settings done, ADR 0012)
-6. Desktop integration, Swedish, RPM
-7. Other formats: ZIP, 7z, TAR variants, ISO (done, ADR 0011)
+## Who it is for
 
-Password help
+People who bought a WinRAR license and moved to Linux (product owner, 2027-01-01).
+Anyone may use the app, but the typical user comes from Windows, knows WinRAR's
+window, words and shortcuts, and may not know Linux conventions. KDE and GNOME
+users are both wanted. Every choice below is measured against that user.
+
+## Done
+
+Item by item in the checklist. In short: stages 1, 2 and 7; stage 3 except volume-by-
+volume repair and old `.r00` names; stage 4 except the items in pass B below; Find and
+Settings from stage 5 (ADR 0012); notifications, Swedish and the RPM from stage 6.
+The Dolphin menu is proven for Add and Test only.
+
+## Plan (2027-01-01)
+
+Drawn up by the architect, reviewed by Astra (`docs/research/astra-review-2027-01-01.md`),
+decided by the owner. Order follows what the target user meets first: getting the
+app and the engine in, then the desktop, then daily work, then the rest.
+
+One branch per pass, merged when `ruff check`, `ruff format --check`, `mypy` and
+`pytest` with the real engine are green (skips reported), then a beta. Each pass ends
+with the owner's manual protocol: fresh install, upgrade, English and Swedish,
+keyboard only, KDE and GNOME. An item is ticked in the checklist only after that.
+
+A. Getting in (3 h + owner's test): first run proven end to end on clean Fedora KDE and
+   GNOME: download of the right RARLAB package, cancelled download, wrong file, the
+   engine installed, `rarreg.key` imported, invalid key, offline start. Signed RPM and
+   a COPR so `dnf` updates. File associations and menu entry proven by hand.
+B. Desktop (4 h): the six menu commands proven in Dolphin and the same menu in
+   Nautilus; one menu for mixed selections (archives with other files) in a fixed
+   order; the archive's name in the labels only if a KIO plugin also solves that;
+   sleep inhibit on GNOME (`org.gnome.SessionManager`); dragging out of an archive
+   investigated on Wayland in both desktops, and if it cannot be made reliable,
+   documented and Copy/Paste made easy to find.
+C. Daily work, loose ends (4 h): an unpack-size limit for non-RAR formats (expanded
+   bytes, file count, temporary space) covering Extract, View, Copy and Find; name
+   encoding for old Windows archives with a preview of decoded names and collision
+   check; multipart usability: open a middle volume, find the first, name the missing
+   one, old numbering; repair volumes one by one; update mode "ask before overwrite"
+   for Add, kept apart from Extract's overwrite policy; filter by age (`-tn`/`-to`),
+   time precision (`-ts`), archive time (`-tk`/`-tl`); comment without opening the
+   archive; ask afterwards whether to delete the extracted archive, never after a
+   partial, skipped, failed or cancelled extraction; Shift+Del on disk with
+   confirmation. "Long-range search": find out what WinRAR means before building.
+D. The window (4 h): folder tree Ctrl+T, flat view Ctrl+H, list view, comment pane,
+   column choice, address list F4 (ADR 0003), disk list Ctrl+D, root Ctrl+\, select
+   and deselect by mask and invert (numpad + - *), favorites Ctrl+1..0 and archive
+   history (clearable, never passwords), a shortcut for the archive filter other than
+   F3. Toolbar order from ADR 0003 stays the resettable default.
+E. Settings and security (3 h): tabs Security and Integration; session password
+   Ctrl+P with key icon: lives until the window closes or the user clears it, shown
+   as active, used by queued jobs of the same archive only, never saved; error log
+   without passwords or key material; help topics written by us.
+F. Tools (5 h): Wizard for creating and extracting; Info for files and folders;
+   plain-text Report, then HTML with escaped names; Convert archives; SFX to and from
+   with the Linux console module, the target platform labelled, never run to inspect;
+   "Scan for viruses" runs `clamscan` when installed, with the states clean,
+   infected, not available, old signatures, limit reached, failed; encrypted contents
+   are never reported clean; nothing is deleted automatically. Last: compression
+   estimate, Benchmark, Print.
+G. Formats (4 h): volumes for ZIP and 7z; real samples of CAB, LZH and DEB; faster
+   text search in many small `.gz` files. Own pass after that: change 7z (`d`, `rn`,
+   `u`) and TAR (rewrite), each with preservation tests and swap-in-place.
+H. Last (2 h): choose and order toolbar buttons, export and import of settings
+   (without passwords or keys), themes; README and checklist updated; ADRs marked
+   "tried by the owner" only after the owner's test.
+
+Decided 2027-01-01 (owner, on the architect's recommendation):
+- "Allow absolute links" on extract is not built: a deliberate restriction, not a
+  Linux limit. It would undo the sandbox (ADR 0010) and the never-`-ola` rule
+  (ADR 0002). Skipped links are named in the extraction result.
+- No passwords in the desktop keyring for now; the session password only.
+- SFX: the Linux console module only; no Windows modules.
+- GNOME and Nautilus are in scope.
+- A switch that rar for Linux lacks is an engine limit for that version, listed as
+  such, not as "cannot exist on Linux".
+
+## Password help
 - The words are English. No Swedish word list with a clear free license has been found.
 
-Small findings
+## Small findings
 - `test_copy_from_archive_extracts_first` timed out once in about 290 runs, and could not
   be provoked again. Cause unknown; look here if copying ever does nothing.
 - ZIP, 7z and TAR files get both Add and Extract in Dolphin, in no fixed order.
 - No Day 41 menu in Dolphin when RAR archives and other files are selected together.
   Offering Add for archives too would solve it, but KIO does not sort menu files, so
-  Add could end up above Extract. Needs one menu file for both, or a KIO plugin.
+  Add could end up above Extract. Needs one menu file for both, or a KIO plugin (pass B).
+- Deleting an old-style volume set after extraction judges by the RAR4 header; tested
+  against a hand-built header only, since rar 7.30 cannot write RAR4.
+- The warning about an old `rar` checks `rar` only; an old `unrar` beside a current
+  `rar` gets no warning.
 
-Other formats
-- Not possible yet: volumes for ZIP and 7z, changing 7z and TAR, ACE.
+## Other formats
+- Not possible yet: volumes for ZIP and 7z, changing 7z and TAR, ACE (pass G).
 - Tags and extended attributes in TAR archives are neither stored nor restored.
 - CAB, LZH and DEB are only covered by libarchive's own support; no real sample has been tried.
-- Nothing limits how much ZIP, 7z and TAR archives may unpack to, except the disk.
+- Nothing limits how much ZIP, 7z and TAR archives may unpack to, except the disk (pass C).
 
-Desktop
-- Sleep is only held back where `org.freedesktop.PowerManagement` exists, as in KDE Plasma. GNOME needs its own call.
+## Desktop
+- Sleep is only held back where `org.freedesktop.PowerManagement` exists, as in KDE Plasma. GNOME needs its own call (pass B).
 
-Find
-- Searching text in thousands of small packed files is slow: one or two programs are started for each.
-- The filter field for the open archive has no shortcut since F3 opens Find.
+## Find
+- Searching text in thousands of small packed files is slow: one or two programs are started for each (pass G).
+- The filter field for the open archive has no shortcut since F3 opens Find (pass D).
 
-File systems
+## File systems
 - NFS, SMB and sshfs are not tested.
+- Pasting a folder onto a file system without `RENAME_NOREPLACE` and hard links (rclone) fails cleanly: the rename fallback cannot move a directory.
 
-Open questions
-- Extracting into a folder the user has replaced with a link; today it is left alone and reported
-- Dragging files from Day 41 to another program has not been tried by hand
+## Open questions
+- Extracting into a folder the user has replaced with a link; today it is left alone and reported.
+- Dragging files from Day 41 to another program has not been tried by hand.

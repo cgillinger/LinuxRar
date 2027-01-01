@@ -45,8 +45,8 @@ Next round:
 - [ ] Copy and paste through the clipboard and copy full names: done. Dragging out of an archive: not done, Qt gives no reliable way to extract on the drop (files on disk can be dragged)
 - [x] Dropping files on an open archive adds them (tried by hand in KDE Plasma with 0.2.1)
 - [x] Job queue: further jobs wait, never run in parallel. When done: nothing, sound, notification, sleep, shut down
-- [ ] Update mode "ask before overwrite"; allow absolute links, with a warning
-- [ ] Filter by age; time precision; archive time; long-range search; open shared files
+- [ ] Update mode "ask before overwrite"
+- [ ] Filter by age; time precision; archive time; long-range search
 - [ ] Print; delete permanently on disk (Shift+Del); comment without opening the archive
 - [ ] Ask afterwards whether to delete an extracted archive
 
@@ -59,7 +59,7 @@ Next round:
 - [ ] Convert to SFX and remove SFX (the Linux module)
 - [ ] Favorites with Ctrl+1 to Ctrl+0, archive history
 - [ ] Folder tree (Ctrl+T), flat view (Ctrl+H), comment pane, list view, column choice
-- [ ] Disk list (F4, Ctrl+D), root (Ctrl+\), select by mask, invert
+- [ ] Address list (F4), disk list (Ctrl+D), root (Ctrl+\), select by mask, invert
 - [ ] Default password (Ctrl+P) and key icon; saved passwords in the desktop's keyring
 - [ ] Settings: General, Compression, Paths, File list and Viewer have the choices that matter so far; Security and Integration are not done
 - [ ] Choose and order toolbar buttons, themes, export and import settings
@@ -87,6 +87,13 @@ Next round:
 ## Better than WinRAR on Linux
 - [x] Keep tags, comments, access lists and holes in sparse files (ADR 0007)
 - [x] Report skipped pipes, sockets and devices instead of dropping them silently
+
+## Not built on purpose (owner, 2027-01-01)
+- "Allow absolute paths in symbolic links" on extract: it would undo the sandbox
+  (ADR 0010) and the never-`-ola` rule (ADR 0002). A restriction, not a Linux limit.
+- "Open shared files" (`-dh`): Linux has no mandatory sharing locks, so it does nothing.
+- Saved passwords in the desktop keyring: not now; a session password (Ctrl+P) instead.
+- Windows SFX modules: only the Linux console module, see below.
 
 ## Cannot exist on Linux
 - NTFS streams, NTFS security data, the "Compressed" and "Archive" attributes.
