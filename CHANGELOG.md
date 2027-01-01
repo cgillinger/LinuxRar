@@ -6,6 +6,10 @@
 
 - Favorites menu: add the folder or archive shown (Ctrl+F), organise the list, and open the first ten with Ctrl+1 to Ctrl+0.
 - The File menu lists the last ten archives that were opened, with “Clear history”.
+- Options → Folder tree (Ctrl+T) shows the folders of the disk or of the open archive to the left of the list.
+- File → Disk list (Ctrl+D) goes to the home folder, `/` or a mounted volume.
+- File → Go to root (Ctrl+\\) goes to `/`, or to the root of the open archive.
+- F4 opens a list of the last 20 folders and archives visited.
 
 ### Changed
 

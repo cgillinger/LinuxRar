@@ -502,5 +502,9 @@
   "Re&move": "&Ta bort",
   "{name} is in the favorites.": "{name} finns bland favoriterna.",
   "Favorites": "Favoriter",
-  "The favorites could not be saved.": "Favoriterna kunde inte sparas."
+  "The favorites could not be saved.": "Favoriterna kunde inte sparas.",
+  "Folder &tree": "Mapp&träd",
+  "&Disk list": "&Enhetslista",
+  "Go to &root": "Gå till &roten",
+  "Address list": "Adresslista"
 }

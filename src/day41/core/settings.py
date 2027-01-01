@@ -19,23 +19,37 @@ CHOICES = {
     "format": tuple(f.name for f in CREATABLE),
 }
 NUMBERS = {"level": (0, 5)}
-BOOLS = ("show_hidden", "exact_sizes")
+BOOLS = ("show_hidden", "exact_sizes", "folder_tree")
 FOLDERS = ("add_folder", "extract_folder")  # "": beside the files or the archive
+ADDRESSES = 20  # visited folders and archives kept for the address list
+ADDRESS_LENGTH = 1024  # longer ones are not kept, so the file stays within its limit
 
-Values = dict[str, "bool | int | str"]
+Values = dict[str, "bool | int | str | list[str]"]
 DEFAULTS: Values = {
     "language": "system",
     "viewer": "auto",
     "format": "",  # the first that can be created
     "level": 3,
     "show_hidden": False,
+    "folder_tree": False,
+    "addresses": [],
     "exact_sizes": False,
     "add_folder": "",
     "extract_folder": "",
 }
 
 
+def _path(value: object, length: int) -> bool:
+    if not isinstance(value, str):
+        return False
+    return value.startswith("/") and "\0" not in value and len(value) <= length
+
+
 def _sound(key: str, value: object) -> bool:
+    if key == "addresses":
+        if not isinstance(value, list) or len(value) > ADDRESSES:
+            return False
+        return all(_path(item, ADDRESS_LENGTH) for item in value)
     if key in BOOLS:
         return type(value) is bool
     if key in NUMBERS:
@@ -44,9 +58,7 @@ def _sound(key: str, value: object) -> bool:
     if not isinstance(value, str):
         return False
     if key in FOLDERS:
-        return value == "" or (
-            value.startswith("/") and "\0" not in value and len(value) <= _PATH_LIMIT
-        )
+        return value == "" or _path(value, _PATH_LIMIT)
     return value in CHOICES.get(key, ()) or (key == "format" and value == "")
 
 
