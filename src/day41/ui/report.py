@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QTextDocument
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
@@ -21,8 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from day41.core import report
-from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
-from day41.core.tree import Folder, Node
+from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.ui.dialogs import _plain
 from day41.ui.entry_model import PACKED, SIZE, escape_text
 from day41.ui.messages import PASSWORD_KINDS
@@ -32,19 +31,6 @@ if TYPE_CHECKING:
     from day41.ui.main_window import MainWindow
 
 
-def selected_entries(nodes: Sequence[object]) -> list[ArchiveEntry]:
-    """The stored entries of these rows; a folder brings everything below it."""
-    found: dict[int, ArchiveEntry] = {}
-    stack = [n for n in reversed(nodes) if isinstance(n, Node)]
-    while stack:
-        node = stack.pop()
-        if node.entry is not None:
-            found[id(node.entry)] = node.entry
-        if isinstance(node, Folder):
-            stack.extend(reversed(node.children))
-    return list(found.values())
-
-
 class ReportDialog(QDialog):
     def __init__(self, window: MainWindow, archives: list[Path]) -> None:
         super().__init__(window)
@@ -52,7 +38,7 @@ class ReportDialog(QDialog):
         self.archives = archives  # on disk; empty when the open archive is meant
         self.listing: ArchiveListing | None = window.listing if window.in_archive else None
         self.archive = window.archive
-        self.selected = selected_entries(window._selected()) if window.in_archive else []
+        self.selected = report.selected_entries(window._selected()) if window.in_archive else []
         self.viewer: ViewerDialog | None = None
         self.file_dialog: QFileDialog | None = None
         self._cancel = threading.Event()
@@ -259,5 +245,13 @@ def print_list(window: MainWindow) -> None:
     document.setHtml(report.render_html(title, [list_table(window)]))
     printer = QPrinter(QPrinter.PrinterMode.HighResolution)
     dialog = QPrintDialog(printer, window)
-    if dialog.exec() == QDialog.DialogCode.Accepted:
-        document.print_(printer)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+
+    def finished(result: int) -> None:  # keeps the document and the printer alive
+        if result == QDialog.DialogCode.Accepted:
+            document.print_(printer)
+
+    dialog.finished.connect(finished)
+    # QPrintDialog.open() wants a receiver; this is what QDialog.open() does.
+    dialog.setWindowModality(Qt.WindowModality.WindowModal)
+    dialog.show()

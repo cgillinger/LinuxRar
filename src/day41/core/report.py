@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from day41.core.models import ArchiveEntry
 from day41.core.text import escape_text
+from day41.core.tree import Folder, Node
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +65,19 @@ class Table:
     title: str = ""
     notes: Sequence[str] = ()
     totals: str = ""
+
+
+def selected_entries(nodes: Sequence[object]) -> list[ArchiveEntry]:
+    """The stored entries of these rows; a folder brings everything below it."""
+    found: dict[int, ArchiveEntry] = {}
+    stack = [n for n in reversed(nodes) if isinstance(n, Node)]
+    while stack:
+        node = stack.pop()
+        if node.entry is not None:
+            found[id(node.entry)] = node.entry
+        if isinstance(node, Folder):
+            stack.extend(reversed(node.children))
+    return list(found.values())
 
 
 def format_date(mtime_ns: int | None) -> str:

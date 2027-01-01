@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 
 from day41.core import report
 from day41.core.models import ArchiveEntry
+from day41.core.tree import ArchiveTree
 
 HOSTILE = 'a<script>alert("x")</script>\u202etxt\n.exe'
 ENTRIES = [
@@ -38,6 +39,7 @@ def test_only_what_was_chosen() -> None:
 def test_hostile_names_are_escaped_in_both_formats() -> None:
     parts = made([ArchiveEntry(HOSTILE, attributes="<b>\x1b")], path="/<i>\udcff.rar")
     text = report.render_text("Report", parts)
+    text.encode("utf-8")
     assert "\u202e" not in text and "\\u202etxt\\u000a.exe" in text and "\x1b" not in text
     page = report.render_html('<script>"t"', parts)
     page.encode("utf-8")
@@ -67,3 +69,21 @@ def test_an_empty_listing_and_one_that_failed() -> None:
 
 def test_a_time_out_of_range_is_not_an_error() -> None:
     assert report.format_date(10**30) == "?" and report.format_date(None) == ""
+
+
+def test_selected_only_brings_what_is_below_a_folder_once() -> None:
+    entries = [
+        ArchiveEntry("unstored/a"),
+        ArchiveEntry("stored", is_dir=True),
+        ArchiveEntry("stored/b"),
+        ArchiveEntry("storedx"),
+    ]
+    tree = ArchiveTree(entries)
+    nodes = {node.path: node for node in tree.walk()}
+
+    def chosen(*paths: str) -> list[str]:
+        return [e.path for e in report.selected_entries([nodes[p] for p in paths])]
+
+    assert chosen("unstored") == ["unstored/a"]
+    assert chosen("stored") == ["stored", "stored/b"]
+    assert chosen("stored/b", "stored") == ["stored/b", "stored"]

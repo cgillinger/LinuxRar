@@ -107,15 +107,16 @@ def test_print_builds_a_document_of_the_list(  # type: ignore[no-untyped-def]
     asked: list[QPrinter] = []
     documents = []
 
-    class Dialog:
-        def __init__(self, printer: QPrinter, parent: object) -> None:
+    class Dialog(QDialog):
+        def __init__(self, printer: QPrinter, parent: MainWindow) -> None:
+            super().__init__(parent)
             # Never the real default printer.
             printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
             printer.setOutputFileName(str(pdf))
             asked.append(printer)
 
-        def exec(self) -> QDialog.DialogCode:
-            return QDialog.DialogCode.Accepted
+        def show(self) -> None:
+            self.accept()
 
     class Document(report.QTextDocument):
         def setHtml(self, html: str) -> None:
@@ -136,3 +137,26 @@ def test_print_builds_a_document_of_the_list(  # type: ignore[no-untyped-def]
     assert page.index(">Size<") < page.index(">Name<")
     # The archive really stores a folder named ".."; the row that goes up is not printed.
     assert page.count(">..<") == int(shown)
+
+
+def test_a_disk_folder_prints_only_the_columns_it_shows(window, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    documents: list[str] = []
+
+    class Dialog(QDialog):
+        def __init__(self, printer: QPrinter, parent: MainWindow) -> None:
+            super().__init__(parent)
+
+        def show(self) -> None:
+            self.reject()  # nothing is printed
+
+    class Document(report.QTextDocument):
+        def setHtml(self, html: str) -> None:
+            documents.append(html)
+
+    monkeypatch.setattr(report, "QPrintDialog", Dialog)
+    monkeypatch.setattr(report, "QTextDocument", Document)
+    window.view.clearSelection()
+    window.print_action.trigger()
+    (page,) = documents
+    assert ">a.rar<" in page and ">Name<" in page and ">..<" not in page
+    assert ">Packed<" not in page and ">Checksum<" not in page
