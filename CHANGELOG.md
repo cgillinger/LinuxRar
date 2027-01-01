@@ -9,6 +9,7 @@
 - Tools → Generate report (Alt+G) writes what an archive holds, or several selected archives, as plain text or HTML, to save or show.
 - File → Print (Ctrl+Alt+P) prints the file list with its columns: the selected rows, or all.
 - Tools → Wizard guides through unpacking, creating and adding, as in WinRAR.
+- Tools → Convert archives (Alt+Q) turns archives into RAR, ZIP, 7z or TAR; the original is kept unless you ask to move it to the trash.
 
 ## 0.10.0 – 2027-01-01
 

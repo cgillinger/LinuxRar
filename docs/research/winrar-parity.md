@@ -57,7 +57,8 @@ Next round:
 - [x] Wizard (tested offscreen; pages not compared with WinRAR's wording)
 - [x] Find files: masks, text and hex content, in folders and in archives, results window
 - [x] Info for files and folders, with an estimate of compression (estimate by zlib sample; not compared with WinRAR's figures)
-- [ ] Convert archives, Benchmark
+- [x] Convert archives (RAR/ZIP/7z/TAR; tested with rar 7.30)
+- [ ] Benchmark
 - [x] Generate report (HTML, text) (tested offscreen)
 - [x] Scan for viruses with an installed scanner (clamscan only; tested with a fake scanner and, if present, the real one on EICAR)
 - [ ] Convert to SFX and remove SFX (the Linux module)

@@ -653,5 +653,19 @@
   "Enter a password.": "Ange ett lösenord.",
   "Ready": "Klart att starta",
   "The files are encrypted with a password.": "Filerna krypteras med ett lösenord.",
-  "{name} was not found.": "{name} hittades inte."
+  "{name} was not found.": "{name} hittades inte.",
+  "Con&vert archives…": "Kon&vertera arkiv…",
+  "Convert archives": "Konvertera arkiv",
+  "Converting {name}": "Konverterar {name}",
+  "Archives to convert: {n}": "Arkiv att konvertera: {n}",
+  "Beside each source archive": "Bredvid varje källarkiv",
+  "Destination folder": "Målmapp",
+  "{name}: converted to {target} ({before} → {after})": "{name}: konverterat till {target} ({before} → {after})",
+  "The comment was dropped: the new format cannot hold one.": "Kommentaren följde inte med: det nya formatet kan inte lagra någon.",
+  "Linux tags and permission lists were dropped.": "Linux-taggar och behörighetslistor följde inte med.",
+  "The new archive is not encrypted.": "Det nya arkivet är inte krypterat.",
+  "Move original archives to the trash after conversion": "Flytta ursprungliga arkiv till papperskorgen efter konvertering",
+  "The original was moved to the trash.": "Originalet flyttades till papperskorgen.",
+  "The original was kept, because not everything was carried over.": "Originalet behölls, eftersom allt inte följde med.",
+  "The original was kept.": "Originalet behölls."
 }

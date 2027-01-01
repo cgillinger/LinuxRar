@@ -95,6 +95,7 @@ from day41.ui import help as help_topics
 from day41.ui import report as reports
 from day41.ui.add_dialog import AddDialog
 from day41.ui.clipboard import Clipboard, file_data
+from day41.ui.convert import Converter
 from day41.ui.dialogs import ExtractDialog, default_name
 from day41.ui.editing import Editing
 from day41.ui.engine_setup import EngineDialog, Installer
@@ -783,6 +784,13 @@ class MainWindow(QMainWindow):
             self.show_find,
             "F3",
         )
+        self.convert_action = add(
+            self.tr("Con&vert archives…"),
+            "document-save-as",
+            sp.SP_FileDialogNewFolder,
+            Converter(self).ask,
+            "Alt+Q",
+        )
         self.scan_action = add(
             self.tr("Scan archive for &viruses…"),
             "security-medium",
@@ -1064,6 +1072,7 @@ class MainWindow(QMainWindow):
                     self.wizard_action,
                     self.repair_action,
                     self.reconstruct_action,
+                    self.convert_action,
                     self.find_action,
                     self.info_action,
                     self.scan_action,
