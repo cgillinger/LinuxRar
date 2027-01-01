@@ -33,7 +33,7 @@ ls /usr/share/kio/servicemenus/$app.*.desktop >/dev/null 2>&1 && say "ok   dolph
 python3 -c "import day41; print('installed', day41.__file__, day41.__version__)" | tee -a "$sum"
 useradd -m tester
 install -d -o tester /home/tester/suite
-cp -r /in/src/tests /in/src/data /in/src/pyproject.toml /home/tester/suite/; chown -R tester /home/tester/suite
+cp -r /in/src/tests /in/src/data /in/src/packaging /in/src/pyproject.toml /home/tester/suite/; chown -R tester /home/tester/suite
 as_tester() { setpriv --reuid=tester --regid=tester --init-groups --reset-env env HOME=/home/tester QT_QPA_PLATFORM=offscreen PATH=/home/tester/.local/bin:/usr/bin:/bin "$@"; }
 name=pytest-qt; step as_tester python3 -m pip install -q --user pytest-qt
 name=rar-missing; step as_tester python3 -c "from day41.backends.rar.install import RarInstaller; assert RarInstaller().missing()"
