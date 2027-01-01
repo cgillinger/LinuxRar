@@ -18,6 +18,22 @@ Status: accepted by the product owner 2026-12-31.
   `7z`, which knows volumes by their name. The window asks what can be done with the format of the open archive.
 - ACE is left out: no free program that unpacks it was known to us.
 
+## What has been tried of CAB, LZH and DEB
+
+`tests/integration/test_format_samples.py`, with libarchive 3.8.7: list, extract, Find by
+name, the counts in Info, and names that try to leave the destination. 7-Zip 26.06 also
+accepts the ordinary samples.
+
+- **DEB**: samples written by hand and by GNU `ar` 2.46.1, not by `dpkg-deb`. It is listed
+  as `AR`, and shows its outer members: `debian-binary`, `control.tar.*`, `data.tar.*`.
+  Day 41 does not look inside the inner tars. WinRAR does not open DEB at all, and the
+  members can be extracted and opened.
+- **CAB**: hand-built, stored (no compression). No CAB writer was at hand. MSZIP, LZX and
+  Quantum data are not tried.
+- **LZH**: hand-built, `-lh0-` (stored), header level 0, shown as `LHA`. No LZH writer was
+  at hand. `-lh5-` and other compressed methods, header levels 1 and 2, and names in
+  Japanese or Western code pages are not tried.
+
 ## libarchive runs in a process of its own
 
 - `backends/libarchive/worker.py` is started with `python -I -S`. It gets one JSON

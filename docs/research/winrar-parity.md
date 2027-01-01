@@ -92,7 +92,9 @@ Next round:
 - [x] Create, update and extract ZIP
 - [x] Extract 7z, TAR, GZ, BZ2, XZ, ZST, ISO, ARJ, RPM (ISO and ARJ tried with small
       samples made for the tests)
-- [ ] CAB, LZH and DEB: read by libarchive, not tried with a real sample
+- [x] DEB: the three outer members, tried with samples made by GNU ar 2.46.1 and by hand
+- [ ] CAB and LZH: containers tried with hand-built stored samples only; compressed data
+      (MSZIP, LZX, Quantum, `-lh5-`) and files from a real writer are not tried (ADR 0011)
 - [ ] ACE: no free program known to unpack it
 
 ## Better than WinRAR on Linux
