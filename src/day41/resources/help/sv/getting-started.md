@@ -23,6 +23,6 @@ I ett arkiv gäller Packa upp till och Testa de markerade filerna, eller hela ar
 
 ## Mer
 
-I menyerna Fil, Kommandon och Verktyg finns resten. Under Verktyg finns Guiden, Reparera, Konvertera arkiv, Konvertera arkiv till SFX, Sök, Info, Sök igenom arkivet efter virus och Skapa rapport. Under Inställningar finns mappträdet, fillistan, dolda filer och Inställningar…, där du väljer språk och andra förval. Ett nytt språk gäller nästa gång Day 41 startar.
+I menyerna Fil, Kommandon och Verktyg finns resten. Under Verktyg finns Guiden, Reparera, Konvertera arkiv, Konvertera arkiv till SFX, Sök, Info, Sök igenom arkivet efter virus, Skapa rapport och Prestandatest. Under Inställningar finns mappträdet, fillistan, dolda filer och Inställningar…, där du väljer språk, tema, verktygsfältets knappar och andra förval. Ett nytt språk gäller nästa gång Day 41 startar. Arkiv → Exportera inställningar skriver dina inställningar, profiler och favoriter till en fil, aldrig lösenord eller nycklar, och Importera inställningar läser den på en annan dator.
 
 RAR-arkiv kräver RARLAB:s program, se [RAR och din licens](rar-engine.md). Tangenterna finns i [Kortkommandon](shortcuts.md).

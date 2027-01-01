@@ -13,7 +13,7 @@ import importlib
 import lzma
 import os
 import stat
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import IO, Any
 
 from day41.core.formats import stem
@@ -22,6 +22,9 @@ PACKED_LIMIT = 16 * 1024**2
 # Lower than any room there is to unpack into, and nothing is written to disk here.
 UNPACKED_LIMIT = 256 * 1024**2
 _CHUNK = 1024 * 1024
+# liblzma allocates the dictionary an .xz header asks for, up to gigabytes; LZMAFile
+# sets no limit, so .xz goes through a decompressor that does.
+XZ_MEMLIMIT = UNPACKED_LIMIT
 _MAGIC = {
     ".gz": b"\x1f\x8b",
     ".bz2": b"BZh",
@@ -67,13 +70,48 @@ def _is_archive(head: bytes) -> bool:
     return stated in (unsigned, unsigned - 256 * sum(byte > 127 for byte in rest))
 
 
+class _Limited:
+    """Reads through decompressors, which can carry a memory limit; a file object
+    cannot. Streams one after another are read as LZMAFile reads them; truncated
+    input is an error, so the worker handles it as it handles everything else."""
+
+    def __init__(self, stream: IO[bytes], make: Callable[[], Any]) -> None:
+        self._stream, self._make = stream, make
+        self._decompressor = make()
+
+    def read(self, size: int) -> bytes:
+        out = b""
+        while len(out) < size:
+            decompressor = self._decompressor
+            if decompressor.eof:
+                rest = decompressor.unused_data or self._stream.read(_CHUNK)
+                if not rest:
+                    break
+                self._decompressor = decompressor = self._make()
+                out += decompressor.decompress(rest, size - len(out))
+                continue
+            raw = b""
+            if decompressor.needs_input:
+                raw = self._stream.read(_CHUNK)
+                if not raw:
+                    raise EOFError("truncated")
+            out += decompressor.decompress(raw, size - len(out))
+        return out
+
+    def __enter__(self) -> _Limited:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+
 def _unpacker(suffix: str, stream: IO[bytes]) -> Any:
     if suffix == ".gz":
         return gzip.GzipFile(fileobj=stream)
     if suffix == ".bz2":
         return bz2.BZ2File(stream)
     if suffix == ".xz":
-        return lzma.LZMAFile(stream)
+        return _Limited(stream, lambda: lzma.LZMADecompressor(memlimit=XZ_MEMLIMIT))
     return importlib.import_module("compression.zstd").ZstdFile(stream)  # Python 3.14
 
 

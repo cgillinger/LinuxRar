@@ -69,8 +69,9 @@ class ScanResultDialog(QDialog):
         elif result.failure is scan.Failure.NO_SIGNATURES:
             lines.append(
                 self.tr(
-                    "ClamAV has no virus signatures yet. The freshclam service downloads them, "
-                    "usually within minutes of installation; it needs a network connection."
+                    "ClamAV has no virus signatures yet. Run once, as administrator: "
+                    "systemctl enable --now clamav-freshclam. "
+                    "It downloads them and keeps them current."
                 )
             )
         if result.error is not None:

@@ -576,7 +576,7 @@
   "It is not an archive.": "Det är inget arkiv.",
   "Not everything in the archive could be unpacked.": "Allt i arkivet kunde inte packas upp.",
   "The scanner did not finish in time.": "Sökprogrammet blev inte klart i tid.",
-  "ClamAV has no virus signatures yet. The freshclam service downloads them, usually within minutes of installation; it needs a network connection.": "ClamAV har inga virussignaturer ännu. Tjänsten freshclam hämtar dem, oftast inom några minuter efter installationen; den behöver nätverk.",
+  "ClamAV has no virus signatures yet. Run once, as administrator: systemctl enable --now clamav-freshclam. It downloads them and keeps them current.": "ClamAV har inga virussignaturer ännu. Kör en gång, som administratör: systemctl enable --now clamav-freshclam. Det hämtar dem och håller dem aktuella.",
   "The file names are encrypted and no password opens them.": "Filnamnen är krypterade och inget lösenord öppnar dem.",
   "Encrypted files that were not scanned: {count}": "Krypterade filer som inte söktes igenom: {count}",
   "{count} more infected files are not listed.": "{count} smittade filer till visas inte.",

@@ -4,8 +4,7 @@
 
 ### Added
 
-- The RPM recommends ClamAV, so Tools → Scan archive for viruses works after installing Day 41; the freshclam service keeps the signatures current.
-- The scan says plainly when ClamAV has no signatures yet, instead of showing libclamav's error.
+- The RPM recommends ClamAV, so it comes along when Day 41 is installed. Its signatures still need one command as administrator (`systemctl enable --now clamav-freshclam`): the scan says so plainly instead of showing libclamav's error.
 - Tools → Benchmark (Alt+B) measures compression and test speed of the installed engine on a fixed data set; the figures are Day 41's own and not comparable with WinRAR's.
 - Existing 7z and TAR (plain, GZ, BZ2, XZ, ZST) archives can be changed: delete, rename and add. A TAR archive is packed again as a whole, at the default level of its compression.
 - Settings → Toolbar chooses and orders the toolbar buttons, with large or small icons, with or without text; Reset restores WinRAR's order.

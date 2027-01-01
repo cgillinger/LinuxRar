@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from day41.backends.base import Capability
 from day41.backends.libarchive.backend import LibarchiveBackend
 from day41.backends.rar.backend import RarBackend
 from day41.backends.router import Backends
@@ -183,3 +184,23 @@ def test_a_lacking_part_of_a_split_zip_is_named(
     except ArchiveError:
         return  # 7z could not list it at all; the name above is still what extracting says
     assert missing == "set.z01"
+
+
+@pytest.mark.parametrize("suffix", ["7z", "zip"])
+def test_a_set_cannot_be_changed(
+    backend: Backends, source: Path, tmp_path: Path, suffix: str
+) -> None:
+    """Only whole archives are edited; a set is refused and left as it was."""
+    _create(backend, tmp_path / f"set.{suffix}", source)
+    first = tmp_path / f"set.{suffix}.001"
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
+    listing = backend.list_archive(first, None)
+    assert not backend.abilities(listing.format_name) & (Capability.EDIT | Capability.COMMENT)
+    with pytest.raises(ArchiveError) as raised:
+        backend.delete(first, ["å.txt"], None, lambda _: None, JobControl())
+    assert raised.value.kind is ErrorKind.USAGE
+    with pytest.raises(ArchiveError) as raised:
+        options = CreateOptions(first, [source / "å.txt"])
+        backend.create(options, lambda _: None, JobControl())
+    assert raised.value.kind is ErrorKind.USAGE
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()} == before

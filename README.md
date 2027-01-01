@@ -54,13 +54,14 @@ It is less mysterious than it sounds:
 
 - **Feels like home:** layout, words and keyboard shortcuts that WinRAR users recognise. Folders and archives share one window.
 - **Create and update:** compression levels, dictionary size, solid archives, volumes, exclusions and saved profiles
-- **Other formats too:** creates ZIP, 7z and TAR (GZ, BZ2, XZ, ZST), changes them, and opens ISO, CAB, ARJ, LZH, CPIO, DEB and RPM. These need no `rar` and no license. [Details](docs/architecture/0011-other-formats.md).
+- **Other formats too:** creates ZIP, 7z and TAR (GZ, BZ2, XZ, ZST), also 7z and ZIP in volumes, changes them, and opens ISO, CAB, ARJ, LZH, CPIO, DEB and RPM. These need no `rar` and no license. [Details](docs/architecture/0011-other-formats.md).
 - **Extract and test:** everything or selected files, with overwrite prompts, pause and cancel. An archive that would fill the disk is stopped, whatever its format.
-- **Work inside archives:** view, open, edit, delete, rename, comment, lock, copy and paste, drag files out to a file manager (RAR; ZIP has all but lock; other formats can be viewed and copied from)
+- **Work inside archives:** view, open, edit, delete, rename, comment, lock, copy and paste, drag files out to a file manager (RAR; ZIP has all but lock; 7z and TAR have delete, rename and add; the rest can be viewed and copied from)
 - **The window:** folder tree, flat view, details or names-only list, your choice of columns, favorites, recent archives, selection by mask, and a filter field for the open archive
 - **Old Windows archives:** file names stored in CP437, CP866, Windows-1251 or another code page can be read as they were meant (Options → Name encoding)
-- **Find:** search by name, text or hex, in folders and inside archives
-- **Tools:** a Wizard for unpacking, creating and adding; Convert archives between RAR, ZIP, 7z and TAR; Linux self-extractors with RARLAB's module, and removing the module from one; reports as text or HTML; printing the file list; a virus scan of the unpacked contents with ClamAV, which the RPM brings along (it can be left out)
+- **Find:** search by name, text or hex, in folders and inside archives; thousands of small `.gz` logs are searched in seconds
+- **Your way:** choose and order the toolbar buttons, pick a light, dark or system theme, and carry settings, profiles and favorites to another computer with File → Export settings (never passwords or keys)
+- **Tools:** a Wizard for unpacking, creating and adding; Convert archives between RAR, ZIP, 7z and TAR; Linux self-extractors with RARLAB's module, and removing the module from one; reports as text or HTML; printing the file list; a virus scan of the unpacked contents with ClamAV, which the RPM brings along; the scan tells you the one command that fetches its signatures; Benchmark measures the installed engine on a fixed data set (Day 41's own figures, not WinRAR's)
 - **Repair (RAR):** recovery records, recovery volumes, repair of damaged archives and volume sets, and rebuilding of missing volumes, with a plain answer to what was saved. Open any volume of a set and Day 41 starts from the first and names the one that is missing; old `.r00` names work too.
 - **Sandbox:** `rar` and the programs for other formats can only reach what they need for the job (Linux 6.2 or later), so a malicious archive that you open or extract cannot change your other files. [How it works and its limits](docs/architecture/0010-sandbox.md).
 - **Encryption:** AES-256 for RAR, ZIP and 7z. RAR and 7z can hide the file names too. Passwords stay out of process lists and logs. Day 41 can make a password of random words that you can remember, and warns about ones that are easy to guess. A session password (Ctrl+P) is kept for the open archive until the window closes, and is never saved.
@@ -84,7 +85,7 @@ The goal is everything WinRAR does that makes sense on Linux. The [checklist](do
 
 ### Install the RPM (Fedora)
 
-The package adds Day 41 to the application menu and a "Day 41" submenu to Dolphin's right-click menu. It also brings ClamAV for the virus scan unless you install with `--setopt=install_weak_deps=False`. It does not include RARLAB's `rar`, which is only needed for RAR archives. If you do not have it, Day 41 opens RARLAB's download page for you at the first start, finds the file you downloaded, shows you RARLAB's license, and installs it in your home folder if you accept. You can also download "RAR for Linux" from [rarlab.com](https://www.rarlab.com/download.htm) yourself and copy `rar` and `unrar` to `/usr/local/bin` or `~/.local/bin`.
+The package adds Day 41 to the application menu and a "Day 41" submenu to Dolphin's right-click menu. It also brings ClamAV for the virus scan (leave it out with `--setopt=install_weak_deps=False`); the virus signatures are fetched once you run `sudo systemctl enable --now clamav-freshclam`. It does not include RARLAB's `rar`, which is only needed for RAR archives. If you do not have it, Day 41 opens RARLAB's download page for you at the first start, finds the file you downloaded, shows you RARLAB's license, and installs it in your home folder if you accept. You can also download "RAR for Linux" from [rarlab.com](https://www.rarlab.com/download.htm) yourself and copy `rar` and `unrar` to `/usr/local/bin` or `~/.local/bin`.
 
 **Coming, not yet available:** the intended way is through Fedora COPR, so that `dnf` also brings you updates:
 

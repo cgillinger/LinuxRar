@@ -93,3 +93,13 @@ def test_archives_inside_are_left_to_the_worker(tmp_path: Path, data: bytes) -> 
 @pytest.mark.parametrize("name", [".gz", "..gz", "a.tar", "a.lz4", "a.zip"])
 def test_names_left_to_the_worker(name: str) -> None:
     assert quickread.inner_name(name) is None
+
+
+def test_xz_has_a_memory_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A header can ask liblzma for gigabytes; over the limit the worker takes it."""
+    path = tmp_path / "log.xz"
+    path.write_bytes(lzma.compress(b"needle " * 1000))
+    assert read(path) == b"needle " * 1000
+    monkeypatch.setattr(quickread, "XZ_MEMLIMIT", 64 * 1024)
+    with pytest.raises(lzma.LZMAError):
+        read(path)

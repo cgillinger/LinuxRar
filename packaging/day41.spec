@@ -27,7 +27,8 @@ Requires:       libnotify
 # For the sound when a job is done; without them the desktop's beep is used.
 Recommends:     pipewire-utils
 Recommends:     sound-theme-freedesktop
-# Tools → Scan archive for viruses; the freshclam service keeps the signatures current.
+# Tools → Scan archive for viruses. Fedora does not enable the freshclam service by itself:
+# the scan tells the user the one command that fetches the signatures.
 Recommends:     clamav
 Recommends:     clamav-freshclam
 # The menu in GNOME's Files, only where that is installed.
