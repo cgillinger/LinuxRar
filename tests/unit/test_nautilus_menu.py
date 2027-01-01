@@ -18,7 +18,7 @@ TEXT = "text/plain"
 
 
 def _load():  # type: ignore[no-untyped-def]
-    spec = importlib.util.spec_from_file_location("nautilus_day41", DATA / "nautilus/day41.py")
+    spec = importlib.util.spec_from_file_location("nautilus_day41", DATA / "nautilus/day41_menu.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

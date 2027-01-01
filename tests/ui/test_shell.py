@@ -274,8 +274,8 @@ def test_menus_never_show_together_and_keep_their_order() -> None:
 
 def test_package_installs_the_menu_for_nautilus() -> None:
     spec = (Path(__file__).parents[2] / "packaging" / "day41.spec").read_text(encoding="utf-8")
-    assert "\ninstall -Dpm0644 data/nautilus/day41.py " in spec
-    assert "\n%{_datadir}/nautilus-python/extensions/day41.py\n" in spec
+    assert "\ninstall -Dpm0644 data/nautilus/day41_menu.py " in spec
+    assert "\n%{_datadir}/nautilus-python/extensions/day41_menu.py\n" in spec
 
 
 @pytest.mark.parametrize("way", ["escape", "close"])

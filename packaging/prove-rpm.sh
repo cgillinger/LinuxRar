@@ -29,7 +29,7 @@ for m in application/vnd.rar application/zip application/x-7z-compressed applica
 done
 [ -f /usr/share/icons/hicolor/scalable/apps/$app.svg ] && say "ok   icon" || say "FAIL icon missing"
 ls /usr/share/kio/servicemenus/$app.*.desktop >/dev/null 2>&1 && say "ok   dolphin menus" || say "FAIL dolphin menus missing"
-[ -f /usr/share/nautilus-python/extensions/day41.py ] && say "ok   nautilus menu" || say "FAIL nautilus menu missing"
+[ -f /usr/share/nautilus-python/extensions/day41_menu.py ] && say "ok   nautilus menu" || say "FAIL nautilus menu missing"
 python3 -c "import day41; print('installed', day41.__file__, day41.__version__)" | tee -a "$sum"
 useradd -m tester
 install -d -o tester /home/tester/suite
