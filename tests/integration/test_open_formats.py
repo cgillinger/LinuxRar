@@ -8,6 +8,7 @@ import stat
 import struct
 import subprocess
 import tarfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from day41.backends.libarchive.backend import LibarchiveBackend
 from day41.backends.rar.backend import RarBackend
 from day41.backends.router import Backends
 from day41.backends.sevenzip.backend import SevenZipBackend
+from day41.backends.shared.stage import UNPACK_RESERVE
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import (
     AfterArchiving,
@@ -638,3 +640,92 @@ def test_what_the_programs_cannot_reach(tree: Path, tmp_path: Path) -> None:
         arguments = ["l", "-spd", "--", str(hidden)]
         assert engine._run(arguments, None, [str(hidden)], [])[0].exit_code == 0
         assert engine._run(arguments, None, [str(stage)], [])[0].exit_code != 0
+
+
+# Limits on what may be unpacked (ADR 0011)
+
+
+def limited(room: int) -> Backends:
+    """Backends that find ``room`` bytes more than the reserve free, whatever is written."""
+    return Backends(
+        RarBackend(), SevenZipBackend(), LibarchiveBackend(lambda _: UNPACK_RESERVE + room)
+    )
+
+
+def test_zip_unpacking_past_the_free_space(tmp_path: Path) -> None:
+    archive = tmp_path / "a.zip"
+    with zipfile.ZipFile(archive, "w") as made:
+        made.writestr("big", bytes(20 << 20))
+    with pytest.raises(ArchiveError) as caught:
+        unpack(limited(1 << 20), archive, tmp_path / "out")
+    assert caught.value.kind is ErrorKind.LIMIT
+    assert os.listdir(tmp_path / "out") == []
+    assert unpack(limited(30 << 20), archive, tmp_path / "out").ok
+    assert (tmp_path / "out" / "big").stat().st_size == 20 << 20
+
+
+def test_too_many_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    archive = tmp_path / "a.zip"
+    with zipfile.ZipFile(archive, "w") as made:
+        for number in range(2000):
+            made.writestr(str(number), "x")
+    monkeypatch.setattr("day41.backends.libarchive.backend.UNPACK_ENTRIES", 1000)
+    with pytest.raises(ArchiveError) as caught:
+        unpack(limited(1 << 30), archive, tmp_path / "out")
+    assert caught.value.kind is ErrorKind.LIMIT
+    assert "more files" in caught.value.detail
+    assert os.listdir(tmp_path / "out") == []
+    monkeypatch.setattr("day41.backends.libarchive.backend.UNPACK_ENTRIES", 2000)
+    assert unpack(limited(1 << 30), archive, tmp_path / "out").files_done == 2000
+
+
+@needs_7z
+def test_7z_unpacking_past_a_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "big").write_bytes(os.urandom(30 << 20))
+    (tmp_path / "small").write_bytes(b"x")
+    archive = tmp_path / "a.7z"
+    command = [SEVEN, "a", "-mx=0", archive, tmp_path / "big", tmp_path / "small"]
+    subprocess.run(command, capture_output=True, check=True)
+    backend = Backends(RarBackend(), SevenZipBackend(), LibarchiveBackend())
+    assert unpack(backend, archive, tmp_path / "fine").ok
+    module = "day41.backends.sevenzip.backend"
+    for name, value, said in (
+        ("unpack_limit", lambda _: 1 << 20, "free space"),
+        ("UNPACK_ENTRIES", 1, "more files"),
+    ):
+        with monkeypatch.context() as patch:
+            patch.setattr(f"{module}.{name}", value)
+            control = JobControl()
+            wanted = ExtractOptions(archive, tmp_path / "out")
+            with pytest.raises(ArchiveError) as caught:
+                backend.extract(wanted, quiet, control, lambda _: None)
+        assert caught.value.kind is ErrorKind.LIMIT
+        assert said in caught.value.detail
+        assert not control.cancel.is_set()
+        assert os.listdir(tmp_path / "out") == []
+
+
+@pytest.mark.parametrize("limit", ["bytes", "files"])
+def test_7z_is_stopped_while_it_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, limit: str
+) -> None:
+    # Stands in for a 7z that would go on writing for a long time.
+    body = {
+        "bytes": "while :; do printf '%01048576d' 0 >> big; sleep 0.05; done",
+        "files": ": > a; : > b; : > c; exec sleep 60",
+    }[limit]
+    fake = tmp_path / "7z"
+    fake.write_text(f"#!/bin/sh\n{body}\n")
+    fake.chmod(0o700)
+    module = "day41.backends.sevenzip.backend"
+    monkeypatch.setattr(f"{module}.unpack_limit", lambda _: 4 << 20)
+    monkeypatch.setattr(f"{module}.UNPACK_ENTRIES", 2)
+    archive = tmp_path / "a.7z"
+    archive.write_bytes(b"7z\xbc\xaf\x27\x1c")
+    backend = Backends(RarBackend(), SevenZipBackend(str(fake)), LibarchiveBackend())
+    started = time.monotonic()
+    with pytest.raises(ArchiveError) as caught:
+        unpack(backend, archive, tmp_path / "out")
+    assert caught.value.kind is ErrorKind.LIMIT
+    assert time.monotonic() - started < 20
+    assert os.listdir(tmp_path / "out") == []

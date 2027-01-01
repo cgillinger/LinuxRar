@@ -464,7 +464,11 @@ def _measure(reader: Reader) -> int | None:
 
 
 def extract(lib: Any, request: dict[str, Any]) -> None:
-    """Into the working folder, which is private and empty. Or only test."""
+    """Into the working folder, which is private and empty. Or only test.
+
+    ``limit_bytes`` and ``limit_entries`` bound what is written, whatever the headers
+    claim. What was written until then is left for the caller to remove.
+    """
     testing = request["do"] == "test"
     reader = Reader(lib, request)
     progress = Progress(reader.total)
@@ -472,6 +476,8 @@ def extract(lib: Any, request: dict[str, Any]) -> None:
     disk = lib.archive_write_disk_new()
     lib.archive_write_disk_set_options(disk, _SAFE | (_TIME if request.get("times", True) else 0))
     done = 0
+    limit_bytes, limit_entries = request.get("limit_bytes"), request.get("limit_entries")
+    written = entries = 0
     opened = False  # some encrypted file came out: then the password is right
     try:
         while reader.next():
@@ -484,6 +490,11 @@ def extract(lib: Any, request: dict[str, Any]) -> None:
             kind = lib.archive_entry_filetype(reader.entry)
             hard = reader.link()[1]
             if not testing:
+                entries += 1
+                if limit_entries is not None and entries > limit_entries:
+                    raise Failure(
+                        "LIMIT", "the archive holds more files than can be extracted here"
+                    )
                 if kind not in (stat.S_IFREG, stat.S_IFDIR, stat.S_IFLNK, 0):
                     say("x", ["WARNING", f"not extracted, a pipe, socket or device: {name}"])
                     continue
@@ -501,8 +512,14 @@ def extract(lib: Any, request: dict[str, Any]) -> None:
                     continue
 
             def write(block: Any, size: int, offset: int, name: str = name) -> None:
+                nonlocal written
                 progress(reader.done, name)
-                if not testing and lib.archive_write_data_block(disk, block, size, offset) < _WARN:
+                if testing:
+                    return
+                written += size
+                if limit_bytes is not None and written > limit_bytes:
+                    raise Failure("LIMIT", "the archive unpacks to more than the free space")
+                if lib.archive_write_data_block(disk, block, size, offset) < _WARN:
                     raise Failure("WRITE", _text(lib, disk))
 
             status = _EOF

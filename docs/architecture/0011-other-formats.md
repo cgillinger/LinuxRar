@@ -46,8 +46,15 @@ Status: accepted by the product owner 2026-12-31.
 
 ## Limits
 
-- Nothing limits how much an archive may unpack to, as `-limd` does for `rar`. A bomb
-  stops when the disk is full, and what was unpacked is then removed.
+- Extraction stops with `LIMIT`, and what was unpacked is removed, when it would take
+  more than the free space of the staging folder less 256 MiB, or make more than a
+  million files and folders. `-limd` gives `rar` the whole free space; the reserve is
+  small so that the two stay comparable.
+- The libarchive worker counts what it writes, not what the headers claim, and stops
+  before the block that would pass the limit. View, Copy and Find extract the same way.
+- `7z` has no such switch. Day 41 looks at the free space every 0.1 s, counts the files
+  now and then, checks both once more when `7z` is done, and stops `7z` at a limit. This
+  is approximate: other writers on the same disk count too, and a fast write can overshoot.
 - Opening an ISO, DEB, RPM, JAR or office file from the list starts its own program.
   "Open archive" and the address field show what is inside.
 - Names in old ZIP files without the UTF-8 mark are read as UTF-8 if valid, else as DOS
