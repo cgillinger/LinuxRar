@@ -468,4 +468,5 @@ def _apply_live(window: MainWindow) -> None:
     listed = window.list_action if values["list_view"] else window.details_action
     listed.setChecked(True)
     window.columns.reload()
+    window.favorites.reload()  # and with it Ctrl+1 to Ctrl+0
     window.toolbar_layout.apply()

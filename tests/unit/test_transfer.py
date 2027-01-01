@@ -123,3 +123,14 @@ def test_hostile_files_are_refused(tmp_path: Path, data: bytes) -> None:
 def test_a_device_is_not_read(tmp_path: Path) -> None:
     with pytest.raises(OSError, match="not a file"):
         transfer.read(Path("/dev/zero"))
+
+
+def test_profiles_too_large_to_read_again_are_not_imported(tmp_path: Path) -> None:
+    ProfileStore().add("Mine", {"solid": True})
+    large = [{"name": f"p{i}", "settings": {"exclude": "x" * 4000}} for i in range(100)]
+    content = {"day41": {"format": 1}, "profiles": {"profiles": large}}
+    found = transfer.read(written(tmp_path, content))
+    assert found.profiles is None
+    assert found.dropped == 100
+    transfer.apply(found)
+    assert ProfileStore().get("Mine") is not None

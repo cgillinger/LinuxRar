@@ -77,6 +77,10 @@ def read(path: Path) -> Imported:
     return found
 
 
+def _too_large(content: object) -> bool:
+    return len(json.dumps(content, indent=2)) > jsonfile.LIMIT
+
+
 def _settings(raw: object, found: Imported) -> None:
     if not isinstance(raw, dict):
         found.dropped += 1
@@ -105,6 +109,11 @@ def _profiles(raw: object, found: Imported) -> None:
             found.dropped += 1
         found.dropped += len(item.keys() - {"name", "settings"})
         made[name] = Profile(name, clean)
+    # A store larger than this could not be read at the next start.
+    stored = [{"name": p.name, "settings": p.settings} for p in made.values()]
+    if _too_large({"default": raw.get("default", ""), "profiles": stored}):
+        found.dropped += len(made)
+        return
     found.profiles = list(made.values())
     default = raw.get("default", "")
     if isinstance(default, str) and default in made:
@@ -118,6 +127,9 @@ def _favorites(raw: object, found: Imported) -> None:
         found.dropped += 1
         return
     made = [favorite for value in raw if (favorite := _favorite(value))][:FAVORITE_LIMIT]
+    if _too_large({"favorites": made, "history": PlacesStore().load().history}):
+        found.dropped += len(raw)
+        return
     found.favorites = made
     found.dropped += len(raw) - len(made)
 

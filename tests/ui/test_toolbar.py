@@ -36,7 +36,7 @@ def pick(found, key: str) -> None:  # type: ignore[no-untyped-def]
 def test_every_button_has_an_icon_and_a_short_word(qtbot) -> None:  # type: ignore[no-untyped-def]
     window = start(qtbot)
     actions = window.toolbar_layout.actions()
-    assert set(actions) >= set(TOOLBAR_KEYS) - {"benchmark"}
+    assert tuple(actions) == TOOLBAR_KEYS
     for action in actions.values():
         assert not action.icon().isNull()
         assert len(action.iconText()) <= 12

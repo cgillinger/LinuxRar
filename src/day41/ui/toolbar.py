@@ -53,7 +53,7 @@ class ToolbarLayout(QObject):
     def actions(self) -> dict[str, QAction]:
         """Every command that can be a button, in the order they are offered."""
         window = self._window
-        found: dict[str, QAction | None] = {
+        found = {
             "add": window.add_action,
             "extract": window.extract_action,
             "test": window.test_action,
@@ -70,9 +70,9 @@ class ToolbarLayout(QObject):
             "convert": window.convert_action,
             "scan": window.scan_action,
             "report": window.report_action,
-            "benchmark": getattr(window, "benchmark_action", None),
+            "benchmark": window.benchmark_action,
         }
-        return {key: action for key in TOOLBAR_KEYS if (action := found[key]) is not None}
+        return {key: found[key] for key in TOOLBAR_KEYS}
 
     def apply(self) -> None:
         window = self._window

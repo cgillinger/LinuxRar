@@ -12,6 +12,7 @@ from day41.core import errorlog, integration
 from day41.core.formats import CREATABLE, Format
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import Report
+from day41.core.places import PlacesStore
 from day41.core.profiles import ProfileStore
 from day41.core.settings import SettingsStore
 from day41.ui import language
@@ -340,9 +341,16 @@ def test_dark_theme_is_applied_live_saved_and_undone(qtbot, folder, system_theme
     assert app.style().objectName() == style
 
 
+def test_the_stored_theme_is_applied_at_start(qapp, system_theme) -> None:  # type: ignore[no-untyped-def]
+    SettingsStore().save({"theme": "dark"})
+    apply_theme()
+    assert qapp.palette().color(QPalette.ColorRole.Window).lightness() < 128
+
+
 def test_export_and_import_through_the_menu(qtbot, folder, system_theme) -> None:  # type: ignore[no-untyped-def]
     window = start(qtbot, folder)
-    store = SettingsStore()
+    store, places = SettingsStore(), PlacesStore()
+    places.add_favorite("New", "/new")
     store.save({"toolbar": ["test"], "columns": ["type"], "show_hidden": True, "theme": "dark"})
     actions = {a.text(): a for a in window.findChildren(QAction)}
     target = folder / "out.json"
@@ -353,6 +361,8 @@ def test_export_and_import_through_the_menu(qtbot, folder, system_theme) -> None
     store.save({"toolbar": ["add"], "columns": [], "show_hidden": False, "theme": "system"})
     window.toolbar_layout.apply()
     window.columns.reload()
+    places.set_favorites([{"name": "Old", "path": "/old"}])
+    window.favorites.reload()
     actions["Import settings…"].trigger()
     window.file_dialog.fileSelected.emit(str(target))
     assert store.load()["toolbar"] == ["add"]  # nothing before the answer
@@ -362,6 +372,7 @@ def test_export_and_import_through_the_menu(qtbot, folder, system_theme) -> None
     assert window.toolbar.actions() == [window.test_action]
     assert window.hidden_action.isChecked()
     assert "type" in window.columns._hidden
+    assert [a.text() for a in window.favorites.favorite_actions] == ["New"]
     app = QApplication.instance()
     assert isinstance(app, QApplication)
     assert app.palette().color(QPalette.ColorRole.Window).lightness() < 128
