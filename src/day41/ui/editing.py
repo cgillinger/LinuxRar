@@ -222,6 +222,7 @@ class Editing(QObject):
         made: list[Path] = []
         used: list[str | None] = []
         hidden = w.listing is not None and w.listing.headers_encrypted
+        encoding = w.encoding_of(archive)
         kin = {
             entry.path: (unix_mode(entry.attributes), entry.mtime_ns)
             for entry in (w.listing.entries if w.listing is not None else [])
@@ -243,6 +244,7 @@ class Editing(QObject):
                 password=password,
                 path_mode=PathMode.FULL,
                 restore_linux_metadata=False,
+                name_encoding=encoding,
             )
             report = w._backend.extract(options, progress, control, on_conflict)
             found = [

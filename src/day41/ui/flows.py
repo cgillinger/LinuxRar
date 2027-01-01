@@ -642,6 +642,8 @@ class Flows:
     ) -> None:
         w = self.w
         whole: list[tuple[str, list[Path]]] = []  # archive name, its files
+        for job in jobs:  # now, not when a queued job starts: the window may have moved
+            job.name_encoding = w.encoding_of(job.archive)
 
         def task(options: ExtractOptions) -> Task:
             def run(

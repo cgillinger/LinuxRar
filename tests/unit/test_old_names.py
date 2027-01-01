@@ -122,15 +122,15 @@ def test_only_listed_code_pages_reach_libarchive(tmp_path: Path) -> None:
     assert error.value.kind is ErrorKind.USAGE
 
 
-def test_the_router_remembers_the_code_page_of_the_open_archive(tmp_path: Path) -> None:
+def test_chosen_entries_are_extracted_under_their_read_names(tmp_path: Path) -> None:
     archive = old_zip(tmp_path / "old.zip", NAME.encode("cp866"))
-    other = old_zip(tmp_path / "other.zip", NAME.encode("cp866"))
     backends = Backends(NoRar(), LibarchiveBackend())
-    backends.read_names_as(archive, "CP866")
-    assert backends.list_archive(archive).entries[0].path == NAME
-    assert extract(backends, archive, tmp_path / "out") == [NAME]
-    assert backends.list_archive(other).entries[0].path != NAME
-    assert backends.list_archive(archive, name_encoding="").entries[0].path != NAME
+    (tmp_path / "out").mkdir()
+    options = ExtractOptions(
+        archive, tmp_path / "out", [NAME], Overwrite.REPLACE, name_encoding="CP866"
+    )
+    backends.extract(options, lambda _: None, JobControl(), lambda _: None)
+    assert (tmp_path / "out" / NAME).read_bytes() == TEXT
 
 
 def test_rar4_goes_to_libarchive_when_a_code_page_is_chosen(tmp_path: Path) -> None:
@@ -140,11 +140,10 @@ def test_rar4_goes_to_libarchive_when_a_code_page_is_chosen(tmp_path: Path) -> N
     with pytest.raises(ArchiveError, match="rar was asked"):
         backends.list_archive(archive)
 
-    backends.read_names_as(archive, "CP866")
-    listing = backends.list_archive(archive)
+    listing = backends.list_archive(archive, name_encoding="CP866")
     assert [e.path for e in listing.entries] == [NAME]
     assert listing.format_name == "RAR4"
-    assert extract(backends, archive, tmp_path / "out") == [NAME]
+    assert extract(backends, archive, tmp_path / "out", name_encoding="CP866") == [NAME]
     assert (tmp_path / "out" / NAME).read_bytes() == TEXT
     assert rar.asked == ["list"]
 

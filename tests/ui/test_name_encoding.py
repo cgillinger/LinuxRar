@@ -4,6 +4,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from PySide6.QtWidgets import QApplication
 
 from day41.backends.base import Capability
 from day41.backends.libarchive.backend import LibarchiveBackend
@@ -87,3 +88,27 @@ def test_another_archive_starts_as_stored(qtbot, window) -> None:  # type: ignor
     with qtbot.waitSignal(window.listing_finished, timeout=5000):
         window.open_path(window.archive_path)
     assert names(window) != [NAME]
+
+
+def test_copy_extracts_under_the_read_name(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    QApplication.clipboard().clear()
+    choose(qtbot, window, "CP866")
+    window.view.selectAll()
+    window.copy_files_action.trigger()
+
+    def urls() -> list[Path]:
+        data = QApplication.clipboard().mimeData()
+        return [] if data is None else [Path(url.toLocalFile()) for url in data.urls()]
+
+    qtbot.waitUntil(lambda: bool(urls()))
+    copied = urls()
+    assert [(p.name, p.read_bytes()) for p in copied] == [(NAME, b"hello")]
+    window.close()
+
+
+def test_extract_here_uses_the_code_page(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    choose(qtbot, window, "CP866")
+    window.flows.extract_now(here=True)
+    made = window.archive_path.parent / NAME
+    qtbot.waitUntil(lambda: made.exists() and not window.jobs.busy)
+    assert made.read_bytes() == b"hello"

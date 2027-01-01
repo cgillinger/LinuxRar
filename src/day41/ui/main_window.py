@@ -68,7 +68,6 @@ from PySide6.QtWidgets import (
 
 from day41 import __version__
 from day41.backends.base import ArchiveBackend, Capability
-from day41.backends.router import Backends
 from day41.core import volumes
 from day41.core.disk import DiskEntry, list_folder
 from day41.core.encodings import NAME_ENCODINGS
@@ -205,6 +204,11 @@ def gc_paused() -> Iterator[None]:
                 gc.enable()
 
 
+# How the code pages are written for the user, where it differs from iconv.
+_WINDOWS_NAMES = {"CP1250": "Windows-1250", "CP1251": "Windows-1251", "CP1252": "Windows-1252"}
+_WINDOWS_NAMES |= {"SHIFT_JIS": "Shift_JIS", "BIG5": "Big5"}
+
+
 @dataclass
 class _Request:
     path: str
@@ -253,7 +257,7 @@ def _list_set(
     start = volumes.first(path)
 
     def read(found: Path) -> ArchiveListing:
-        if isinstance(backend, Backends):  # "" too: it overrides an earlier choice
+        if encoding:
             return backend.list_archive(found, password, name_encoding=encoding)
         return backend.list_archive(found, password)
 
@@ -897,10 +901,8 @@ class MainWindow(QMainWindow):
             ("CP852", self.tr("CP852 (DOS, Central Europe)")),
             ("CP866", self.tr("CP866 (DOS, Cyrillic)")),
         ]
-        plain = {"CP1250": "Windows-1250", "CP1251": "Windows-1251", "CP1252": "Windows-1252"}
-        plain |= {"SHIFT_JIS": "Shift_JIS", "BIG5": "Big5"}
         listed = {code for code, _ in labels}
-        labels += [(c, plain.get(c, c)) for c in NAME_ENCODINGS if c not in listed]
+        labels += [(c, _WINDOWS_NAMES.get(c, c)) for c in NAME_ENCODINGS if c not in listed]
         for code, label in labels:
             action = menu.addAction(label)
             action.setCheckable(True)
@@ -922,15 +924,19 @@ class MainWindow(QMainWindow):
             action.setChecked(action.data() == current)
         return current
 
+    def encoding_of(self, archive: Path) -> str:
+        """The code page for extracting ``archive``, asked when the job is ordered."""
+        if self.listing is None or archive != Path(self.archive):
+            return ""
+        return self.listing.name_encoding
+
     def _show_encoding(self) -> None:
-        """After the open archive changed: tell the backend, the menu and the status bar."""
+        """After the open archive changed: update the menu and the status bar."""
         current = self._check_encoding()
-        if isinstance(self._backend, Backends):
-            self._backend.read_names_as(Path(self.archive) if self.archive else None, current)
-        self.encoding_menu.setEnabled(self.in_archive and isinstance(self._backend, Backends))
-        self.encoding_label.setText(
-            self.tr("Names read as {encoding}").format(encoding=current) if current else ""
-        )
+        self.encoding_menu.setEnabled(self.in_archive)
+        shown = _WINDOWS_NAMES.get(current, current)
+        text = self.tr("Names read as {encoding}").format(encoding=shown)
+        self.encoding_label.setText(text if current else "")
         self.encoding_label.setVisible(bool(current))
 
     # Loading
