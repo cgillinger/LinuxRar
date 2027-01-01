@@ -92,3 +92,19 @@ def test_key_that_is_a_pipe(fake: RarEngine, tmp_path: Path) -> None:
 def test_no_key_for_unrar(fake: RarEngine) -> None:
     unrar = RarEngine(fake.path, (7, 30), can_write=False)
     assert service(unrar).state().day is None
+
+
+def test_key_that_is_a_folder_or_gone(fake: RarEngine, tmp_path: Path) -> None:
+    for source in (tmp_path, tmp_path / "gone.key"):
+        with pytest.raises(ArchiveError) as caught:
+            service(fake).import_key(source)
+        assert caught.value.kind is ErrorKind.OPEN
+    assert not key_path().exists()
+
+
+def test_importing_a_key_needs_rar(fake: RarEngine, tmp_path: Path) -> None:
+    unrar = RarEngine(fake.path, (7, 30), can_write=False)
+    with pytest.raises(ArchiveError) as caught:
+        service(unrar).import_key(key(tmp_path, b"FAKE key"))
+    assert caught.value.kind is ErrorKind.ENGINE_MISSING
+    assert not key_path().exists()

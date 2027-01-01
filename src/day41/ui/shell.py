@@ -17,13 +17,11 @@ from PySide6.QtCore import QObject, QTimer
 
 from day41.backends.base import Capability
 from day41.core.formats import RAR, stem
-from day41.core.models import ErrorKind
 from day41.core.operations import CreateOptions
 from day41.ui.entry_model import escape_text
 from day41.ui.flows import one_per_set, suggested_archive, takes_files
 from day41.ui.jobs import Outcome
 from day41.ui.main_window import MainWindow
-from day41.ui.messages import error_text
 
 _RAR_NAME = re.compile(r"\.(rar|r\d\d|rev|cbr|exe)$", re.IGNORECASE)
 
@@ -186,7 +184,7 @@ class ShellJob(QObject):
     def _add(self, action: Action, found: list[tuple[Path, bool]]) -> None:
         w = self.w
         if not self._can_create():
-            w._tell(w.tr("Problems"), error_text(ErrorKind.ENGINE_MISSING))
+            w._tell(w.tr("Problems"), w.engine_missing_text())
             return
         sources = [path for path, _ in found]
         folder = sources[0].parent

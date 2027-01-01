@@ -52,6 +52,10 @@ class ArchiveBackend(Protocol):
         """The formats that can be created now, the preferred one first."""
         ...
 
+    def forget_engine(self) -> None:
+        """Look for the engine again next time; one has just been installed."""
+        ...
+
     def outdated_engine(self) -> tuple[int, int] | None:
         """The version of an installed engine that lacks known security fixes.
 

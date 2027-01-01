@@ -68,7 +68,7 @@ from PySide6.QtWidgets import (
 from day41 import __version__
 from day41.backends.base import ArchiveBackend, Capability
 from day41.core.disk import DiskEntry, list_folder
-from day41.core.formats import is_document
+from day41.core.formats import RAR, is_document
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     ConflictCallback,
@@ -763,6 +763,9 @@ class MainWindow(QMainWindow):
         self.import_action = QAction(self.tr("&Import WinRAR key…"), self)
         self.import_action.triggered.connect(lambda _=False: self.choose_key())
         self.import_action.setVisible(self._license is not None)
+        self.engine_action = QAction(self.tr("Get &RAR…"), self)
+        self.engine_action.triggered.connect(lambda _=False: self.offer_engine())
+        self._show_engine_action()
         self.hidden_action = QAction(self.tr("Show &hidden files"), self)
         self.hidden_action.setCheckable(True)
         self.hidden_action.toggled.connect(lambda _: self._toggle_hidden())
@@ -798,7 +801,7 @@ class MainWindow(QMainWindow):
                 [self.repair_action, self.reconstruct_action, self.find_action, self.info_action],
             ),
             (self.tr("Option&s"), [self.hidden_action, self.settings_action]),
-            (self.tr("&Help"), [self.import_action, about]),
+            (self.tr("&Help"), [self.engine_action, self.import_action, about]),
         )
         for title, actions in menus:
             self.menuBar().addMenu(title).addActions(actions)
@@ -1010,6 +1013,10 @@ class MainWindow(QMainWindow):
         if error.kind in (ErrorKind.PASSWORD_REQUIRED, ErrorKind.WRONG_PASSWORD):
             self._ask_password(request, error.kind is ErrorKind.WRONG_PASSWORD)
             return
+        if error.kind is ErrorKind.ENGINE_MISSING and self._can_get_engine():
+            self.tell_engine_missing()
+            self._fall_back(request)
+            return
         name = escape_text(os.path.basename(request.path))
         offer = error.kind in _DAMAGE and ARCHIVE_NAME.search(request.path) is not None
         self._set_notice(
@@ -1055,9 +1062,28 @@ class MainWindow(QMainWindow):
         self.details.hide()
         self.notice.setVisible(bool(text))
 
+    def _can_get_engine(self) -> bool:
+        return self.installer is not None and self.installer.supported()
+
+    def _show_engine_action(self) -> None:
+        """For as long as RAR archives cannot be created and Day 41 can help."""
+        creatable = self._backend.creatable
+        self.engine_action.setVisible(
+            self._can_get_engine() and not any(f.name == RAR.name for f in creatable)
+        )
+
+    def engine_missing_text(self) -> str:
+        if not self._can_get_engine():
+            return error_text(ErrorKind.ENGINE_MISSING)
+        return self.tr(
+            "RARLAB's rar program is not installed, so some things cannot be done with RAR "
+            "archives. Choose “Get RAR…” in the Help menu to get it. ZIP, 7z and TAR work "
+            "without it."
+        )
+
     def tell_engine_missing(self) -> None:
-        self._set_notice(error_text(ErrorKind.ENGINE_MISSING))
-        self.engine_button.setVisible(self.installer is not None and self.installer.supported())
+        self._set_notice(self.engine_missing_text())
+        self.engine_button.setVisible(self._can_get_engine())
 
     def offer_engine(self, then: Callable[[bool], object] | None = None) -> None:
         """``then`` hears whether the engine was installed."""
@@ -1070,7 +1096,9 @@ class MainWindow(QMainWindow):
             self.engine_dialog = None
             installed = result == QDialog.DialogCode.Accepted
             if installed:
+                self._backend.forget_engine()
                 self._set_notice("")
+                self._show_engine_action()
                 self._update_actions()
             if then is not None:
                 then(installed)
@@ -1926,14 +1954,23 @@ class MainWindow(QMainWindow):
                     self.tr("Registered to {owner}").format(owner=escape_text(state.owner)),
                 )
                 return
+            text = self.tr("The engine did not accept this key. Nothing was changed.")
             details = ""
             if isinstance(state, ArchiveError):
                 details = escape_text(state.detail[:500])
-            self._tell(
-                self.tr("Key not imported"),
-                self.tr("The engine did not accept this key. Nothing was changed."),
-                details,
-            )
+                if state.kind is ErrorKind.ENGINE_MISSING:
+                    text, details = (
+                        self.tr(
+                            "A key can only be imported once RAR is installed. Get RAR first, "
+                            "then import the key."
+                        ),
+                        "",
+                    )
+                elif state.kind is ErrorKind.OPEN:
+                    text = self.tr("The key file could not be read. Nothing was changed.")
+                elif state.kind is ErrorKind.WRITE:
+                    text = self.tr("The key could not be saved. Nothing was changed.")
+            self._tell(self.tr("Key not imported"), text, details)
 
         self.background.run(lambda: service.import_key(source), done)
 

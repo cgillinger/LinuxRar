@@ -45,6 +45,10 @@ class Backends:
         found = {kind for backend in self._all for kind in backend.creatable}
         return tuple(kind for kind in formats.CREATABLE if kind in found)
 
+    def forget_engine(self) -> None:
+        for backend in self._all:
+            backend.forget_engine()
+
     def outdated_engine(self) -> tuple[int, int] | None:
         return self._rar.outdated_engine()
 
