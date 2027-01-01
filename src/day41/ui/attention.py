@@ -8,42 +8,112 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from PySide6.QtDBus import QDBus, QDBusConnection, QDBusMessage
+from PySide6.QtDBus import QDBus, QDBusConnection, QDBusInterface, QDBusMessage
 from PySide6.QtWidgets import QApplication
 
 _SOUND = Path("/usr/share/sounds/freedesktop/stereo/complete.oga")
 LONG_JOB = 10.0  # seconds; a shorter job ends while the user still remembers it
-_SERVICE = "org.freedesktop.PowerManagement"
+_PM = "org.freedesktop.PowerManagement"  # KDE Plasma
+_GNOME = "org.gnome.SessionManager"
+_LOGIN = "org.freedesktop.login1"  # anywhere with systemd
+_APP_ID = "io.github.cgillinger.day41"
+_SUSPEND_AND_IDLE = 4 | 8  # gnome-session's inhibit flags
+_TIMEOUT = 1000  # milliseconds, for the calls whose answer is needed
 _numbers = itertools.count()
 
 
-class Awake:
-    """Stops the desktop from sleeping by itself, but not a sleep the user asks for.
+def _registered(bus: QDBusConnection, service: str) -> bool:
+    return bus.isConnected() and bool(bus.interface().isServiceRegistered(service).value())
 
-    systemd's own "sleep" lock would stop both. The lock belongs to a connection of
-    its own: closing it releases the lock, and so does a crash. Where the service is
-    missing (GNOME), nothing happens.
+
+class Awake:
+    """Stops the computer from going to sleep while held.
+
+    The first of these that works is used: PowerManagement, gnome-session, logind.
+    All three only stop the computer from sleeping by itself, never a sleep the
+    user asks for: logind gets an "idle" lock, not a "sleep" lock. Each lock goes
+    away by itself if Day 41 crashes. Where none works, nothing happens.
     """
 
     def __init__(self) -> None:
+        self._method = ""
         self._name = ""
+        self._session: QDBusInterface | None = None
+        self._cookie = 0
+        self._lock: object = None  # logind's file descriptor; dropping it closes it
 
     @property
     def held(self) -> bool:
-        return bool(self._name)
+        return bool(self._method)
+
+    @property
+    def method(self) -> str:
+        """ "power-management", "session-manager", "login1", or "" when not held."""
+        return self._method
 
     def hold(self, reason: str) -> None:
-        if self._name:
+        if self._method:
             return
+        # A connection of its own: closing it releases the first two locks.
         self._name = f"day41-awake-{next(_numbers)}"
+        bus = QDBusConnection.connectToBus(QDBusConnection.BusType.SessionBus, self._name)
+        if self._hold_power_management(bus, reason):
+            self._method = "power-management"
+        elif self._hold_session_manager(bus, reason):
+            self._method = "session-manager"
+        elif self._hold_login(reason):
+            self._method = "login1"
+        if self._method in ("", "login1"):
+            self._disconnect()
+
+    def _hold_power_management(self, bus: QDBusConnection, reason: str) -> bool:
+        if not _registered(bus, _PM):
+            return False
         message = QDBusMessage.createMethodCall(
-            _SERVICE, "/org/freedesktop/PowerManagement/Inhibit", f"{_SERVICE}.Inhibit", "Inhibit"
+            _PM, "/org/freedesktop/PowerManagement/Inhibit", f"{_PM}.Inhibit", "Inhibit"
         )
         message.setArguments(["Day 41", reason])
-        bus = QDBusConnection.connectToBus(QDBusConnection.BusType.SessionBus, self._name)
         bus.call(message, QDBus.CallMode.NoBlock)  # never waits for the answer
+        return True
+
+    def _hold_session_manager(self, bus: QDBusConnection, reason: str) -> bool:
+        if not _registered(bus, _GNOME):
+            return False
+        # Not a QDBusMessage: PySide sends a Python int as signed, and gnome-session
+        # wants unsigned. QDBusInterface converts to the types the service declares.
+        session = QDBusInterface(_GNOME, "/org/gnome/SessionManager", _GNOME, bus)
+        if not session.isValid():
+            return False
+        session.setTimeout(_TIMEOUT)
+        cookie = session.Inhibit(_APP_ID, 0, reason, _SUSPEND_AND_IDLE)  # type: ignore[attr-defined]
+        if not cookie:  # a refused call answers 0, it does not raise
+            return False
+        self._session, self._cookie = session, cookie
+        return True
+
+    def _hold_login(self, reason: str) -> bool:
+        bus = QDBusConnection.systemBus()
+        if not bus.isConnected():
+            return False
+        message = QDBusMessage.createMethodCall(
+            _LOGIN, "/org/freedesktop/login1", f"{_LOGIN}.Manager", "Inhibit"
+        )
+        message.setArguments(["idle", "Day 41", reason, "block"])
+        reply = bus.call(message, QDBus.CallMode.Block, _TIMEOUT)
+        if reply.type() != QDBusMessage.MessageType.ReplyMessage or not reply.arguments():
+            return False
+        self._lock = reply.arguments()[0]
+        return True
 
     def release(self) -> None:
+        if self._session is not None:
+            self._session.Uninhibit(self._cookie)  # type: ignore[attr-defined]
+            self._session = None
+        self._lock = None
+        self._disconnect()
+        self._method = ""
+
+    def _disconnect(self) -> None:
         if self._name:
             QDBusConnection.disconnectFromBus(self._name)
             self._name = ""
