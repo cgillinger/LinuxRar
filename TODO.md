@@ -87,6 +87,13 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
 - The words are English. No Swedish word list with a clear free license has been found.
 
 ## Small findings
+- Where Day 41 cannot install RAR itself (`DAY41_RAR` set, or not x86-64) the notice
+  still tells the user to copy files by hand.
+- "Get RAR" cannot be closed while a package is being installed, so the waiting job is
+  never started twice. `locate` has no timeout, so a `rar` that never answers `-iver`
+  would leave the dialog stuck with grey buttons.
+- The COPR project does not exist yet; `packaging/COPR.md` has the owner's steps. Until
+  then the README says "not yet available".
 - `test_copy_from_archive_extracts_first` timed out once in about 290 runs, and could not
   be provoked again. Cause unknown; look here if copying ever does nothing.
 - ZIP, 7z and TAR files get both Add and Extract in Dolphin, in no fixed order.
