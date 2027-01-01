@@ -168,7 +168,7 @@ Sure. It's MIT, it's Python, it's one dialog. Nothing stops you.
 
 But then you've lost the hero badge, and at that point you might as well use 7-Zip like everybody else. The whole point of Day 41 is that the heroes bought WinRAR. Without that, it's just another archive manager with a hole where the swagger used to be.
 
-(Also: the reminder is Day 41 telling you what RARLAB's terms say. Removing the reminder doesn't remove the terms.)
+(Also: the reminder is Day 41 telling you what RARLAB's terms say. Removing the reminder doesn't remove the terms. Respect people's work. It really isn't that expensive.)
 
 ### Does the password maker give everyone the same words?
 
