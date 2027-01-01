@@ -215,7 +215,7 @@ def test_logind_as_last_resort(monkeypatch: pytest.MonkeyPatch) -> None:
     awake = attention.Awake()
     awake.hold("why")
     assert awake.method == "login1"
-    assert ("Inhibit", "sleep:idle", "Day 41", "why", "block") in desktop.calls
+    assert ("Inhibit", "idle", "Day 41", "why", "block") in desktop.calls
     gc.collect()
     assert desktop.descriptors[0]() is not None
     awake.release()

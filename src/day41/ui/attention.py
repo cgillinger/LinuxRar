@@ -30,9 +30,9 @@ class Awake:
     """Stops the computer from going to sleep while held.
 
     The first of these that works is used: PowerManagement, gnome-session, logind.
-    The first two only stop the desktop from sleeping by itself, not a sleep the
-    user asks for; logind's "sleep" lock, the last resort, stops both. Each lock
-    goes away by itself if Day 41 crashes. Where none works, nothing happens.
+    All three only stop the computer from sleeping by itself, never a sleep the
+    user asks for: logind gets an "idle" lock, not a "sleep" lock. Each lock goes
+    away by itself if Day 41 crashes. Where none works, nothing happens.
     """
 
     def __init__(self) -> None:
@@ -98,7 +98,7 @@ class Awake:
         message = QDBusMessage.createMethodCall(
             _LOGIN, "/org/freedesktop/login1", f"{_LOGIN}.Manager", "Inhibit"
         )
-        message.setArguments(["sleep:idle", "Day 41", reason, "block"])
+        message.setArguments(["idle", "Day 41", reason, "block"])
         reply = bus.call(message, QDBus.CallMode.Block, _TIMEOUT)
         if reply.type() != QDBusMessage.MessageType.ReplyMessage or not reply.arguments():
             return False
