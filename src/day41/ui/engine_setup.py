@@ -97,6 +97,11 @@ class EngineDialog(QDialog):
         self.finished.connect(lambda _: self._timer.stop())
         self._look()
 
+    def reject(self) -> None:
+        # Not while installing: Escape and the close button wait for the outcome.
+        if self.no.isEnabled():
+            super().reject()
+
     def _open_page(self) -> None:
         if not QDesktopServices.openUrl(QUrl(PAGE)):
             self.error.setText(

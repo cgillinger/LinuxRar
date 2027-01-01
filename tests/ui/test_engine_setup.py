@@ -5,11 +5,13 @@ import hashlib
 import io
 import os
 import tarfile
+import threading
 import zipfile
 import zlib
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
 from test_commands import Fake
 
 from day41.backends.base import Capability
@@ -263,3 +265,46 @@ def test_a_working_rar_is_kept_when_the_new_one_does_not_run(tmp_path) -> None: 
         installer.install(installer.read(tmp_path / "bad"))
     assert (installer.folder / "rar").read_bytes() == PROGRAM
     assert [p.name for p in installer.folder.parent.iterdir()] == ["rar"]
+
+
+@pytest.mark.parametrize("way", ["accept", "reject", "close", "escape"])
+def test_looking_stops_when_the_dialog_closes(qtbot, tmp_path, saved, way) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, None, tmp_path)
+    dialog = window.engine_dialog
+    assert dialog._timer.isActive()
+    if way == "escape":
+        qtbot.keyClick(dialog, Qt.Key.Key_Escape)
+    else:
+        getattr(dialog, way)()
+    assert window.engine_dialog is None and not dialog._timer.isActive()
+    window.wait_for_jobs()
+
+
+def test_dialog_waits_for_the_installation(qtbot, tmp_path, saved, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    package(saved / "rarlinux-x64-730.tar.gz")
+    go = threading.Event()
+    plain = RarInstaller.install
+
+    def slow(self, package):  # type: ignore[no-untyped-def]
+        go.wait(5)
+        plain(self, package)
+
+    monkeypatch.setattr(RarInstaller, "install", slow)
+    window = start(qtbot, None, tmp_path)
+    dialog = window.engine_dialog
+    shown(qtbot, dialog)
+    dialog.install.click()
+    qtbot.keyClick(dialog, Qt.Key.Key_Escape)
+    dialog.close()
+    assert dialog.isVisible() and window.engine_dialog is dialog
+    go.set()
+    qtbot.waitUntil(lambda: window.engine_dialog is None, timeout=5000)
+    window.wait_for_jobs()
+
+
+@pytest.mark.parametrize("location", ["", "/somewhere/Downloads"])
+def test_download_folder(monkeypatch, location) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(
+        engine_setup.QStandardPaths, "writableLocation", staticmethod(lambda _: location)
+    )
+    assert engine_setup.downloads() == (Path(location) if location else Path.home())
