@@ -281,6 +281,21 @@ def test_sweep_spares_running_instances(tmp_path) -> None:  # type: ignore[no-un
     live.close()
 
 
+def test_sweep_during_setup(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    real, swept = fcntl.flock, []
+
+    def sweep_first(*args) -> None:  # type: ignore[no-untyped-def]
+        if not swept:
+            swept.append(True)
+            TempStore(tmp_path).sweep()  # another instance, just before we lock
+        real(*args)
+
+    monkeypatch.setattr(fcntl, "flock", sweep_first)
+    store = TempStore(tmp_path)
+    assert store.new_folder().exists() and swept
+    store.close()
+
+
 def test_add_dialog_all_options(qtbot, tmp_path) -> None:  # type: ignore[no-untyped-def]
     sources = [tmp_path / "x.txt", tmp_path / "y.txt"]
     dialog = AddDialog(tmp_path / "n.rar", sources, str(tmp_path), lockable=True)

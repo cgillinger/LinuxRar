@@ -38,8 +38,12 @@ class TempStore:
             if self._session is None:
                 self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
                 session = Path(tempfile.mkdtemp(prefix=_PREFIX, dir=self.root))
-                self._lock = open(session / _LOCK, "w")
+                # A sweep, here or in another instance, must never find a lock it
+                # can take: hold it before it gets its name.
+                unnamed = session / f"{_LOCK}.new"
+                self._lock = open(unnamed, "w")
                 fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                unnamed.rename(session / _LOCK)
                 self._session = session
         return Path(tempfile.mkdtemp(dir=self._session))
 
