@@ -61,8 +61,10 @@ Next round:
 - [ ] Scan for viruses with an installed scanner
 - [ ] Convert to SFX and remove SFX (the Linux module)
 - [x] Favorites with Ctrl+1 to Ctrl+0, archive history (menu placement not confirmed against WinRAR)
-- [ ] Folder tree (Ctrl+T), flat view (Ctrl+H), comment pane, list view, column choice
-- [ ] Address list (F4), disk list (Ctrl+D), root (Ctrl+\), select by mask, invert
+- [x] Folder tree (Ctrl+T); menu placement not confirmed against WinRAR
+- [ ] Flat view (Ctrl+H), comment pane, list view, column choice
+- [x] Address list (F4), disk list (Ctrl+D), root (Ctrl+\); menu placement not confirmed against WinRAR
+- [ ] Select by mask, invert
 - [ ] Default password (Ctrl+P) and key icon; saved passwords in the desktop's keyring
 - [ ] Settings: General, Compression, Paths, File list and Viewer have the choices that matter so far; Security and Integration are not done
 - [ ] Choose and order toolbar buttons, themes, export and import settings

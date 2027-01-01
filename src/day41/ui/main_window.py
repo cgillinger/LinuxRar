@@ -107,6 +107,7 @@ from day41.ui.find import FindDialog
 from day41.ui.flows import Flows, one_per_set
 from day41.ui.jobs import Background, JobController, Outcome, ProgressWindow, Task
 from day41.ui.messages import PASSWORD_KINDS, error_text, plain_warnings
+from day41.ui.navigation import Navigation
 from day41.ui.power import run_power
 from day41.ui.queue import QUEUEABLE, CountdownDialog, Pending, QueuePanel, when_done_box
 from day41.ui.recovery import (
@@ -521,6 +522,7 @@ class MainWindow(QMainWindow):
         self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.view.customContextMenuRequested.connect(self._context_menu)
 
+        self.navigation = Navigation(self)
         self._make_actions()
         self.hidden_action.setChecked(bool(values["show_hidden"]))
 
@@ -585,6 +587,7 @@ class MainWindow(QMainWindow):
         splitter.addWidget(self.comment_pane)
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 1)
+        self.navigation.attach(splitter)
         layout.addWidget(splitter, 1)
         layout.addWidget(self.queue)
         self.setCentralWidget(central)
@@ -844,6 +847,8 @@ class MainWindow(QMainWindow):
                     self.back_action,
                     self.forward_action,
                     self.up_action,
+                    self.navigation.disk_action,
+                    self.navigation.root_action,
                     quit_action,
                 ],
             ),
@@ -856,7 +861,10 @@ class MainWindow(QMainWindow):
                 [self.repair_action, self.reconstruct_action, self.find_action, self.info_action],
             ),
             (self.tr("Favorite&s"), []),  # filled by self.favorites
-            (self.tr("Optio&ns"), [self.hidden_action, self.settings_action]),
+            (
+                self.tr("Optio&ns"),
+                [self.navigation.tree_action, self.hidden_action, self.settings_action],
+            ),
             (self.tr("&Help"), [self.engine_action, self.import_action, about]),
         )
         for title, actions in menus:
@@ -1457,6 +1465,7 @@ class MainWindow(QMainWindow):
             self._select(select)
         self._update_actions()
         self._update_status()
+        self.navigation.folder_shown()
 
     def _select(self, name: str) -> None:
         row = self.model.row_of(name)
@@ -2034,6 +2043,7 @@ class MainWindow(QMainWindow):
                 if self.find_dialog is not None:
                     self.find_dialog.close()
                 self.temp.close()
+                self.navigation.save()
                 event.accept()
             return
         event.ignore()
