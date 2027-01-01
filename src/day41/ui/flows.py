@@ -194,8 +194,7 @@ class Flows:
         formats, level = w._backend.creatable, None
         if not ProfileStore().default:
             chosen = values["level"]
-            assert isinstance(chosen, int)  # the store accepts nothing else
-            level = chosen
+            level = chosen if isinstance(chosen, int) else None  # the store allows only int
             formats = tuple(sorted(formats, key=lambda f: f.name != values["format"]))
         sources = [path for path, _ in found]
 
