@@ -68,7 +68,7 @@ F. Tools (done 2027-01-01 in 0.11.0 except Benchmark, moved to H; offscreen test
    infected, not available, old signatures, limit reached, failed; encrypted contents
    are never reported clean; nothing is deleted automatically. Last: compression
    estimate, Benchmark, Print.
-G. Formats (4 h): volumes for ZIP and 7z; real samples of CAB, LZH and DEB; faster
+G. Formats (4 h): volumes for ZIP and 7z; real samples of CAB and LZH; faster
    text search in many small `.gz` files. Own pass after that: change 7z (`d`, `rn`,
    `u`) and TAR (rewrite), each with preservation tests and swap-in-place.
 H. Last (2 h): Benchmark (rar has none; needs our own measurement), choose and order toolbar buttons, export and import of settings
@@ -92,6 +92,8 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
 
 ## Small findings
 
+- Info for an archive shows a packed size of zero and a ratio of 0% where libarchive gives no
+  packed size (seen with TAR, CAB, LZH and DEB), instead of saying that it is not known.
 - Session password (0.10.0), two choices for the product owner to confirm: Add to the open archive
   uses it only to read encrypted names, it does not encrypt the added files with it (WinRAR's
   default password does); and a job that ends with a password error clears it, a fourth way of
@@ -127,7 +129,8 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
 ## Other formats
 - Not possible yet: volumes for ZIP and 7z, changing 7z and TAR, ACE (pass G).
 - Tags and extended attributes in TAR archives are neither stored nor restored.
-- CAB, LZH and DEB are only covered by libarchive's own support; no real sample has been tried.
+- CAB and LZH are only tried with hand-built stored samples: MSZIP, LZX, Quantum and `-lh5-`
+  data, and files from a real writer, are not.
 - ZIP, TAR and the other libarchive formats and 7z stop extracting at the free space less a reserve (256 MiB, or a tenth of the free space when that is less) or at a million files (ADR 0011). The 7z limit is watched, not enforced: a very fast write can get past it before 7z is stopped.
 
 ## Desktop
