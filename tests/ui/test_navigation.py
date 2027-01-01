@@ -114,7 +114,7 @@ def test_a_typed_slash_at_the_end_adds_no_folder(qtbot, folder) -> None:  # type
     window.navigation.tree_action.trigger()
     assert current(window).text() == folder.name
     assert names(current(window)) == ["docs", "music", "R&D"]
-    options = window.menuBar().actions()[3].menu()
+    options = next(a.menu() for a in window.menuBar().actions() if a.text() == "Optio&ns")
     assert options.actions()[0] is window.navigation.tree_action  # type: ignore[union-attr]
 
 
