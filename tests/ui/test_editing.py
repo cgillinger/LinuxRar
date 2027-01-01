@@ -576,3 +576,35 @@ def test_long_range_search_follows_method_and_dictionary(qtbot, tmp_path: Path) 
     dialog.dictionary.addItem("8 GB", 8 * 1024 * 1024)
     dialog.dictionary.setCurrentIndex(dialog.dictionary.count() - 1)
     assert not dialog.long_range.isEnabled() and dialog.long_range.currentIndex() == 0
+
+
+def press(window, text: str) -> None:  # type: ignore[no-untyped-def]
+    next(b for b in window.message.buttons() if b.text().replace("&", "") == text).click()
+
+
+def test_delete_permanently(qtbot, window, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep").write_text("k")
+    tree = window.disk / "tree"
+    tree.mkdir()
+    (tree / "f").write_text("f")
+    (tree / "link").symlink_to(outside)
+    (window.disk / "alias").symlink_to(outside)
+    load(qtbot, window, window.disk)
+    window.view.setFocus()
+    select(window, "tree", "alias")
+    qtbot.keyClick(window.view, Qt.Key.Key_Delete, Qt.KeyboardModifier.ShiftModifier)
+    assert "2 items permanently" in window.message.text()
+    press(window, "Cancel")
+    assert tree.exists()
+    window.remove_action.trigger()
+    press(window, "Delete permanently")
+    qtbot.waitUntil(lambda: "permanently deleted" in window.status.text(), timeout=5000)
+    assert window.status.text().startswith("2 ")
+    assert not tree.exists() and not (window.disk / "alias").is_symlink()
+    assert (outside / "keep").read_text() == "k"
+    inside(qtbot, window)
+    select(window, "a.txt")
+    window.remove_action.trigger()
+    assert "from the archive" in window.message.text()

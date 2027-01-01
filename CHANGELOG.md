@@ -7,6 +7,7 @@
 - Long range search (RAR's -mcl) can be set in the Add dialog.
 - Repair works on a volume set: every volume is repaired from its own recovery record, with one summary. New copies are written; the originals are not changed.
 - Sets with old-style volume names (`.rar`, `.r00`, …) can be repaired the same way and are accepted by “Reconstruct missing volumes” (reconstruction with old-style names is not verified).
+- Shift+Del deletes files and folders on disk permanently, after asking.
 
 ### Fixed
 

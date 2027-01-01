@@ -13,7 +13,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QCoreApplication, QFile, QObject, Qt, QTimer
-from PySide6.QtWidgets import QDialog, QFileDialog, QLineEdit, QVBoxLayout
+from PySide6.QtWidgets import (
+    QDialog,
+    QFileDialog,
+    QLineEdit,
+    QMessageBox,
+    QVBoxLayout,
+)
 
 from day41.core.disk import DiskEntry
 from day41.core.models import ArchiveError, ErrorKind
@@ -71,6 +77,25 @@ def trash(paths: list[Path]) -> list[str]:
         if not (moved[0] if isinstance(moved, tuple) else moved):
             text = QCoreApplication.translate("editing", "could not move to the trash: {path}")
             failed.append(text.format(path=path))
+    return failed
+
+
+def remove(paths: list[Path]) -> list[str]:
+    """Blocking. For good. Links are removed themselves, never what they point to.
+    Returns what could not be removed."""
+    failed: list[str] = []
+
+    def note(function: object, path: str, error: BaseException) -> None:
+        failed.append(path)
+
+    for path in paths:
+        try:
+            if stat.S_ISDIR(os.lstat(path).st_mode):
+                shutil.rmtree(path, onexc=note)
+            else:
+                os.unlink(path)
+        except OSError:
+            failed.append(str(path))
     return failed
 
 
@@ -441,6 +466,59 @@ class Editing(QObject):
             paths = [Path(n.path) for n in nodes if isinstance(n, DiskEntry)]
             text = w.tr("Move these to the trash?")
             w._ask(w.tr("Delete"), f"{text}\n\n{listed}", lambda: self._disk_job(paths))
+
+    def delete_permanently(self) -> None:
+        """Shift+Del. In an archive it is the same as Del: entries never go to a trash."""
+        w = self.w
+        if w.in_archive:
+            self.delete()
+            return
+        nodes = w._selected()
+        if not nodes or w.jobs.busy:
+            return
+        paths = [Path(n.path) for n in nodes if isinstance(n, DiskEntry)]
+        names = [escape_text(n.name) + ("/" if n.is_dir else "") for n in nodes[:_NAMED]]
+        if len(nodes) > _NAMED:
+            names.append(w.tr("…and {count} more").format(count=len(nodes) - _NAMED))
+        if len(paths) == 1:
+            text = w.tr("Delete 1 item permanently? It will not go to the trash.")
+        else:
+            text = w.tr("Delete {count} items permanently? They will not go to the trash.")
+        box = QMessageBox(w)
+        box.setWindowTitle(w.tr("Delete permanently"))
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(text.format(count=len(paths)) + "\n\n" + "\n".join(names))
+        yes = box.addButton(w.tr("Delete permanently"), QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(box.addButton(w.tr("Cancel"), QMessageBox.ButtonRole.RejectRole))
+
+        def finished(_: int) -> None:
+            if box.clickedButton() is yes:
+                self._remove_job(paths)
+
+        box.finished.connect(finished)
+        w.message = box
+        box.open()
+
+    def _remove_job(self, paths: list[Path]) -> None:
+        w = self.w
+
+        def done(result: object) -> None:
+            failed = result if isinstance(result, list) else [str(p) for p in paths]
+            if failed:
+                w._tell(
+                    w.tr("Delete"),
+                    w.tr("Some items could not be deleted."),
+                    "\n".join(escape_text(f) for f in failed[:50]),
+                )
+            removed = len(paths) - sum(os.path.lexists(p) for p in paths)
+            w.status_after = (
+                w.tr("1 item was permanently deleted")
+                if removed == 1
+                else w.tr("{count} items were permanently deleted").format(count=removed)
+            )
+            w._relist()
+
+        w.background.run(lambda: remove(paths), done)
 
     def _disk_job(self, paths: list[Path]) -> None:
         def done(failed: object) -> None:
