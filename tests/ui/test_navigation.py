@@ -109,6 +109,15 @@ def test_tree_follows_the_disk_and_navigates(qtbot, folder) -> None:  # type: ig
     assert "new" in names(current(window))
 
 
+def test_a_typed_slash_at_the_end_adds_no_folder(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, f"{folder}/")
+    window.navigation.tree_action.trigger()
+    assert current(window).text() == folder.name
+    assert names(current(window)) == ["docs", "music", "R&D"]
+    options = window.menuBar().actions()[3].menu()
+    assert options.actions()[0] is window.navigation.tree_action  # type: ignore[union-attr]
+
+
 def test_hidden_folders_follow_the_setting(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
     window = start(qtbot, folder)
     window.navigation.tree_action.trigger()

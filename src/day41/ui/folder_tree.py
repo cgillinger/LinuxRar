@@ -64,6 +64,10 @@ class FolderTree(QTreeView):
         self.clicked.connect(self._choose)
         self.activated.connect(self._choose)
 
+    def _cwd(self) -> str:
+        """The folder in the list, without the slash a typed path may end with."""
+        return os.path.normpath(self._window.cwd)
+
     def clear(self) -> None:
         self.folders.clear()
         self._keys = []
@@ -132,7 +136,7 @@ class FolderTree(QTreeView):
         names = {n for n in self._disk.get(path, []) if hidden or not n.startswith(".")}
         # The way to the folder in the list is shown, even through a hidden folder.
         below = os.path.join(path, "")
-        cwd = self._window.cwd
+        cwd = self._cwd()
         if cwd.startswith(below) and cwd != path:
             names.add(cwd[len(below) :].split("/")[0])
         return self._fill(item, [(os.path.join(path, n), n, True) for n in names])
@@ -140,7 +144,7 @@ class FolderTree(QTreeView):
     def _follow_disk(self) -> None:
         if self._archive_tree is not None:
             self.clear()
-        cwd = os.path.normpath(self._window.cwd)
+        cwd = self._cwd()
         # Just listed by the window, so there is nothing to read again.
         self._disk[cwd] = [e.name for e in self._window._disk if e.is_dir]
         item, path = self._top("/", "/"), "/"
@@ -167,7 +171,7 @@ class FolderTree(QTreeView):
 
     def _on_listed(self, path: str, names: list[str]) -> None:
         self._pending.discard(path)
-        if self._archive_tree is not None or path == self._window.cwd:
+        if self._archive_tree is not None or path == self._cwd():
             return  # no longer the disk, or the window's own listing is newer
         item: QStandardItem | None = self.folders.item(0)
         walked = "/"
@@ -177,7 +181,7 @@ class FolderTree(QTreeView):
         if item is not None:
             self._disk[path] = names
             self._fill_disk(item, path)
-            if self._window.cwd.startswith(os.path.join(path, "")):
+            if self._cwd().startswith(os.path.join(path, "")):
                 self.scrollTo(self.currentIndex())  # siblings above pushed it down
 
     def _child(self, item: QStandardItem | None, key: str) -> QStandardItem | None:
@@ -226,7 +230,7 @@ class FolderTree(QTreeView):
         key = self._key(item)
         if isinstance(key, Folder):
             self._fill_archive(item, key)
-        elif key is not None and key != self._window.cwd:
+        elif key is not None and key != self._cwd():
             self._load(key)  # again each time, so a reopened branch is up to date
 
     def _choose(self, index: QModelIndex) -> None:

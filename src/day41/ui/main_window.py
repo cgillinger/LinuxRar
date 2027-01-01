@@ -861,10 +861,7 @@ class MainWindow(QMainWindow):
                 [self.repair_action, self.reconstruct_action, self.find_action, self.info_action],
             ),
             (self.tr("Favorite&s"), []),  # filled by self.favorites
-            (
-                self.tr("Optio&ns"),
-                [self.navigation.tree_action, self.hidden_action, self.settings_action],
-            ),
+            (self.tr("Optio&ns"), [self.hidden_action, self.settings_action]),
             (self.tr("&Help"), [self.engine_action, self.import_action, about]),
         )
         for title, actions in menus:

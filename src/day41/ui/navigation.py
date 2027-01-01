@@ -104,6 +104,10 @@ class Navigation(QObject):
         """Put the tree left of the list, shown if it was the last time."""
         splitter.insertWidget(0, self.tree)
         splitter.setStretchFactor(0, 1)
+        hidden = self._window.hidden_action
+        for menu in hidden.associatedObjects():
+            if isinstance(menu, QMenu):  # Options
+                menu.insertAction(hidden, self.tree_action)
         self.tree_action.toggled.connect(self._show_tree)
         self.tree_action.setChecked(bool(SettingsStore().load()["folder_tree"]))
         # Only the user's own choice is stored.
