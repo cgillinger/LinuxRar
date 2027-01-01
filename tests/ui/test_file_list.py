@@ -148,6 +148,8 @@ def test_rename_checks_the_folder_the_file_is_in(qtbot, folder, monkeypatch) -> 
     monkeypatch.setattr(window, "_tell", lambda _, text, *a: told.append(text))
 
     def rename(path: str, new: str) -> None:
+        # A modifier left over from an earlier test's key click would extend the selection.
+        window.view.clearSelection()
         window.view.selectRow(window.model.row_of(path))
         window.editing.rename()
         dialog = window.editing.name_dialog
@@ -219,7 +221,7 @@ def test_comment_pane_can_be_hidden(qtbot, folder) -> None:  # type: ignore[no-u
 
 def test_file_list_menu(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
     window = start(qtbot, folder)
-    options = window.menuBar().actions()[3].menu()
+    options = next(a.menu() for a in window.menuBar().actions() if a.text() == "Optio&ns")
     entries = options.actions()  # type: ignore[union-attr]
     at = entries.index(window.encoding_menu.menuAction())
     assert entries[at - 1].menu().actions() == [  # type: ignore[union-attr]
