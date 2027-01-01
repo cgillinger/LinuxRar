@@ -1,7 +1,7 @@
 """Ctrl+C, Ctrl+V, "Copy full names" and dragging out, to and from file managers.
 
-Files copied out of an archive are first extracted into a private folder, which
-lives until Day 41 is closed. Pasting onto the disk never replaces anything.
+Files copied or dragged out of an archive are first extracted into a private
+folder, which lives until Day 41 is closed. Pasting onto the disk never replaces anything.
 """
 
 from __future__ import annotations
@@ -9,11 +9,12 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from collections.abc import Callable
 from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QMimeData, QUrl
+from PySide6.QtCore import QEventLoop, QMimeData, Qt, QTimer, QUrl
 from PySide6.QtWidgets import QApplication
 
 from day41.backends.base import Capability
@@ -37,6 +38,8 @@ if TYPE_CHECKING:
 
 _GNOME = "x-special/gnome-copied-files"
 _OURS = f"application/x-day41-{os.getpid()}"
+# A drag extracts before it starts, while the user waits with the button held.
+DRAG_LIMIT = 256 * 1024**2
 
 
 def file_data(paths: list[Path]) -> QMimeData:
@@ -91,6 +94,7 @@ def paste_into(folder: Path, sources: list[Path]) -> list[str]:
 class Clipboard:
     def __init__(self, window: MainWindow) -> None:
         self.w = window
+        self._dragging = False
 
     def copy(self) -> None:
         w = self.w
@@ -103,8 +107,18 @@ class Clipboard:
             return
         if w.jobs.busy or not w.can() & Capability.EXTRACT:
             return
+
+        def ready(found: list[Path]) -> None:
+            QApplication.clipboard().setMimeData(file_data(found))
+            w.status.setText(w.tr("{count} copied to the clipboard").format(count=len(found)))
+
+        self._extract([n for n in nodes if isinstance(n, Node)], ready)
+
+    def _extract(self, nodes: list[Node], then: Callable[[list[Path]], None]) -> None:
+        """Extract into a fresh private folder. ``then`` only hears of success."""
+        w = self.w
         archive, base = Path(w.archive), w.folder.path
-        entries = w._stored_paths([n for n in nodes if isinstance(n, Node)])
+        entries = w._stored_paths(nodes)
         made: list[Path] = []
 
         def run(
@@ -131,11 +145,48 @@ class Clipboard:
                 return
             found = sorted(made[0].iterdir())
             if found:
-                QApplication.clipboard().setMimeData(file_data(found))
-                w.status.setText(w.tr("{count} copied to the clipboard").format(count=len(found)))
+                then(found)
 
         title = w.tr("Copying from {name}").format(name=archive.name)
         w._start_reading("copy", [Task(title, archive.name, run)], entries, done)
+
+    def drag_from_archive(self) -> list[Path]:
+        """Extract the selection before a drag: the files must exist when it starts.
+
+        Blocks, with the event loop running. Empty if there is nothing to drag.
+        """
+        w = self.w
+        nodes = [n for n in w._selected() if isinstance(n, Node)]
+        # Moving the mouse during the wait asks for another drag.
+        if self._dragging or not nodes or w.jobs.busy:
+            return []
+        if w.listing is None or w.listing.damaged or not w.can() & Capability.EXTRACT:
+            w.status.setText(w.tr("To take files out, press Ctrl+C and paste them."))
+            return []
+        if sum(n.size for n in nodes) > DRAG_LIMIT:
+            w.status.setText(w.tr("Too much to drag: extract it with Extract To instead."))
+            return []
+        made: list[Path] = []
+        loop = QEventLoop()
+        watch = QTimer()
+
+        def look() -> None:
+            # Not only the callback: a cancelled password prompt never calls it.
+            if not w.jobs.busy and w.password_dialog is None:
+                loop.quit()
+
+        watch.timeout.connect(look)
+        self._dragging = True
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            self._extract(nodes, made.extend)
+            watch.start(20)
+            loop.exec()
+        finally:
+            watch.stop()
+            QApplication.restoreOverrideCursor()
+            self._dragging = False
+        return made
 
     def copy_names(self) -> None:
         w = self.w

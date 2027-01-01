@@ -1121,13 +1121,15 @@ class MainWindow(QMainWindow):
         dialog.open()
 
     def _drag_out(self) -> None:
-        """Disk files can be dragged. Qt offers no way to extract on the drop."""
+        """Out of an archive the files are extracted first, then dragged as disk files."""
         if self.in_archive:
-            self.status.setText(self.tr("To take files out, press Ctrl+C and paste them."))
-            return
-        paths = [Path(n.path) for n in self._selected() if isinstance(n, DiskEntry)]
+            paths = self.clipboard.drag_from_archive()
+        else:
+            paths = [Path(n.path) for n in self._selected() if isinstance(n, DiskEntry)]
         if paths:
-            drag = QDrag(self)
+            # The view as source: drops on this window are then ignored, so the
+            # temporary copies are never added to the open archive.
+            drag = QDrag(self.view)
             drag.setMimeData(file_data(paths))
             drag.exec(Qt.DropAction.CopyAction)
 

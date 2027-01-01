@@ -42,7 +42,7 @@ Done:
 
 Next round:
 - [x] Profiles: built-in, save, organise, default (built-in names not confirmed against WinRAR; no passwords)
-- [ ] Copy and paste through the clipboard and copy full names: done. Dragging out of an archive: not done, Qt gives no reliable way to extract on the drop (files on disk can be dragged)
+- [ ] Copy and paste through the clipboard and copy full names: done. Dragging out of an archive: done (extracted to a temporary folder when the drag starts, as Ark does; tried by automatic tests, not by hand)
 - [x] Dropping files on an open archive adds them (tried by hand in KDE Plasma with 0.2.1)
 - [x] Job queue: further jobs wait, never run in parallel. When done: nothing, sound, notification, sleep, shut down
 - [ ] Update mode "ask before overwrite"

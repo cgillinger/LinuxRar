@@ -4,6 +4,7 @@
 
 ### Added
 - A right-click menu in GNOME's Files (Nautilus) with the same commands as in Dolphin, when the nautilus-python package is installed.
+- Files can be dragged out of an archive into a file manager (up to 256 MiB per drag).
 
 ## 0.6.0 – 2027-01-01
 
