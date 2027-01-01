@@ -14,7 +14,7 @@ Open a folder or an archive with Enter or a double-click. The first row, `..`, g
 - **View**: show a file in the built-in viewer.
 - **Delete**: delete files.
 - **Find**: search by name, text or hex.
-- **Info**: facts about the open archive.
+- **Info**: facts about the open archive, or about the selected files and folders on disk, with an estimate of how well they would compress.
 - **Repair**: repair a damaged RAR archive.
 
 A button is grey when it cannot be used here, and Repair is hidden where repairing is not possible.

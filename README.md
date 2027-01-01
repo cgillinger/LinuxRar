@@ -76,7 +76,7 @@ It is less mysterious than it sounds:
 
 Not there yet:
 
-- the Wizard, Info for files and folders on disk (archives have it), reports, converting archives and self-extracting archives
+- the Wizard, reports, converting archives and self-extracting archives
 - volumes for ZIP and 7z, and changing existing 7z and TAR archives (ZIP can be changed)
 
 The goal is everything WinRAR does that makes sense on Linux. The [checklist](docs/research/winrar-parity.md) shows what is done and what is left.
