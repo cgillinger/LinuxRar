@@ -224,7 +224,12 @@ def test_file_list_menu(qtbot, folder) -> None:  # type: ignore[no-untyped-def]
     options = next(a.menu() for a in window.menuBar().actions() if a.text() == "Optio&ns")
     entries = options.actions()  # type: ignore[union-attr]
     at = entries.index(window.encoding_menu.menuAction())
+    separator = entries[at - 1].menu().actions()[2]  # type: ignore[union-attr]
+    assert separator.isSeparator()
     assert entries[at - 1].menu().actions() == [  # type: ignore[union-attr]
+        window.details_action,
+        window.list_action,
+        separator,
         window.flat_action,
         window.comment_pane_action,
     ]

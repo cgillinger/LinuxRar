@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import quote_from_bytes
 
 from PySide6.QtCore import (
@@ -52,13 +53,17 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QListView,
     QMainWindow,
     QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QSplitter,
+    QStackedWidget,
     QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTableView,
     QToolBar,
     QToolButton,
@@ -99,6 +104,7 @@ from day41.ui.entry_model import (
     SIZE,
     ColumnChoice,
     EntryModel,
+    Index,
     escape_text,
     format_size,
     theme_icon,
@@ -126,6 +132,7 @@ from day41.ui.tempstore import TempStore
 from day41.ui.viewer import printable
 
 APP_NAME = "Day 41"
+LIST_COLUMN_LIMIT = 400  # pixels; longer names are elided
 SEARCH_DELAY_MS = 200
 _MAX_WARNINGS_SHOWN = 5
 _DAMAGE = (
@@ -374,10 +381,19 @@ class PasswordDialog(QDialog):
         return password
 
 
-class _EntryView(QTableView):
-    up_requested = Signal()
-    drag_requested = Signal()
-    keypad_pressed = Signal(int)  # the numpad's +, - or *
+# For the type checker only: the mixin is mixed into item views.
+if TYPE_CHECKING:
+    _KeysBase = QAbstractItemView
+else:
+    _KeysBase = object
+
+
+class _EntryKeys(_KeysBase):
+    """The keys and the marking that the table and the list share."""
+
+    up_requested: Signal  # declared by each view class
+    drag_requested: Signal
+    keypad_pressed: Signal
 
     def startDrag(self, actions: Qt.DropAction) -> None:
         self.drag_requested.emit()
@@ -428,6 +444,73 @@ class _EntryView(QTableView):
             self.selectionModel().select(
                 everything, QItemSelectionModel.SelectionFlag.ClearAndSelect
             )
+
+
+class _EntryView(_EntryKeys, QTableView):
+    up_requested = Signal()
+    drag_requested = Signal()
+    keypad_pressed = Signal(int)  # the numpad's +, - or *
+
+
+class _NameDelegate(QStyledItemDelegate):
+    """Every name in the list gets the same room, set by the list."""
+
+    width = 0
+
+    def sizeHint(self, option: QStyleOptionViewItem, index: Index) -> QSize:
+        size = super().sizeHint(option, index)
+        return QSize(self.width or size.width(), size.height())
+
+
+class _EntryList(_EntryKeys, QListView):
+    """Names only, flowing down and then to the right (WinRAR's "List")."""
+
+    up_requested = Signal()
+    drag_requested = Signal()
+    keypad_pressed = Signal(int)
+
+    def __init__(self, model: EntryModel, selection: QItemSelectionModel) -> None:
+        super().__init__()
+        self.setViewMode(QListView.ViewMode.ListMode)
+        self.setFlow(QListView.Flow.TopToBottom)
+        self.setWrapping(True)
+        self.setResizeMode(QListView.ResizeMode.Adjust)
+        self.setUniformItemSizes(True)
+        self.setTextElideMode(Qt.TextElideMode.ElideMiddle)  # keeps the extension and "*"
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.setDragEnabled(True)
+        self._delegate = _NameDelegate(self)
+        self.setItemDelegate(self._delegate)
+        self.setModel(model)
+        self.setModelColumn(NAME)
+        self.setSelectionModel(selection)
+
+    def reset(self) -> None:
+        self._delegate.width = 0  # other names: measure again
+        super().reset()
+
+    def doItemsLayout(self) -> None:
+        # Uniform sizes are taken from one row, whichever it is, so all get one width.
+        if not self._delegate.width:  # not at every resize: that is slow with many rows
+            self._delegate.width = self._column_width()
+        super().doItemsLayout()
+
+    def _column_width(self) -> int:
+        model = self.model()
+        metrics = self.fontMetrics()
+        widest = max(
+            (
+                metrics.horizontalAdvance(model.index(row, NAME).data())
+                for row in range(model.rowCount())
+            ),
+            default=0,
+        )
+        if not model.rowCount():
+            return 0
+        # The icon and margins; one very long name must not make every column huge.
+        return min(widest + self.iconSize().width() + 40, LIST_COLUMN_LIMIT)
 
 
 class MainWindow(QMainWindow):
@@ -528,6 +611,16 @@ class MainWindow(QMainWindow):
         self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.view.customContextMenuRequested.connect(self._context_menu)
 
+        self.list_view = _EntryList(self.model, self.view.selectionModel())
+        self.list_view.activated.connect(self._activate)
+        self.list_view.up_requested.connect(self.go_up)
+        self.list_view.drag_requested.connect(self._drag_out)
+        self.list_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.list_view.customContextMenuRequested.connect(self._context_menu)
+        self.views = QStackedWidget()
+        self.views.addWidget(self.view)
+        self.views.addWidget(self.list_view)
+
         self.navigation = Navigation(self)
         self._make_actions()
         self.hidden_action.setChecked(bool(values["show_hidden"]))
@@ -589,7 +682,7 @@ class MainWindow(QMainWindow):
         self.comment_pane.setReadOnly(True)
         self.comment_pane.hide()
         splitter = QSplitter()
-        splitter.addWidget(self.view)
+        splitter.addWidget(self.views)
         splitter.addWidget(self.comment_pane)
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 1)
@@ -836,13 +929,14 @@ class MainWindow(QMainWindow):
         self.settings_action = QAction(self.tr("Settings…"), self)
         self.settings_action.setShortcut(QKeySequence("Ctrl+S"))
         self.settings_action.triggered.connect(lambda _=False: self.show_settings())
-        self.selector = Selector(self.view, self.model, self)
+        self.selector = Selector(self.view, self.model, self, self.focus_list)
         keys = {
             Qt.Key.Key_Plus: self.selector.select_group,
             Qt.Key.Key_Minus: self.selector.deselect_group,
             Qt.Key.Key_Asterisk: self.selector.invert,
         }
-        self.view.keypad_pressed.connect(lambda key: keys[Qt.Key(key)]())
+        for view in (self.view, self.list_view):
+            view.keypad_pressed.connect(lambda key: keys[Qt.Key(key)]())
         # No shortcuts: "+" on the main keyboard would then trigger them.
         self.selection_actions = []
         for text, slot in (
@@ -865,6 +959,19 @@ class MainWindow(QMainWindow):
         self.comment_pane_action.setChecked(bool(values["comment_pane"]))
         self.comment_pane_action.toggled.connect(lambda _: self._update_comment())
         self.comment_pane_action.triggered.connect(lambda on: self._save_view("comment_pane", on))
+        self.details_action = QAction(self.tr("&Details"), self)
+        self.list_action = QAction(self.tr("&List"), self)
+        self.view_mode_group = QActionGroup(self)
+        for action in (self.details_action, self.list_action):
+            action.setCheckable(True)
+            self.view_mode_group.addAction(action)
+        self.list_action.toggled.connect(self._show_as_list)
+        # Choosing Details unchecks List; either way the stored value is List's state.
+        self.view_mode_group.triggered.connect(
+            lambda _: self._save_view("list_view", self.list_action.isChecked())
+        )
+        self.details_action.setChecked(True)
+        self.list_action.setChecked(bool(values["list_view"]))
         # Our own key, not WinRAR's: F3 is Find.
         self.filter_action = QAction(self.tr("Find in archive"), self)
         self.filter_action.setShortcut(QKeySequence("Ctrl+E"))
@@ -921,8 +1028,12 @@ class MainWindow(QMainWindow):
                 self.encoding_menu.setEnabled(False)  # until an archive is open
                 made.insertMenu(self.settings_action, self.encoding_menu)
                 file_list = QMenu(self.tr("&File list"), self)
+                file_list.addActions([self.details_action, self.list_action])
+                file_list.addSeparator()
                 file_list.addActions([self.flat_action, self.comment_pane_action])
                 made.insertMenu(self.encoding_menu.menuAction(), file_list)
+        # Those with a shortcut that works only while the list has focus.
+        self.list_view.addActions(self.view.actions())
         toolbar = QToolBar(self.tr("Main toolbar"))
         toolbar.setIconSize(QSize(48, 48))
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
@@ -941,6 +1052,28 @@ class MainWindow(QMainWindow):
         self.repair_separator = toolbar.addSeparator()
         toolbar.addAction(self.repair_action)
         self.addToolBar(toolbar)
+
+    def _active_view(self) -> _EntryView | _EntryList:
+        return self.list_view if self.list_action.isChecked() else self.view
+
+    def focus_list(self) -> None:
+        self._active_view().setFocus()
+
+    def _show_as_list(self, as_list: bool) -> None:
+        old = self.views.currentWidget()
+        new = self.list_view if as_list else self.view
+        focused = old is not None and old.hasFocus()
+        selection = self.view.selectionModel()
+        current = selection.currentIndex()
+        if current.isValid():
+            # The list shows only this column and ignores a cursor in another.
+            current = current.siblingAtColumn(NAME)
+            selection.setCurrentIndex(current, QItemSelectionModel.SelectionFlag.NoUpdate)
+        self.views.setCurrentWidget(new)
+        if current.isValid():
+            new.scrollTo(current)
+        if focused:
+            new.setFocus()
 
     def can(self) -> Capability:
         """What can be done here: formats differ, so an open archive decides."""
@@ -1149,7 +1282,7 @@ class MainWindow(QMainWindow):
             self._set_notice("")
         self._apply_mode()
         self._show_folder(request.select)
-        self.view.setFocus()
+        self.focus_list()
         if self.status_after:  # about what was just done here
             self.status.setText(self.status_after)
             self.status_after = ""
@@ -1199,7 +1332,7 @@ class MainWindow(QMainWindow):
         )
         self._apply_mode()
         self._show_folder(request.select)
-        self.view.setFocus()
+        self.focus_list()
 
     def _show_error(self, request: _Request, error: ArchiveError) -> None:
         if error.kind in (ErrorKind.PASSWORD_REQUIRED, ErrorKind.WRONG_PASSWORD):
@@ -1336,18 +1469,18 @@ class MainWindow(QMainWindow):
         if paths:
             # The view as source: drops on this window are then ignored, so the
             # temporary copies are never added to the open archive.
-            drag = QDrag(self.view)
+            drag = QDrag(self._active_view())
             drag.setMimeData(file_data(paths))
             drag.exec(Qt.DropAction.CopyAction)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
-        if event.source() is self.view:
+        if event.source() in (self.view, self.list_view):
             return
         if any(url.isLocalFile() for url in event.mimeData().urls()):
             event.acceptProposedAction()
 
     def dropEvent(self, event: QDropEvent) -> None:
-        if event.source() is self.view:
+        if event.source() in (self.view, self.list_view):
             return
         paths = [Path(url.toLocalFile()) for url in event.mimeData().urls() if url.isLocalFile()]
         if not paths:
@@ -1434,7 +1567,7 @@ class MainWindow(QMainWindow):
     def _address_entered(self) -> None:
         text = self.address.text()
         if text == self.address_text():
-            self.view.setFocus()
+            self.focus_list()
             return
         if self.in_archive:
             # Text under the archive's own path is only ever looked up in the
@@ -1456,7 +1589,7 @@ class MainWindow(QMainWindow):
             self._set_notice(self._no_folder(path))
         else:
             self.navigate(folder)
-            self.view.setFocus()
+            self.focus_list()
 
     def _apply_mode(self) -> None:
         inside = self.in_archive
@@ -1566,8 +1699,11 @@ class MainWindow(QMainWindow):
     def _select(self, name: str) -> None:
         row = self.model.row_of(name)
         if row >= 0:
-            self.view.selectRow(row)
-            self.view.scrollTo(self.model.index(row, 0))
+            index = self.model.index(row, NAME)
+            # Not selectRow: it does nothing dependable on a hidden table.
+            flags = QItemSelectionModel.SelectionFlag
+            self.view.selectionModel().setCurrentIndex(index, flags.ClearAndSelect | flags.Rows)
+            self._active_view().scrollTo(index)
 
     def _select_first(self) -> None:
         """Put the cursor on the first real row, or on ".." if there is none."""
@@ -1577,7 +1713,7 @@ class MainWindow(QMainWindow):
             self.view.selectionModel().setCurrentIndex(
                 self.model.index(row, 0), QItemSelectionModel.SelectionFlag.NoUpdate
             )
-        self.view.scrollToTop()
+        self._active_view().scrollTo(self.model.index(0, NAME))
 
     def run_search(self) -> None:
         self._search_timer.stop()
@@ -1717,7 +1853,7 @@ class MainWindow(QMainWindow):
         self.context_menu.addActions(self.edit_actions)
         self.context_menu.addActions(self.clipboard_actions)
         self.context_menu.addActions([self.repair_action, self.reconstruct_action])
-        self.context_menu.popup(self.view.viewport().mapToGlobal(position))
+        self.context_menu.popup(self._active_view().viewport().mapToGlobal(position))
 
     def add_files(self) -> None:
         self.flows.add_files()

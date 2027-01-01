@@ -19,7 +19,7 @@ CHOICES = {
     "format": tuple(f.name for f in CREATABLE),
 }
 NUMBERS = {"level": (0, 5)}
-BOOLS = ("show_hidden", "exact_sizes", "folder_tree", "flat_view", "comment_pane")
+BOOLS = ("show_hidden", "exact_sizes", "folder_tree", "flat_view", "comment_pane", "list_view")
 # The list columns that may be hidden, in their order after Name.
 COLUMNS = ("size", "packed", "type", "modified", "checksum")
 FOLDERS = ("add_folder", "extract_folder")  # "": beside the files or the archive
@@ -40,6 +40,7 @@ DEFAULTS: Values = {
     "extract_folder": "",
     "flat_view": False,
     "comment_pane": True,
+    "list_view": False,
     "columns": [],  # the hidden ones, from COLUMNS
 }
 

@@ -66,7 +66,7 @@ Next round:
 - [x] Flat view (Ctrl+H), comment pane, column choice (tested offscreen; menu placement not confirmed against WinRAR)
 - [x] Select by mask, deselect by mask, invert (numpad +, -, *; tested offscreen; menu placement not confirmed against WinRAR)
 - [x] Ctrl+E goes to the archive filter field (our key, not WinRAR's)
-- [ ] List view
+- [x] List view (tested offscreen; not confirmed against WinRAR)
 - [ ] Default password (Ctrl+P) and key icon; saved passwords in the desktop's keyring
 - [ ] Settings: General, Compression, Paths, File list and Viewer have the choices that matter so far; Security and Integration are not done
 - [ ] Choose and order toolbar buttons, themes, export and import settings

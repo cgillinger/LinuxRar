@@ -15,6 +15,7 @@
 - Options → File list → Flat view (Ctrl+H) shows every file of an archive with its path.
 - Options → File list → Comment pane hides the archive comment.
 - Ctrl+E goes to the “Find in archive” field.
+- Options → File list → List shows names only, in columns; Details is the table.
 
 ### Changed
 

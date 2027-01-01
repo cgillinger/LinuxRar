@@ -152,7 +152,7 @@ class Navigation(QObject):
     def go_root(self) -> None:
         window = self._window
         self._go(window.tree.root if window.in_archive else "/")
-        window.view.setFocus()
+        window.focus_list()
 
     def _below_address(self) -> QPoint:
         address = self._window.address
@@ -204,7 +204,7 @@ class Navigation(QObject):
             self._go(window.tree.root)  # no need to read it or ask for its password
         else:
             window.open_path(path)
-        window.view.setFocus()
+        window.focus_list()
 
     def save(self) -> None:
         """When the window closes. What cannot be saved is lost without a question."""
