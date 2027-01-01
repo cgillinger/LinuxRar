@@ -75,7 +75,6 @@ Not there yet:
 
 - the Wizard, favorites, a folder tree and reports
 - volumes for ZIP and 7z, and changing existing 7z and TAR archives (ZIP can be changed)
-- dragging files out of an archive with the mouse (copy and paste works)
 
 The goal is everything WinRAR does that makes sense on Linux. The [checklist](docs/research/winrar-parity.md) shows what is done and what is left.
 

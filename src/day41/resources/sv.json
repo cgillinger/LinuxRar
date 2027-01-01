@@ -1,4 +1,5 @@
 {
+  "The files are ready. Hold the mouse button and drag again.": "Filerna är klara. Håll musknappen nere och dra igen.",
   "rar {version} is installed. Version 7.30 or later fixes a security problem where files could be written outside the destination folder; please update RAR.": "rar {version} är installerat. Version 7.30 eller senare rättar ett säkerhetsfel där filer kunde skrivas utanför målmappen. Uppdatera RAR.",
   "Archive format:": "Arkivformat:",
   "{format} archives (*{suffix})": "{format}-arkiv (*{suffix})",
@@ -264,6 +265,7 @@
   "No such folder: {path}": "Mappen finns inte: {path}",
   "All files (*)": "Alla filer (*)",
   "To take files out, press Ctrl+C and paste them.": "Tryck Ctrl+C och klistra in för att ta ut filer.",
+  "Too much to drag: extract it with Extract To instead.": "För mycket att dra: använd Packa upp till i stället.",
   "(evaluation copy, day {day} of {days})": "(utvärderingskopia, dag {day} av {days})",
   "(evaluation copy, evaluation period over)": "(utvärderingskopia, utvärderingstiden är slut)",
   "Reconstructing volumes of {name}": "Återskapar volymer för {name}",
