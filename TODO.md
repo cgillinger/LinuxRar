@@ -60,7 +60,8 @@ E. Settings and security (done 2027-01-01 in 0.10.0, offscreen tests only; xdg-m
    Ctrl+P with key icon: lives until the window closes or the user clears it, shown
    as active, used by queued jobs of the same archive only, never saved; error log
    without passwords or key material; help topics written by us.
-F. Tools (5 h): Wizard for creating and extracting; Info for files and folders;
+F. Tools (done 2027-01-01 in 0.11.0 except Benchmark, moved to H; offscreen tests only, plus real rar for Convert and SFX;
+   the SFX result is never run, so self-extraction itself is unverified): Wizard for creating and extracting; Info for files and folders;
    plain-text Report, then HTML with escaped names; Convert archives; SFX to and from
    with the Linux console module, the target platform labelled, never run to inspect;
    "Scan for viruses" runs `clamscan` when installed, with the states clean,
@@ -70,7 +71,7 @@ F. Tools (5 h): Wizard for creating and extracting; Info for files and folders;
 G. Formats (4 h): volumes for ZIP and 7z; real samples of CAB, LZH and DEB; faster
    text search in many small `.gz` files. Own pass after that: change 7z (`d`, `rn`,
    `u`) and TAR (rewrite), each with preservation tests and swap-in-place.
-H. Last (2 h): choose and order toolbar buttons, export and import of settings
+H. Last (2 h): Benchmark (rar has none; needs our own measurement), choose and order toolbar buttons, export and import of settings
    (without passwords or keys), themes; README and checklist updated; ADRs marked
    "tried by the owner" only after the owner's test.
 

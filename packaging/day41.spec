@@ -83,6 +83,9 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_metainfodir}/%{app_id}.metainfo.xml
 
 %changelog
+* Fri Jan 01 2027 cgillinger <https://github.com/cgillinger/day41> - 0.11.0-1
+- Wizard, Info on disk, reports and print, convert archives, Linux SFX, virus scan
+
 * Fri Jan 01 2027 cgillinger <https://github.com/cgillinger/day41> - 0.10.0-1
 - Session password, Security and Integration settings, error log, help topics, time filters
 

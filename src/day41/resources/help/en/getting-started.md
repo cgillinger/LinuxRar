@@ -23,6 +23,6 @@ Inside an archive, Extract To and Test work on the selected files, or on the who
 
 ## More
 
-The File, Commands and Tools menus hold the rest. Options has the folder tree, the file list, hidden files and Settings, where you choose the language and other defaults. A new language is used the next time Day 41 starts.
+The File, Commands and Tools menus hold the rest. Tools has the Wizard, Repair, Convert archives, Convert archive to SFX, Find, Info, Scan archive for viruses and Generate report. Options has the folder tree, the file list, hidden files and Settings, where you choose the language and other defaults. A new language is used the next time Day 41 starts.
 
 RAR archives need RARLAB's program: see [RAR and your license](rar-engine.md). For keys, see [Keyboard shortcuts](shortcuts.md).

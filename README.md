@@ -18,7 +18,7 @@
 >
 > Now it's time again: this Linux version works with your WinRAR key. In fact, it even **requires** it! (like old WinRAR did)
 
-**The beta is out, and you are welcome to test it:** [download Day 41 0.10.0 beta for Fedora 44](https://github.com/cgillinger/day41/releases/tag/v0.10.0) or [run it from source](#run-it-from-source). Tell us what breaks in an [issue](https://github.com/cgillinger/day41/issues).
+**The beta is out, and you are welcome to test it:** [download Day 41 0.11.0 beta for Fedora 44](https://github.com/cgillinger/day41/releases/tag/v0.11.0) or [run it from source](#run-it-from-source). Tell us what breaks in an [issue](https://github.com/cgillinger/day41/issues).
 
 ![Day 41 showing the contents of a RAR archive, with the buttons Add, Extract To, Test, Find and Info](docs/images/main-window.png)
 
@@ -60,6 +60,7 @@ It is less mysterious than it sounds:
 - **The window:** folder tree, flat view, details or names-only list, your choice of columns, favorites, recent archives, selection by mask, and a filter field for the open archive
 - **Old Windows archives:** file names stored in CP437, CP866, Windows-1251 or another code page can be read as they were meant (Options → Name encoding)
 - **Find:** search by name, text or hex, in folders and inside archives
+- **Tools:** a Wizard for unpacking, creating and adding; Convert archives between RAR, ZIP, 7z and TAR; Linux self-extractors with RARLAB's module, and removing the module from one; reports as text or HTML; printing the file list; a virus scan of the unpacked contents with ClamAV when it is installed
 - **Repair (RAR):** recovery records, recovery volumes, repair of damaged archives and volume sets, and rebuilding of missing volumes, with a plain answer to what was saved. Open any volume of a set and Day 41 starts from the first and names the one that is missing; old `.r00` names work too.
 - **Sandbox:** `rar` and the programs for other formats can only reach what they need for the job (Linux 6.2 or later), so a malicious archive that you open or extract cannot change your other files. [How it works and its limits](docs/architecture/0010-sandbox.md).
 - **Encryption:** AES-256 for RAR, ZIP and 7z. RAR and 7z can hide the file names too. Passwords stay out of process lists and logs. Day 41 can make a password of random words that you can remember, and warns about ones that are easy to guess. A session password (Ctrl+P) is kept for the open archive until the window closes, and is never saved.
@@ -72,11 +73,11 @@ It is less mysterious than it sounds:
 
 ## Project status
 
-**Day 41 is in public beta. The latest version is [0.10.0](https://github.com/cgillinger/day41/releases/tag/v0.10.0).** This is a hobby project. The functions above are tested against RARLAB's RAR 7.30 on Fedora 44. Use copies of important files until the beta has proved itself.
+**Day 41 is in public beta. The latest version is [0.11.0](https://github.com/cgillinger/day41/releases/tag/v0.11.0).** This is a hobby project. The functions above are tested against RARLAB's RAR 7.30 on Fedora 44. Use copies of important files until the beta has proved itself.
 
 Not there yet:
 
-- the Wizard, reports, converting archives and self-extracting archives
+- Benchmark, and choosing the toolbar buttons
 - volumes for ZIP and 7z, and changing existing 7z and TAR archives (ZIP can be changed)
 
 The goal is everything WinRAR does that makes sense on Linux. The [checklist](docs/research/winrar-parity.md) shows what is done and what is left.
@@ -95,7 +96,7 @@ sudo dnf install day41
 Until then, download the `.rpm` file from [the releases page](https://github.com/cgillinger/day41/releases) and install it:
 
 ```sh
-sudo dnf install ~/Downloads/day41-0.10.0-1.fc44.noarch.rpm
+sudo dnf install ~/Downloads/day41-0.11.0-1.fc44.noarch.rpm
 ```
 
 The package is built for Fedora 44 and is not signed. To build it yourself from a checkout (needs `rpm-build`, `python3-devel`, `pyproject-rpm-macros`, `python3-setuptools`, `python3-pyside6`, `desktop-file-utils`, `appstream`):
