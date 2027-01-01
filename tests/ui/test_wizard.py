@@ -55,10 +55,12 @@ def step(wizard: Wizard, page: object) -> None:
     assert wizard.currentPage() is page, wizard.currentPage().error.text()
 
 
-def finish(qtbot, window, wizard: Wizard) -> None:  # type: ignore[no-untyped-def]
+def finish(qtbot, window, wizard: Wizard, kind: str = "create") -> None:  # type: ignore[no-untyped-def]
     wizard.button(QWizard.WizardButton.FinishButton).click()
     assert not wizard.isVisible()
-    qtbot.wait(100)
+    # Creating and adding look at the archive first, in the background.
+    if kind:
+        qtbot.waitUntil(lambda: bool(calls(window, kind)))
     done(qtbot, window)
     window.wait_for_jobs()
 
@@ -92,7 +94,7 @@ def test_unpack_goes_to_a_folder_named_after_the_archive(qtbot, window) -> None:
     step(wizard, wizard.destination_page)
     assert wizard.destination_page.destination.path() == str(window.disk / "a")
     step(wizard, wizard.summary_page)
-    finish(qtbot, window, wizard)
+    finish(qtbot, window, wizard, "extract")
     (job,) = calls(window, "extract")
     assert isinstance(job, ExtractOptions)
     assert (job.archive, job.destination) == (window.disk / "a.rar", window.disk / "a")
@@ -116,7 +118,8 @@ def test_unpack_a_real_zip(qtbot, tmp_path: Path) -> None:  # type: ignore[no-un
     step(wizard, wizard.destination_page)
     wizard.destination_page.destination.setText("out")  # relative: beside the archive
     step(wizard, wizard.summary_page)
-    finish(qtbot, window, wizard)
+    finish(qtbot, window, wizard, "")  # a real engine records no calls
+    qtbot.waitUntil(lambda: (tmp_path / "out" / "sub" / "hello.txt").exists())
     assert (tmp_path / "out" / "sub" / "hello.txt").read_text() == "hello"
     window.temp.close()
 
