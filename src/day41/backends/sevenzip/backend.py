@@ -240,7 +240,8 @@ class SevenZipBackend(NoRecovery):
         about, entries = parse(text)
         if result.cancelled or (result.exit_code != 0 and not entries):
             raise _failure(result, text, password)
-        warnings = [] if result.exit_code == 0 else ["the archive is damaged"]
+        damaged = result.exit_code != 0
+        warnings = ["the archive is damaged"] if damaged else []
         volume = _FIRST_VOLUME.search(path.name)
         # A name of its own: what can be done with a whole ZIP cannot be done here.
         kind = volume[0][1:].upper() if volume else about.get("Type", "?")
@@ -253,6 +254,7 @@ class SevenZipBackend(NoRecovery):
             headers_encrypted=password is not None,
             volume=volume is not None,
             warnings=warnings,
+            damaged=damaged,
         )
 
     def test(

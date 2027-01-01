@@ -997,11 +997,10 @@ class MainWindow(QMainWindow):
                 warnings.append(self._no_folder(request.inner))
             else:
                 self.folder = found
-        damaged = any("damaged" in w for w in listing.warnings)
         self._set_notice(
             "\n".join(warnings),
             "\n".join(technical),
-            repair=Path(request.path) if damaged else None,
+            repair=Path(request.path) if listing.damaged else None,
         )
         self._apply_mode()
         self._show_folder(request.select)

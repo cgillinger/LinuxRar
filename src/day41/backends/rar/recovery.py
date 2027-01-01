@@ -378,7 +378,7 @@ def protect(
         raise ArchiveError(ErrorKind.USAGE, "volumes get a recovery record when they are created")
     if listing.locked:
         raise ArchiveError(ErrorKind.LOCKED, "the archive is locked")
-    if listing.warnings and any("damaged" in warning for warning in listing.warnings):
+    if listing.damaged:
         raise ArchiveError(ErrorKind.BAD_ARCHIVE, "the archive is damaged; repair it first")
     with private_copy(archive, control, free, progress, 100 + percent) as work:
         argv = [str(engine.path), f"rr{percent}p", *_SWITCHES, _password(secret)]

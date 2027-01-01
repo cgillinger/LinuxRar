@@ -232,6 +232,7 @@ def test_damaged_and_foreign(backend: RarBackend, engine: RarEngine, tmp_path: P
     assert listing.entries and {entry.path for entry in listing.entries} <= {"a", "b"}
     assert all(entry.size == 5000 for entry in listing.entries)
     assert listing.warnings[0] == "the archive is damaged; the list may be incomplete"
+    assert listing.damaged
     junk = tmp_path / "junk.rar"
     junk.write_bytes(b"junk")
     assert fails(backend, junk).kind is ErrorKind.BAD_ARCHIVE

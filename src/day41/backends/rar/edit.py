@@ -46,7 +46,7 @@ def _editable(archive: Path, lister: Lister) -> ArchiveListing:
         raise ArchiveError(ErrorKind.USAGE, "archives in volumes cannot be changed")
     if listing.locked:
         raise ArchiveError(ErrorKind.LOCKED, "the archive is locked")
-    if any("damaged" in warning for warning in listing.warnings):
+    if listing.damaged:
         raise ArchiveError(ErrorKind.BAD_ARCHIVE, "the archive is damaged; repair it first")
     return listing
 
