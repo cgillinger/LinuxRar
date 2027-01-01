@@ -559,3 +559,20 @@ def test_a_change_in_a_format_that_cannot_be_updated(qtbot, window, monkeypatch)
     Path(window.opened_files[0].path).write_text("changed text")
     assert window.editing.check_changes(settle=False)
     assert "not in the archive" in window.message.text()
+
+
+def test_long_range_search_follows_method_and_dictionary(qtbot, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    dialog = AddDialog(tmp_path / "n.rar", [tmp_path / "x.txt"], str(tmp_path))
+    qtbot.addWidget(dialog)
+    assert dialog.options().long_range is None
+    for index, wanted in ((1, True), (2, False)):
+        dialog.long_range.setCurrentIndex(index)
+        assert dialog.options().long_range is wanted
+    dialog.level.setCurrentIndex(0)
+    assert not dialog.long_range.isEnabled() and dialog.options().long_range is None
+    dialog.level.setCurrentIndex(3)
+    assert dialog.long_range.isEnabled()
+    dialog.long_range.setCurrentIndex(1)
+    dialog.dictionary.addItem("8 GB", 8 * 1024 * 1024)
+    dialog.dictionary.setCurrentIndex(dialog.dictionary.count() - 1)
+    assert not dialog.long_range.isEnabled() and dialog.long_range.currentIndex() == 0

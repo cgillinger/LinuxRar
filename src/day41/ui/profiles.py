@@ -31,6 +31,7 @@ _COMBOS = {
     "unit": "unit",
     "mode": "mode",
     "quick": "quick",
+    "long_range": "long_range",
     "paths": "paths",
     "delete_mode": "delete_mode",
 }

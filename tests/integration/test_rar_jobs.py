@@ -603,3 +603,12 @@ def test_add_into_a_folder_of_the_archive(backend: RarBackend, tmp_path: Path) -
     assert backend.create(options, lambda _: None, quiet).ok
     files = {e.path for e in backend.list_archive(archive).entries if not e.is_dir}
     assert files == {"a.txt", "deep/er/b.txt"}
+
+
+@pytest.mark.parametrize("long_range", [True, False])
+def test_the_engine_accepts_long_range_search(
+    backend: RarBackend, tmp_path: Path, long_range: bool
+) -> None:
+    source = write(tmp_path / "in", {"a.txt": b"again and again\n" * 100})
+    report = pack(backend, tmp_path / "a.rar", source / "a.txt", long_range=long_range)
+    assert report.ok

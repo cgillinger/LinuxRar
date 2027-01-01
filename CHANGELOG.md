@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Long range search (RAR's -mcl) can be set in the Add dialog.
+
 ## 0.7.0 – 2027-01-01
 
 - A right-click menu in GNOME's Files (Nautilus) with the same commands as in Dolphin, when the nautilus-python package is installed.

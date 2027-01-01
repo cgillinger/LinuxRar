@@ -39,6 +39,7 @@ Done:
 - [x] Backup tab: name by date mask, keep previous versions
 - [x] Options tab: quick open information, BLAKE2, identical files as references,
       hard links as links, threads (effect of quick open and threads not measured)
+- [x] Advanced tab: long range search (effect not measured)
 
 Next round:
 - [x] Profiles: built-in, save, organise, default (built-in names not confirmed against WinRAR; no passwords)
@@ -46,7 +47,7 @@ Next round:
 - [x] Dropping files on an open archive adds them (tried by hand in KDE Plasma with 0.2.1)
 - [x] Job queue: further jobs wait, never run in parallel. When done: nothing, sound, notification, sleep, shut down
 - [ ] Update mode "ask before overwrite"
-- [ ] Filter by age; time precision; archive time; long-range search
+- [ ] Filter by age; time precision; archive time
 - [ ] Print; delete permanently on disk (Shift+Del); comment without opening the archive
 - [ ] Ask afterwards whether to delete an extracted archive
 

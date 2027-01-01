@@ -81,6 +81,7 @@ class CreateOptions:
     follow_symlinks: bool = False
     store_owner: bool = False
     threads: int | None = None
+    long_range: bool | None = None  # None: engine decides
     keep_linux_metadata: bool = False  # ADR 0007
     into: str = ""  # folder inside the archive that receives the sources
 
