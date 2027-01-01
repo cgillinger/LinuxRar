@@ -1,7 +1,11 @@
 """Searching real files and real archives. No test here needs ``rar``."""
 
+import bz2
+import gzip
+import lzma
 import os
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -12,6 +16,7 @@ from day41.backends.libarchive.backend import LibarchiveBackend
 from day41.backends.router import Backends
 from day41.backends.sevenzip.backend import SevenZipBackend
 from day41.core import find as module
+from day41.core import quickread
 from day41.core.find import FindOptions, FindSummary, Hit, Skip, check, find, name_filter
 from day41.core.models import ArchiveEntry, ArchiveListing
 from day41.core.operations import CreateOptions, JobControl, Report
@@ -176,6 +181,55 @@ def test_single_packed_file(search: Search, tmp_path: Path) -> None:
     assert search(place, names="*.txt") == {"log.txt.gz/log.txt"}
     assert search(place, names="*.txt", text="needle") == {"log.txt.gz/log.txt"}
     assert search(place, names="*.gz", text="needle") == set()
+
+
+def test_reading_here_finds_what_the_worker_finds(
+    search: Search, backend: Backends, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    place = tmp_path / "logs"
+    place.mkdir()
+    text = b"one needle \x00\xff\n" * 100
+    (place / "in").write_bytes(text)
+    zipped = pack(backend, tmp_path / "a.zip", place / "in").read_bytes()
+    tarred = pack(backend, tmp_path / "a.tar", place / "in").read_bytes()
+    (place / "in").unlink()
+    packed = gzip.compress(text)
+    made = {
+        "a.log.gz": packed,
+        "b.LOG.BZ2": bz2.compress(text),
+        "c.log.xz": lzma.compress(text),
+        "two.gz": gzip.compress(b"nee") + gzip.compress(b"dle"),
+        "no.gz": gzip.compress(b"nothing"),
+        "empty.gz": gzip.compress(b""),
+        "cut.gz": packed[:-5],
+        "junk.gz": packed + b"junk",
+        "junk.xz": lzma.compress(text) + b"junk",
+        "tar.gz.bz2": packed,  # not what its name says
+        "hidden-tar.gz": gzip.compress(tarred),
+        "zip.gz": zipped,
+        "packed-zip.gz": gzip.compress(zipped),
+        "..gz": packed,
+    }
+    zstd = pytest.importorskip("compression.zstd") if sys.version_info >= (3, 14) else None
+    if zstd:
+        made["d.log.zst"] = zstd.compress(text)
+    for name, data in made.items():
+        (place / name).write_bytes(data)
+
+    def everything() -> list[object]:
+        result: list[object] = []
+        for options in ({"text": "NEEDLE", "hidden": True}, {"hex": "00 ff", "hidden": True}):
+            search(place, **options)
+            result += [search.hits, search.summary]
+        return result
+
+    quick = everything()
+    read = []
+    monkeypatch.setattr(quickread, "inner_name", lambda name: read.append(name))
+    assert everything() == quick
+    assert read  # the worker did it this time
+    names = {os.path.basename(hit.path) for hit in quick[0]}  # type: ignore[attr-defined]
+    assert {"a.log.gz", "b.LOG.BZ2", "c.log.xz", "two.gz"} <= names
 
 
 @pytest.mark.parametrize("suffix", ["zip", "7z"])
