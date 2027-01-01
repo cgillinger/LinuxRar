@@ -220,7 +220,9 @@ class Converter:
         if failed and SettingsStore().load()["error_log"]:
             for source, error in failed:
                 errorlog.record(error.kind.name, "convert", source.name, error.detail)
-        if not w.in_archive:
+        if w.in_archive and not Path(w.archive).exists():
+            w.open_path(Path(w.archive).parent)  # it is gone from under the window
+        elif not w.in_archive:
             w._relist()
         if not results:
             return

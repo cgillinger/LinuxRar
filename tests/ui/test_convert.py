@@ -87,6 +87,16 @@ def test_dialog_options_and_summary(qtbot, window, backend, tmp_path) -> None:  
     assert files(tmp_path) == ["a.rar", "a.zip", "b.rar", "b.zip"]
 
 
+def test_deleting_the_open_archive_leaves_it(qtbot, window, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    load(qtbot, window, tmp_path / "a.rar")
+    dialog = ask(window)
+    dialog.delete.setChecked(True)
+    dialog.accept()
+    assert "original was deleted" in summary(qtbot, window)
+    qtbot.waitUntil(lambda: not window.in_archive and window.cwd == str(tmp_path), timeout=5000)
+    assert files(tmp_path) == ["a-1.rar", "b.rar"]
+
+
 def test_password_is_asked_once(qtbot, window, backend, tmp_path) -> None:  # type: ignore[no-untyped-def]
     backend.encrypted = True
     select(window, "a.rar")
@@ -99,6 +109,8 @@ def test_password_is_asked_once(qtbot, window, backend, tmp_path) -> None:  # ty
     text = summary(qtbot, window)
     assert "not encrypted" in text and SECRET not in text
     assert window.password_dialog is None
+    assert len(window.findChildren(PasswordDialog)) <= 1
+    assert [p for name, p in backend.calls if name == "extract"] == [SECRET]
     assert [o.password for name, o in backend.calls if name == "create"] == [None]
 
 

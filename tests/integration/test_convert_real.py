@@ -154,6 +154,8 @@ def test_original_deleted_only_when_asked(backend: Backends, tree: Path, tmp_pat
     source = make(backend, tmp_path / "a.rar", tree)
     done = turn(backend, source, TAR_GZ, folder=out)
     assert done.target == out / "a.tar.gz" and source.exists() and not done.deleted
+    back = turn(backend, done.target, ZIP, folder=out)
+    assert back.problems == []
     done = turn(backend, source, ZIP, delete_original=True)
     assert done.deleted and not source.exists() and done.target.exists()
 
