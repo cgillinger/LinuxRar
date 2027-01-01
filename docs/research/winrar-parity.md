@@ -93,7 +93,8 @@ Next round:
   (ADR 0010) and the never-`-ola` rule (ADR 0002). A restriction, not a Linux limit.
 - "Open shared files" (`-dh`): Linux has no mandatory sharing locks, so it does nothing.
 - Saved passwords in the desktop keyring: not now; a session password (Ctrl+P) instead.
-- Windows SFX modules: only the Linux console module, see below.
+- Windows SFX modules: not until RARLAB has answered whether they may be used;
+  asked after their reply to the first mail. The Linux console module is planned.
 
 ## Cannot exist on Linux
 - NTFS streams, NTFS security data, the "Compressed" and "Archive" attributes.

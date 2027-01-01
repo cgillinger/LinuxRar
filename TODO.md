@@ -76,7 +76,9 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
   Linux limit. It would undo the sandbox (ADR 0010) and the never-`-ola` rule
   (ADR 0002). Skipped links are named in the extraction result.
 - No passwords in the desktop keyring for now; the session password only.
-- SFX: the Linux console module only; no Windows modules.
+- SFX: the Linux console module for now. Windows modules are built only if RARLAB
+  says yes; the question goes in the next mail, after they have answered the first one
+  (sent 2026-12-31).
 - GNOME and Nautilus are in scope.
 - A switch that rar for Linux lacks is an engine limit for that version, listed as
   such, not as "cannot exist on Linux".
