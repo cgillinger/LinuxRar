@@ -133,6 +133,7 @@ from day41.ui.session_password import SessionPassword
 from day41.ui.settings import SettingsDialog
 from day41.ui.tempstore import TempStore
 from day41.ui.viewer import printable
+from day41.ui.wizard import show_wizard
 
 APP_NAME = "Day 41"
 LIST_COLUMN_LIMIT = 400  # pixels; longer names are elided
@@ -795,6 +796,13 @@ class MainWindow(QMainWindow):
             self.show_info,
             "Alt+I",
         )
+        self.wizard_action = add(
+            self.tr("Wizard"),
+            "tools-wizard",
+            sp.SP_FileDialogStart,
+            lambda: show_wizard(self),
+        )
+        self.wizard_action.setIcon(toolbar_icon("wizard", "tools-wizard", sp.SP_FileDialogStart))
         self.add_action = add(
             self.tr("Add files to archive"), "list-add", sp.SP_FileIcon, self.add_files, "Alt+A"
         )
@@ -1053,6 +1061,7 @@ class MainWindow(QMainWindow):
             (
                 self.tr("T&ools"),
                 [
+                    self.wizard_action,
                     self.repair_action,
                     self.reconstruct_action,
                     self.find_action,
@@ -1098,6 +1107,7 @@ class MainWindow(QMainWindow):
                 self.view_action,
                 self.delete_action,
                 self.find_action,
+                self.wizard_action,
                 self.info_action,
             ]
         )

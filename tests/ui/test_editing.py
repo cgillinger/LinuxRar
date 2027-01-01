@@ -118,7 +118,17 @@ def yes(window) -> None:  # type: ignore[no-untyped-def]
 
 def test_toolbar_order_and_comment_pane(qtbot, window) -> None:  # type: ignore[no-untyped-def]
     names = [a.iconText() for a in window.toolbar.actions() if not a.isSeparator()]
-    assert names == ["Add", "Extract To", "Test", "View", "Delete", "Find", "Info", "Repair"]
+    assert names == [
+        "Add",
+        "Extract To",
+        "Test",
+        "View",
+        "Delete",
+        "Find",
+        "Wizard",
+        "Info",
+        "Repair",
+    ]
     assert window.comment_pane.isHidden()
     inside(qtbot, window)
     assert window.comment_pane.toPlainText() == "<b>bold</b>\\u202e\nsecond"
