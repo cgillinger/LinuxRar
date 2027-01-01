@@ -67,6 +67,7 @@ from PySide6.QtWidgets import (
 
 from day41 import __version__
 from day41.backends.base import ArchiveBackend, Capability
+from day41.core import volumes
 from day41.core.disk import DiskEntry, list_folder
 from day41.core.formats import RAR, is_document
 from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
@@ -78,6 +79,7 @@ from day41.core.operations import (
     RepairOptions,
     RepairReport,
     Report,
+    VolumeRepairReport,
 )
 from day41.core.settings import SettingsStore
 from day41.core.tree import ArchiveTree, Folder, Node
@@ -111,6 +113,7 @@ from day41.ui.recovery import (
     ReconstructResultDialog,
     RepairDialog,
     RepairResultDialog,
+    VolumeRepairResultDialog,
 )
 from day41.ui.settings import SettingsDialog
 from day41.ui.tempstore import TempStore
@@ -219,6 +222,8 @@ class _Result:
     other_file: bool = False
     error: ArchiveError | None = None
     os_error: str = ""
+    redirected: bool = False  # a later volume was asked for, the first one is shown
+    missing: str = ""  # the volume that is not there
     password: str | None = field(default=None, repr=False)  # opened the listing
 
 
@@ -234,6 +239,26 @@ def _find_file(path: str) -> tuple[str, str]:
         if stat.S_ISREG(os.stat(head).st_mode):
             return head, "/".join(parts[end:])
     raise FileNotFoundError(2, os.strerror(2))
+
+
+def _list_set(
+    backend: ArchiveBackend, path: Path, password: str | None
+) -> tuple[Path, ArchiveListing, str]:
+    """List ``path``, from the first volume of its set if that is there. Also the
+    name of a volume that is lacking, or ""."""
+    start = volumes.first(path)
+    listing = None
+    if start != path:
+        try:
+            listing = backend.list_archive(start, password)
+        except ArchiveError as error:
+            if error.kind in PASSWORD_KINDS:
+                raise
+    if listing is None:
+        start, listing = path, backend.list_archive(path, password)
+    reported = any("volume is missing" in w for w in listing.warnings)
+    missing = volumes.missing_for(start, reported) if listing.volume else ""
+    return start, listing, missing
 
 
 def _run_job(backend: ArchiveBackend, lister: Lister, request: _Request, signals: _Signals) -> None:
@@ -252,7 +277,11 @@ def _run_job(backend: ArchiveBackend, lister: Lister, request: _Request, signals
             result.other_file = True  # a .docx is a ZIP, but it is its program's to open
         elif stat.S_ISREG(mode) and backend.can_open(Path(request.path)):
             with gc_paused():
-                result.listing = backend.list_archive(Path(request.path), password)
+                start, result.listing, result.missing = _list_set(
+                    backend, Path(request.path), password
+                )
+                result.redirected = start != Path(request.path)
+                request.path = str(start)
                 result.tree = ArchiveTree(result.listing.entries)
             result.password = password
         else:
@@ -919,7 +948,7 @@ class MainWindow(QMainWindow):
         if result.entries is not None:
             self._show_disk(request, result.entries)
         elif result.listing is not None and result.tree is not None:
-            self._show_archive(request, result.listing, result.tree, result.password)
+            self._show_archive(request, result)
         elif result.error is not None:
             self._show_error(request, result.error)
         elif result.os_error:
@@ -975,13 +1004,10 @@ class MainWindow(QMainWindow):
         self._show_folder(request.select)
         self.view.setFocus()
 
-    def _show_archive(
-        self,
-        request: _Request,
-        listing: ArchiveListing,
-        tree: ArchiveTree,
-        password: str | None,
-    ) -> None:
+    def _show_archive(self, request: _Request, result: _Result) -> None:
+        listing, tree, password = result.listing, result.tree, result.password
+        if listing is None or tree is None:
+            return
         self.archive, self.listing, self.tree = request.path, listing, tree
         if not self.cwd:
             self.cwd = os.path.dirname(request.path)
@@ -989,7 +1015,15 @@ class MainWindow(QMainWindow):
         self._back.clear()
         self._forward.clear()
         self._password = password
-        warnings = plain_warnings(listing.warnings)
+        warnings = plain_warnings(
+            [w for w in listing.warnings if not (result.missing and "volume is missing" in w)]
+        )
+        if result.missing:
+            text = self.tr("{name} is missing, so the list is incomplete.")
+            warnings.insert(0, text.format(name=escape_text(result.missing)))
+        if result.redirected:
+            text = self.tr("Opened from {name}, the first volume.")
+            warnings.insert(0, text.format(name=escape_text(os.path.basename(request.path))))
         technical = [escape_text(w) for w in listing.warnings[:_MAX_WARNINGS_SHOWN]]
         hidden = len(listing.warnings) - len(technical)
         if hidden > 0:
@@ -1497,7 +1531,9 @@ class MainWindow(QMainWindow):
                 on_conflict: ConflictCallback,
             ) -> Report:
                 self._require_archive(archive)
-                return self._backend.test(archive, password, progress, control)
+                return self.flows.on_set(
+                    archive, lambda start: self._backend.test(start, password, progress, control)
+                )
 
             title = self.tr("Testing archive {name}").format(name=archive.name)
             return Task(title, archive.name, run)
@@ -1522,8 +1558,16 @@ class MainWindow(QMainWindow):
         if len(nodes) != 1:
             return None
         node = nodes[0]
-        if not isinstance(node, DiskEntry) or node.is_dir or not pattern.search(node.name):
+        if not isinstance(node, DiskEntry) or node.is_dir:
             return None
+        if not pattern.search(node.name):
+            # "x.rar" is the first volume of an old-style set if "x.r00" is beside it.
+            following = f"{node.name[:-4]}.r00".lower()
+            old = node.name.lower().endswith(".rar") and any(
+                e.name.lower() == following for e in self._disk
+            )
+            if pattern is not VOLUME_NAME or not old:
+                return None
         return Path(node.path)
 
     def repair_archive(self) -> None:
@@ -1793,6 +1837,7 @@ class MainWindow(QMainWindow):
             self.open_path(self.cwd, history="none")
 
     def _report(self, outcome: Outcome) -> None:
+        missing, self.flows.missing = self.flows.missing, []
         if outcome.cancelled and not outcome.errors and not outcome.problems:
             self.status.setText(self.tr("Cancelled"))
             return
@@ -1808,6 +1853,8 @@ class MainWindow(QMainWindow):
         lines = [f"{escape_text(n)}: {error_text(e.kind)}" for n, e in outcome.errors]
         if outcome.worst is not None:
             lines.append(error_text(outcome.worst))
+        text = self.tr("{name} is missing.")
+        lines[:0] = [text.format(name=escape_text(name)) for name in missing]
         details = [escape_text(p) for p in outcome.problems]
         details += [escape_text(e.detail[:500]) for _, e in outcome.errors if e.detail]
         self._tell(self.tr("Problems"), "\n".join(lines), "\n".join(details))
@@ -1816,6 +1863,8 @@ class MainWindow(QMainWindow):
         dialog: QDialog
         if isinstance(report, RepairReport):
             dialog = RepairResultDialog(report, self._show_in_folder, self.open_path, self)
+        elif isinstance(report, VolumeRepairReport):
+            dialog = VolumeRepairResultDialog(report, self._show_in_folder, self)
         elif isinstance(report, ReconstructReport):
             dialog = ReconstructResultDialog(report, self)
         else:

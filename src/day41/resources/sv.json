@@ -452,5 +452,16 @@
   "RARLAB's rar program is not installed, so some things cannot be done with RAR archives. Choose “Get RAR…” in the Help menu to get it. ZIP, 7z and TAR work without it.": "RARLAB:s program rar är inte installerat, så allt går inte att göra med RAR-arkiv. Välj ”Skaffa RAR…” i hjälpmenyn för att skaffa det. ZIP, 7z och TAR fungerar utan det.",
   "A key can only be imported once RAR is installed. Get RAR first, then import the key.": "En nyckel kan bara importeras när RAR är installerat. Skaffa RAR först och importera sedan nyckeln.",
   "The key file could not be read. Nothing was changed.": "Nyckelfilen kunde inte läsas. Ingenting har ändrats.",
-  "The key could not be saved. Nothing was changed.": "Nyckeln kunde inte sparas. Ingenting har ändrats."
+  "The key could not be saved. Nothing was changed.": "Nyckeln kunde inte sparas. Ingenting har ändrats.",
+  "{name} is missing.": "{name} saknas.",
+  "{name} is missing, so the list is incomplete.": "{name} saknas, så listan är ofullständig.",
+  "Opened from {name}, the first volume.": "Öppnades från {name}, den första volymen.",
+  "{failed} of {total} volumes could not be repaired": "{failed} av {total} volymer kunde inte repareras",
+  "The volume set can be repaired": "Volymuppsättningen går att reparera",
+  "No damage was found in the volume set": "Inga skador hittades i volymuppsättningen",
+  "Volumes repaired": "Reparerade volymer",
+  "Volumes that could not be repaired": "Volymer som inte kunde repareras",
+  "Volumes without a recovery record": "Volymer utan återställningsdata",
+  "With the new copies the whole set tests fine.": "Med de nya kopiorna klarar hela uppsättningen testet.",
+  "The new copies, named fixed.…, are in {folder}. The originals are not changed. To use a copy, put it in place of the damaged volume, under that volume's name.": "De nya kopiorna, med namnen fixed.…, ligger i {folder}. Originalen är inte ändrade. Använd en kopia genom att lägga den i stället för den skadade volymen, under den volymens namn."
 }
