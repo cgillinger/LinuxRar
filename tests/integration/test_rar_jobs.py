@@ -687,3 +687,23 @@ def test_whole_seconds_and_delete(backend: RarBackend, tmp_path: Path) -> None:
     entry = backend.list_archive(tmp_path / "a.rar", None).entries[0]
     assert entry.mtime_ns == 1_600_000_000_000_000_000
     assert not source.exists()
+
+
+@pytest.mark.parametrize(
+    "settings", [{"older_than": "15d"}, {"newer_than": "60d", "newest_archive_time": True}]
+)
+def test_volumes_say_when_a_filter_costs_the_linux_metadata(
+    backend: RarBackend, tmp_path: Path, settings: dict[str, object]
+) -> None:
+    write(tmp_path, {"f": b"1"})
+    source = age(tmp_path / "f", 30)
+    os.setxattr(source, "user.test", b"x")
+    report = make(
+        backend,
+        tmp_path / "v.rar",
+        [source],
+        volume_bytes=100_000,
+        keep_linux_metadata=True,
+        **settings,
+    )
+    assert any("Linux properties were not kept" in p for p in report.problems)

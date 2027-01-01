@@ -1,3 +1,4 @@
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -57,3 +58,10 @@ def test_time_switches(changes: dict[str, object], expected: list[str]) -> None:
 def test_time_switches_refused(changes: dict[str, object]) -> None:
     with pytest.raises(ArchiveError):
         _switches(CreateOptions(Path("a.rar"), [], **changes), None)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(("field", "switch"), [("newer_than_ns", "-ta"), ("older_than_ns", "-tb")])
+def test_date_filter_switches(field: str, switch: str) -> None:
+    stamp = int(datetime(2020, 3, 4, 5, 6, 7).timestamp()) * 1_000_000_000
+    options = CreateOptions(Path("a.rar"), [], **{field: stamp})  # type: ignore[arg-type]
+    assert f"{switch}20200304050607" in _switches(options, None)

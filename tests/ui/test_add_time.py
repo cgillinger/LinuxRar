@@ -3,6 +3,7 @@
 from PySide6.QtCore import QDateTime
 
 from day41.core.formats import RAR, ZIP
+from day41.core.profiles import clean_settings
 from day41.ui.add_dialog import AddDialog
 from day41.ui.profiles import apply_settings, read_settings
 
@@ -48,6 +49,7 @@ def test_time_settings_in_profiles(qtbot, tmp_path) -> None:  # type: ignore[no-
     dialog.precision.setCurrentIndex(1)
     dialog.keep_time.setChecked(True)
     saved = read_settings(dialog)
+    assert clean_settings(saved) == saved
     other = make(qtbot, tmp_path)
     apply_settings(other, saved)
     options = other.options()

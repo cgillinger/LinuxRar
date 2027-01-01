@@ -433,10 +433,13 @@ def _create_new(
         # Volumes cannot be added to afterwards. In one run, "-ep1" puts the extra
         # file in the root, but only leaves the others alone if they have no folders.
         if extra is not None and options.volume_bytes is not None:
-            # In that one run a filter on older files would leave out the extra one.
-            older = options.older_than is not None or options.older_than_ns is not None
+            # In that one run a filter on older files would leave out the extra one,
+            # and so would a filter on newer files once "-tl" has backdated it.
+            dropped = options.older_than is not None or options.older_than_ns is not None
+            if options.newest_archive_time:
+                dropped |= options.newer_than is not None or options.newer_than_ns is not None
             flat = not any(os.sep in n for n in names)
-            if options.path_mode is PathMode.RELATIVE and flat and not older:
+            if options.path_mode is PathMode.RELATIVE and flat and not dropped:
                 exclude.append("-ep1")
                 members = [*names, str(extra)]
             else:
@@ -449,7 +452,7 @@ def _create_new(
         if unkept:
             outcome.problems.append(
                 "Linux properties were not kept: volumes of files from different folders "
-                "or with a filter on older files"
+                "or with a time filter that leaves them out"
             )
             outcome.worst = outcome.worst or ErrorKind.WARNING
         made = sorted(os.listdir(stage))
