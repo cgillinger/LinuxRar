@@ -54,7 +54,7 @@ Next round:
 - [x] Ask afterwards whether to delete an extracted archive
 
 ## Stage 5: tools, view and settings
-- [ ] Wizard
+- [x] Wizard (tested offscreen; pages not compared with WinRAR's wording)
 - [x] Find files: masks, text and hex content, in folders and in archives, results window
 - [x] Info for files and folders, with an estimate of compression (estimate by zlib sample; not compared with WinRAR's figures)
 - [ ] Convert archives, Benchmark
