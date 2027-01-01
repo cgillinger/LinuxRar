@@ -15,6 +15,7 @@ import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from functools import partial
 from pathlib import Path
 
@@ -86,6 +87,7 @@ class _Planner:
         self.wanted = (
             None if options.entries is None else {stored_name(entry) for entry in options.entries}
         )
+        self.masks = [mask.lower() for mask in options.skip_masks]
         self.policy = options.overwrite
         self.mode = options.mode
         self.flat = options.path_mode is PathMode.NONE
@@ -110,6 +112,11 @@ class _Planner:
             if not selected and not (
                 is_dir and any(w.startswith(path + "/") for w in self.wanted or ())
             ):
+                continue
+            if not is_dir and any(fnmatchcase(name.lower(), mask) for mask in self.masks):
+                # Also counted as skipped: then the archive is not deleted or trashed.
+                self.outcome.excluded += 1
+                self.outcome.files_skipped += 1
                 continue
             item = self._place(_Item(here, (*target, name), info), is_dir, fresh)
             if item is None:

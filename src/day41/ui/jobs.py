@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from day41.core import errorlog
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import (
     Conflict,
@@ -33,6 +34,7 @@ from day41.core.operations import (
     ProgressCallback,
     Report,
 )
+from day41.core.settings import SettingsStore
 from day41.ui.attention import Awake
 from day41.ui.dialogs import OverwriteDialog
 from day41.ui.entry_model import escape_text
@@ -232,6 +234,7 @@ class JobController(QObject):
         if self.busy or not tasks:
             return False
         self._outcome = Outcome(kind)
+        self._log_errors = bool(SettingsStore().load()["error_log"])
         self._queue = list(tasks)
         self.control = JobControl()
         self._sticky = None
@@ -476,6 +479,10 @@ class JobController(QObject):
         self._queue = []
         self.in_background = False
         self.status_changed.emit("")
+        if self._log_errors and outcome is not None:
+            # A task carries the archive's name, not its path.
+            for name, error in outcome.errors:
+                errorlog.record(error.kind.name, outcome.kind, name, error.detail)
         if self.window is not None:
             self.window.hide()
             self.window.deleteLater()

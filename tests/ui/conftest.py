@@ -14,6 +14,8 @@ def private_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.M
         raise AssertionError(f"a test tried to run the real power command: {action}")
 
     monkeypatch.setattr("day41.ui.power.run_power", refuse)
+    # The real desktop's default applications are neither asked nor changed.
+    monkeypatch.setattr("day41.core.integration._program", lambda: None)
 
 
 @pytest.fixture(autouse=True)
