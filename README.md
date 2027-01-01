@@ -63,7 +63,7 @@ It is less mysterious than it sounds:
 - **Encryption:** AES-256 for RAR, ZIP and 7z. RAR and 7z can hide the file names too. Passwords stay out of process lists and logs. Day 41 can make a password of random words that you can remember, and warns about ones that are easy to guess.
 - **Better than plain RAR on Linux:** can keep file tags, extra permissions and sparse files, which `rar` drops without a word
 - **Your own license:** imports your existing WinRAR key (`rarreg.key`)
-- **Desktop:** application menu and a right-click menu in KDE's Dolphin
+- **Desktop:** application menu and a right-click menu in KDE's Dolphin and GNOME's Files
 - **Private:** no telemetry, no ads, no network connection needed
 - **Languages:** English and Swedish
 
@@ -76,7 +76,6 @@ Not there yet:
 - the Wizard, favorites, a folder tree and reports
 - volumes for ZIP and 7z, and changing existing 7z and TAR archives (ZIP can be changed)
 - dragging files out of an archive with the mouse (copy and paste works)
-- a right-click menu in GNOME's Files (Nautilus)
 
 The goal is everything WinRAR does that makes sense on Linux. The [checklist](docs/research/winrar-parity.md) shows what is done and what is left.
 

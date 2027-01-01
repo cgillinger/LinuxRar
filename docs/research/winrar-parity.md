@@ -72,7 +72,7 @@ Next round:
       folder, Add to archive, Add to "name.rar", Test archive (adding
       and testing tried by hand in Dolphin with 0.1.1, the other commands only by
       automatic tests; a static menu cannot show the archive's name in its labels)
-- [ ] The same menu for Nautilus
+- [ ] The same menu for Nautilus (written and unit-tested; not yet tried in GNOME)
 - [x] Swedish translation, chosen by the system's language (some technical
       details are still in English)
 - [x] RPM for Fedora (built and installed in a clean Fedora 44 by GitHub Actions)
