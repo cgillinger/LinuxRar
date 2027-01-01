@@ -35,6 +35,7 @@ def error_text(kind: ErrorKind) -> str:
         ErrorKind.MEMORY: "There was not enough memory.",
         ErrorKind.CREATE: "A file or folder could not be created.",
         ErrorKind.NO_FILES: "No matching files were found.",
+        ErrorKind.FILTERED_OUT: "No files matched the time filter.",
         ErrorKind.WRONG_PASSWORD: "The password is wrong.",
         ErrorKind.PASSWORD_REQUIRED: "A password is needed.",
         ErrorKind.READ: "The file could not be read.",

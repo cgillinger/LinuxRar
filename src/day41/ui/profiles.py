@@ -34,8 +34,18 @@ _COMBOS = {
     "long_range": "long_range",
     "paths": "paths",
     "delete_mode": "delete_mode",
+    "precision": "precision",
+    "newer_unit": "newer_unit",
+    "older_unit": "older_unit",
 }
-_SPINS = ("percent", "recovery_volumes", "threads", "version_count")
+_SPINS = (
+    "percent",
+    "recovery_volumes",
+    "threads",
+    "version_count",
+    "newer_number",
+    "older_number",
+)
 _LINES = {
     "volume": "volume",
     "exclude": "exclude",
