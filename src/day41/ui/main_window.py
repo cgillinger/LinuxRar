@@ -427,6 +427,7 @@ class MainWindow(QMainWindow):
         self._opener = opener
         self._generation = 0
         self._threads: list[threading.Thread] = []
+        self.status_after = ""  # said when the folder has been listed again
         # Disk state. ``cwd`` is empty until a folder has been read.
         self.cwd = ""
         self._disk: list[DiskEntry] = []
@@ -712,8 +713,12 @@ class MainWindow(QMainWindow):
         self.rename_action = add(
             self.tr("Rename file"), "edit-rename", sp.SP_FileIcon, self.editing.rename, "F2"
         )
+        # A key only, as in WinRAR: no menu entry.
+        self.remove_action = QAction(self.tr("Delete permanently"), self)
+        self.remove_action.setShortcut(QKeySequence("Shift+Del"))
+        self.remove_action.triggered.connect(lambda _=False: self.editing.delete_permanently())
         # Only while the list has focus: text fields keep their own Del.
-        for action in (self.delete_action, self.rename_action):
+        for action in (self.delete_action, self.rename_action, self.remove_action):
             action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
             self.view.addAction(action)
         self.comment_action = add(
@@ -1003,6 +1008,9 @@ class MainWindow(QMainWindow):
         self._apply_mode()
         self._show_folder(request.select)
         self.view.setFocus()
+        if self.status_after:  # about what was just done here
+            self.status.setText(self.status_after)
+            self.status_after = ""
 
     def _show_archive(self, request: _Request, result: _Result) -> None:
         listing, tree, password = result.listing, result.tree, result.password
@@ -1434,7 +1442,11 @@ class MainWindow(QMainWindow):
                 not inside or bool(can & Capability.EDIT),
                 len(nodes) == 1 and (not inside or editable),
             ),
-            (self.comment_action, bool(can & Capability.EDIT), inside and editable),
+            (
+                self.comment_action,
+                bool(can & Capability.EDIT),
+                editable if inside else self.editing.comment_target() is not None,
+            ),
             (
                 self.lock_action,
                 bool(can & Capability.LOCK),
@@ -1443,6 +1455,7 @@ class MainWindow(QMainWindow):
         ):
             action.setVisible(visible)
             action.setEnabled(idle and enabled)
+        self.remove_action.setEnabled(self.delete_action.isEnabled())
         volume = self.listing is not None and self.listing.volume
         self.copy_action.setEnabled(inside and not volume)
 

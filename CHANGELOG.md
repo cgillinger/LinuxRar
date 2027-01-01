@@ -7,6 +7,10 @@
 - Long range search (RAR's -mcl) can be set in the Add dialog.
 - Repair works on a volume set: every volume is repaired from its own recovery record, with one summary. New copies are written; the originals are not changed.
 - Sets with old-style volume names (`.rar`, `.r00`, …) can be repaired the same way and are accepted by “Reconstruct missing volumes” (reconstruction with old-style names is not verified).
+- Shift+Del deletes files and folders on disk permanently, after asking.
+- Extract can ask, when everything was extracted, whether to move the archive to the trash.
+- Alt+M on a selected RAR or ZIP file edits its comment without opening the archive.
+- The Add window has the update mode “Ask before overwrite”: replace all, skip all or choose.
 
 ### Fixed
 

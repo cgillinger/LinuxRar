@@ -10,7 +10,7 @@ from PySide6.QtGui import QDropEvent
 from test_commands import Fake, done, load, select
 
 from day41.backends.base import Capability
-from day41.core.models import ArchiveEntry, ArchiveListing, ErrorKind
+from day41.core.models import ArchiveEntry, ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     AfterArchiving,
     ExtractMode,
@@ -69,6 +69,7 @@ class Editor(Fake):
 
     def set_comment(self, archive, comment, password, progress, control):  # type: ignore[no-untyped-def]
         self.calls.append(("comment", comment))
+        self.calls.append(("commented", (archive, password)))
         return Report()
 
     def lock(self, archive, password, progress, control):  # type: ignore[no-untyped-def]
@@ -312,7 +313,7 @@ def test_add_dialog_all_options(qtbot, tmp_path) -> None:  # type: ignore[no-unt
     dialog.exclude.setText("*.tmp; *.o")
     assert not dialog.delete.isEnabled() and not dialog.delete.isChecked()
     dialog.exclude.clear()
-    for index in range(1, 5):
+    for index in range(1, 6):
         dialog.mode.setCurrentIndex(index)
         assert not dialog.delete.isEnabled()
     dialog.store_only.setText("*.jpg")
@@ -576,3 +577,191 @@ def test_long_range_search_follows_method_and_dictionary(qtbot, tmp_path: Path) 
     dialog.dictionary.addItem("8 GB", 8 * 1024 * 1024)
     dialog.dictionary.setCurrentIndex(dialog.dictionary.count() - 1)
     assert not dialog.long_range.isEnabled() and dialog.long_range.currentIndex() == 0
+
+
+def press(window, text: str) -> None:  # type: ignore[no-untyped-def]
+    next(b for b in window.message.buttons() if b.text().replace("&", "") == text).click()
+
+
+def test_delete_permanently(qtbot, window, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep").write_text("k")
+    tree = window.disk / "tree"
+    tree.mkdir()
+    (tree / "f").write_text("f")
+    (tree / "link").symlink_to(outside)
+    (window.disk / "alias").symlink_to(outside)
+    load(qtbot, window, window.disk)
+    window.view.setFocus()
+    select(window, "tree", "alias")
+    qtbot.keyClick(window.view, Qt.Key.Key_Delete, Qt.KeyboardModifier.ShiftModifier)
+    assert "2 items permanently" in window.message.text()
+    press(window, "Cancel")
+    assert tree.exists()
+    window.remove_action.trigger()
+    press(window, "Delete permanently")
+    qtbot.waitUntil(lambda: "permanently deleted" in window.status.text(), timeout=5000)
+    assert window.status.text().startswith("2 ")
+    assert not tree.exists() and not (window.disk / "alias").is_symlink()
+    assert (outside / "keep").read_text() == "k"
+    inside(qtbot, window)
+    select(window, "a.txt")
+    window.remove_action.trigger()
+    assert "from the archive" in window.message.text()
+
+
+@pytest.mark.parametrize("answer", ["Delete", "Keep"])
+def test_ask_to_delete_after_extracting(qtbot, window, monkeypatch, answer) -> None:  # type: ignore[no-untyped-def]
+    moved: list[str] = []
+
+    def move(path: str) -> bool:
+        moved.append(path)
+        Path(path).unlink()
+        return True
+
+    monkeypatch.setattr(QFile, "moveToTrash", move)
+    select(window, "a.rar")
+    window.extract_action.trigger()
+    dialog = window.extract_dialog
+    dialog.delete.button(3).setChecked(True)
+    assert dialog.ask_delete and not dialog.trash_archive
+    dialog.accept()
+    qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
+    assert "Delete a.rar now?" in window.message.text() and not moved
+    assert window.flows.deciding
+    press(window, answer)
+    qtbot.waitUntil(lambda: not window.flows.deciding, timeout=5000)
+    assert moved == ([str(window.disk / "a.rar")] if answer == "Delete" else [])
+
+
+def test_no_question_after_problems(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    window.backend.report = Report(problems=["bad"])
+    select(window, "a.rar")
+    window.extract_action.trigger()
+    window.extract_dialog.delete.button(3).setChecked(True)
+    window.extract_dialog.accept()
+    qtbot.waitUntil(lambda: bool(calls(window, "extract")), timeout=5000)
+    settle(qtbot, window)
+    assert not window.flows.deciding
+
+
+def test_comment_without_opening(qtbot, window, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    real = window.backend.list_archive
+
+    def locked_list(archive, password=None):  # type: ignore[no-untyped-def]
+        if password != "s3cret":
+            raise ArchiveError(ErrorKind.PASSWORD_REQUIRED)
+        return real(archive, password)
+
+    monkeypatch.setattr(window.backend, "list_archive", locked_list)
+    select(window, "n.txt")
+    assert not window.comment_action.isEnabled()
+    select(window, "a.rar")
+    window.view.setFocus()
+    qtbot.keyClick(window, Qt.Key.Key_M, Qt.KeyboardModifier.AltModifier)
+    qtbot.waitUntil(lambda: window.password_dialog is not None, timeout=5000)
+    window.password_dialog.edit.setText("s3cret")
+    window.password_dialog.accept()
+    qtbot.waitUntil(lambda: window.editing.comment_dialog is not None, timeout=5000)
+    editor = window.editing.comment_dialog.editor
+    assert editor.text() == COMMENT
+    editor.edit.setPlainText("new")
+    window.editing.comment_dialog.accept()
+    qtbot.waitUntil(lambda: bool(calls(window, "commented")), timeout=5000)
+    settle(qtbot, window)
+    assert calls(window, "comment") == ["new"]
+    assert calls(window, "commented") == [(window.disk / "a.rar", "s3cret")]
+    assert not window.in_archive
+
+
+def start_ask(qtbot, window) -> None:  # type: ignore[no-untyped-def]
+    """Add sub/ asking before overwrite, into an archive that holds its deep.txt."""
+    for name in ("deep.txt", "other.txt"):
+        (window.disk / "sub").mkdir(exist_ok=True)
+        (window.disk / "sub" / name).write_text("x")
+    load(qtbot, window, window.disk)
+    select(window, "sub")
+    window.add_action.trigger()
+    qtbot.waitUntil(lambda: window.add_dialog is not None, timeout=5000)
+    dialog = window.add_dialog
+    dialog.name.set_path(str(window.disk / "a.rar"))
+    dialog.mode.setCurrentIndex(dialog.mode.findData(UpdateMode.ASK.value))
+    dialog.accept()
+    qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
+
+
+@pytest.mark.parametrize("answer", ["Cancel", "Choose…"])
+def test_ask_before_overwrite_steps(qtbot, window, answer) -> None:  # type: ignore[no-untyped-def]
+    start_ask(qtbot, window)
+    assert "sub/deep.txt" in window.message.text()
+    press(window, answer)
+    if answer == "Cancel":
+        qtbot.wait(100)
+        assert not calls(window, "create")
+        return
+    window.flows.choose_dialog.files.item(0).setCheckState(Qt.CheckState.Checked)
+    window.flows.choose_dialog.accept()
+    qtbot.waitUntil(lambda: bool(calls(window, "create")), timeout=5000)
+    settle(qtbot, window)
+    # The only clash was ticked, so one plain run does it.
+    assert [o.update_mode for o, _ in calls(window, "create")] == [UpdateMode.ADD_REPLACE]
+
+
+def test_ask_before_overwrite_two_steps(qtbot, window, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(
+        window.backend,
+        "list_archive",
+        lambda archive, password=None: ArchiveListing(
+            archive, "RAR", [ArchiveEntry("sub/deep.txt"), ArchiveEntry("sub/other.txt")]
+        ),
+    )
+    start_ask(qtbot, window)
+    press(window, "Choose…")
+    files = window.flows.choose_dialog.files
+    picked = files.item(0).text()
+    files.item(0).setCheckState(Qt.CheckState.Checked)
+    window.flows.choose_dialog.accept()
+    qtbot.waitUntil(lambda: len(calls(window, "create")) == 2, timeout=5000)
+    settle(qtbot, window)
+    first, second = (options for options, _ in calls(window, "create"))
+    assert first.update_mode is UpdateMode.SKIP_EXISTING and first.members is None
+    assert second.update_mode is UpdateMode.ADD_REPLACE
+    assert second.members == [str(window.disk / picked)]
+
+
+def test_ask_before_overwrite_unreadable(qtbot, window, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    def broken(archive, password=None):  # type: ignore[no-untyped-def]
+        raise ArchiveError(ErrorKind.BAD_ARCHIVE, "no")
+
+    monkeypatch.setattr(window.backend, "list_archive", broken)
+    start_ask(qtbot, window)
+    qtbot.wait(100)
+    assert "a.rar" in window.message.text() and not calls(window, "create")
+
+
+@pytest.mark.parametrize("mode", [UpdateMode.ASK, UpdateMode.ADD_REPLACE])
+def test_one_question_about_an_existing_archive(qtbot, window, mode) -> None:  # type: ignore[no-untyped-def]
+    asked: list[str] = []
+    real = window._ask
+    window._ask = lambda *args: asked.append(args[0]) or real(*args)
+    (window.disk / "sub").mkdir()
+    (window.disk / "sub" / "deep.txt").write_text("x")
+    load(qtbot, window, window.disk)
+    select(window, "sub")
+    window.add_action.trigger()
+    qtbot.waitUntil(lambda: window.add_dialog is not None, timeout=5000)
+    dialog = window.add_dialog
+    dialog.name.set_path(str(window.disk / "a.rar"))
+    dialog.mode.setCurrentIndex(dialog.mode.findData(mode.value))
+    dialog.accept()
+    qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
+    if mode is UpdateMode.ASK:
+        assert "already in" in window.message.text() and not asked
+        press(window, "Skip all")
+    else:
+        assert "already exists" in window.message.text() and asked == ["Archive exists"]
+        yes(window)
+    qtbot.waitUntil(lambda: bool(calls(window, "create")), timeout=5000)
+    settle(qtbot, window)
+    assert len(calls(window, "create")) == 1 and len(asked) == (mode is UpdateMode.ADD_REPLACE)

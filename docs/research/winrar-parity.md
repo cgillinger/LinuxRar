@@ -46,10 +46,12 @@ Next round:
 - [ ] Copy and paste through the clipboard and copy full names: done. Dragging out of an archive: done (extracted to a temporary folder when the drag starts, as Ark does; tried by automatic tests, not by hand)
 - [x] Dropping files on an open archive adds them (tried by hand in KDE Plasma with 0.2.1)
 - [x] Job queue: further jobs wait, never run in parallel. When done: nothing, sound, notification, sleep, shut down
-- [ ] Update mode "ask before overwrite"
+- [x] Update mode "ask before overwrite"
 - [ ] Filter by age; time precision; archive time
-- [ ] Print; delete permanently on disk (Shift+Del); comment without opening the archive
-- [ ] Ask afterwards whether to delete an extracted archive
+- [ ] Print
+- [x] Comment without opening the archive
+- [ ] Delete permanently on disk (Shift+Del): built, tested with fakes (no engine involved)
+- [x] Ask afterwards whether to delete an extracted archive
 
 ## Stage 5: tools, view and settings
 - [ ] Wizard

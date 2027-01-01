@@ -47,7 +47,10 @@ def choose(
     names: set[str] = set()
     offered: set[str] = set()
     mode = options.update_mode
+    only = None if options.members is None else set(options.members)
     for path in sources.items:
+        if only is not None and path not in only:
+            continue
         info = os.stat(path) if options.follow_symlinks else os.lstat(path)
         folder = stat.S_ISDIR(info.st_mode)
         if not os.path.islink(path) and os.path.realpath(path) == target:

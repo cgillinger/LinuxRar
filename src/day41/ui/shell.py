@@ -219,6 +219,8 @@ class ShellJob(QObject):
             return
         if outcome.errors or outcome.worst is not None or (outcome.problems and not outcome.ok):
             return
+        if self.w.flows.after_deciding(self._close):
+            return
         if outcome.ok and outcome.kind == "test" and self.w.message is not None:
             self.w.message.finished.connect(lambda _: self._close())
         else:

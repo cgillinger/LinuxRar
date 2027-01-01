@@ -13,10 +13,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QCoreApplication, QFile, QObject, Qt, QTimer
-from PySide6.QtWidgets import QDialog, QFileDialog, QLineEdit, QVBoxLayout
+from PySide6.QtWidgets import (
+    QDialog,
+    QFileDialog,
+    QLineEdit,
+    QMessageBox,
+    QVBoxLayout,
+)
 
+from day41.backends.base import Capability
 from day41.core.disk import DiskEntry
-from day41.core.models import ArchiveError, ErrorKind
+from day41.core.models import ArchiveError, ArchiveListing, ErrorKind
 from day41.core.operations import (
     ConflictCallback,
     CreateOptions,
@@ -32,6 +39,7 @@ from day41.ui.add_dialog import CommentEdit
 from day41.ui.dialogs import _ok_cancel, _plain
 from day41.ui.entry_model import escape_text, format_size
 from day41.ui.jobs import Outcome, Task
+from day41.ui.messages import error_text
 from day41.ui.tempstore import TempStore
 from day41.ui.viewer import ViewerDialog, read_content
 
@@ -71,6 +79,25 @@ def trash(paths: list[Path]) -> list[str]:
         if not (moved[0] if isinstance(moved, tuple) else moved):
             text = QCoreApplication.translate("editing", "could not move to the trash: {path}")
             failed.append(text.format(path=path))
+    return failed
+
+
+def remove(paths: list[Path]) -> list[str]:
+    """Blocking. For good. Links are removed themselves, never what they point to.
+    Returns what could not be removed."""
+    failed: list[str] = []
+
+    def note(function: object, path: str, error: BaseException) -> None:
+        failed.append(path)
+
+    for path in paths:
+        try:
+            if stat.S_ISDIR(os.lstat(path).st_mode):
+                shutil.rmtree(path, onexc=note)
+            else:
+                os.unlink(path)
+        except OSError:
+            failed.append(str(path))
     return failed
 
 
@@ -400,9 +427,13 @@ class Editing(QObject):
 
     # Delete, rename, comment, lock
 
-    def _edit(self, kind: str, title: str, work: Work) -> None:
+    def _edit(
+        self, kind: str, title: str, work: Work, path: Path | None = None, secret: str | None = None
+    ) -> None:
+        """On the open archive, or on ``path`` with its ``secret``."""
         w = self.w
-        archive = Path(w.archive)
+        archive = path or Path(w.archive)
+        password = secret if path else w._password
 
         def run(
             password: str | None,
@@ -412,7 +443,7 @@ class Editing(QObject):
         ) -> Report:
             return work(password, progress, control)
 
-        task = Task(f"{title} {archive.name}", archive.name, run, w._password)
+        task = Task(f"{title} {archive.name}", archive.name, run, password)
         w._start(kind, [task])
 
     def delete(self) -> None:
@@ -441,6 +472,59 @@ class Editing(QObject):
             paths = [Path(n.path) for n in nodes if isinstance(n, DiskEntry)]
             text = w.tr("Move these to the trash?")
             w._ask(w.tr("Delete"), f"{text}\n\n{listed}", lambda: self._disk_job(paths))
+
+    def delete_permanently(self) -> None:
+        """Shift+Del. In an archive it is the same as Del: entries never go to a trash."""
+        w = self.w
+        if w.in_archive:
+            self.delete()
+            return
+        nodes = w._selected()
+        if not nodes or w.jobs.busy:
+            return
+        paths = [Path(n.path) for n in nodes if isinstance(n, DiskEntry)]
+        names = [escape_text(n.name) + ("/" if n.is_dir else "") for n in nodes[:_NAMED]]
+        if len(nodes) > _NAMED:
+            names.append(w.tr("…and {count} more").format(count=len(nodes) - _NAMED))
+        if len(paths) == 1:
+            text = w.tr("Delete 1 item permanently? It will not go to the trash.")
+        else:
+            text = w.tr("Delete {count} items permanently? They will not go to the trash.")
+        box = QMessageBox(w)
+        box.setWindowTitle(w.tr("Delete permanently"))
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(text.format(count=len(paths)) + "\n\n" + "\n".join(names))
+        yes = box.addButton(w.tr("Delete permanently"), QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(box.addButton(w.tr("Cancel"), QMessageBox.ButtonRole.RejectRole))
+
+        def finished(_: int) -> None:
+            if box.clickedButton() is yes:
+                self._remove_job(paths)
+
+        box.finished.connect(finished)
+        w.message = box
+        box.open()
+
+    def _remove_job(self, paths: list[Path]) -> None:
+        w = self.w
+
+        def done(result: object) -> None:
+            failed = result if isinstance(result, list) else [str(p) for p in paths]
+            if failed:
+                w._tell(
+                    w.tr("Delete"),
+                    w.tr("Some items could not be deleted."),
+                    "\n".join(escape_text(f) for f in failed[:50]),
+                )
+            removed = len(paths) - sum(os.path.lexists(p) for p in paths)
+            w.status_after = (
+                w.tr("1 item was permanently deleted")
+                if removed == 1
+                else w.tr("{count} items were permanently deleted").format(count=removed)
+            )
+            w._relist()
+
+        w.background.run(lambda: remove(paths), done)
 
     def _disk_job(self, paths: list[Path]) -> None:
         def done(failed: object) -> None:
@@ -501,12 +585,66 @@ class Editing(QObject):
 
         self.w.background.run(rename, done)
 
+    def comment_target(self) -> Path | None:
+        """The one archive selected on disk that may take a comment, judged by name."""
+        nodes = self.w._selected()
+        if self.w.in_archive or len(nodes) != 1:
+            return None
+        node = nodes[0]
+        if not isinstance(node, DiskEntry) or node.is_dir:
+            return None
+        return Path(node.path) if node.name.lower().endswith((".rar", ".zip")) else None
+
     def comment(self) -> None:
         w = self.w
-        if w.listing is None or w.jobs.busy:
+        if w.jobs.busy:
             return
-        archive = Path(w.archive)
-        old = w.listing.comment
+        if not w.in_archive:
+            target = self.comment_target()
+            if target is not None:
+                self._read_comment(target, None)
+        elif w.listing is not None:
+            self._comment_dialog(Path(w.archive), w.listing.comment, w._password)
+
+    def _read_comment(self, archive: Path, password: str | None) -> None:
+        """The comment of an archive that is not open."""
+        w = self.w
+        folder = w.cwd
+
+        def look() -> object:
+            try:
+                return w._backend.list_archive(archive, password)
+            except ArchiveError as error:
+                return error
+
+        def looked(found: object) -> None:
+            if w.in_archive or w.cwd != folder or self.comment_dialog is not None:
+                return  # the user has gone on to something else
+            title = w.tr("Archive comment")
+            if isinstance(found, ArchiveListing):
+                if found.locked:
+                    w._tell(title, error_text(ErrorKind.LOCKED))
+                elif not w._backend.abilities(found.format_name) & Capability.EDIT:
+                    w._tell(title, w.tr("This archive cannot be given a comment."))
+                else:
+                    self._comment_dialog(archive, found.comment, password)
+                return
+            kind = found.kind if isinstance(found, ArchiveError) else ErrorKind.READ
+            if kind in (ErrorKind.PASSWORD_REQUIRED, ErrorKind.WRONG_PASSWORD):
+
+                def answer(given: str | None) -> None:
+                    if given is not None:
+                        self._read_comment(archive, given)
+
+                wrong = kind is ErrorKind.WRONG_PASSWORD
+                w._ask_job_password(archive.name, wrong, answer)
+            else:
+                w._tell(title, f"{escape_text(archive.name)}: {error_text(kind)}")
+
+        w.background.run(look, looked)
+
+    def _comment_dialog(self, archive: Path, old: str, password: str | None) -> None:
+        w = self.w
         dialog = QDialog(w)
         dialog.setWindowTitle(w.tr("Archive comment"))
         editor = CommentEdit(old)
@@ -527,7 +665,7 @@ class Editing(QObject):
             def work(p: str | None, progress: ProgressCallback, c: JobControl) -> Report:
                 return w._backend.set_comment(archive, text, p, progress, c)
 
-            self._edit("comment", w.tr("Writing the comment of"), work)
+            self._edit("comment", w.tr("Writing the comment of"), work, archive, password)
 
         dialog.finished.connect(finished)
         dialog.open()
