@@ -94,6 +94,7 @@ from day41.ui import attention, sfx
 from day41.ui import help as help_topics
 from day41.ui import report as reports
 from day41.ui.add_dialog import AddDialog
+from day41.ui.benchmark import Benchmarker
 from day41.ui.clipboard import Clipboard, file_data
 from day41.ui.convert import Converter
 from day41.ui.dialogs import ExtractDialog, default_name
@@ -797,6 +798,13 @@ class MainWindow(QMainWindow):
             sp.SP_MessageBoxWarning,
             lambda: scan_archives(self),
         )
+        self.benchmark_action = add(
+            self.tr("&Benchmark…"),
+            "speedometer",
+            sp.SP_ComputerIcon,
+            Benchmarker(self).open,
+            "Alt+B",
+        )
         self.info_action = add(
             self.tr("Info"),
             "dialog-information",
@@ -1079,6 +1087,7 @@ class MainWindow(QMainWindow):
                     self.info_action,
                     self.scan_action,
                     self.report_action,
+                    self.benchmark_action,
                 ],
             ),
             (self.tr("Favorite&s"), []),  # filled by self.favorites

@@ -77,7 +77,7 @@ It is less mysterious than it sounds:
 
 Not there yet:
 
-- Benchmark, and choosing the toolbar buttons
+- Choosing the toolbar buttons
 - volumes for ZIP and 7z, and changing existing 7z and TAR archives (ZIP can be changed)
 
 The goal is everything WinRAR does that makes sense on Linux. The [checklist](docs/research/winrar-parity.md) shows what is done and what is left.
