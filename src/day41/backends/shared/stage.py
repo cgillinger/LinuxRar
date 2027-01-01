@@ -45,8 +45,11 @@ def free_space(folder: Path) -> int:
 
 
 def unpack_limit(free: int) -> int:
-    """How many bytes may be unpacked where ``free`` bytes are free."""
-    return max(free - UNPACK_RESERVE, 0)
+    """How many bytes may be unpacked where ``free`` bytes are free.
+
+    The reserve shrinks on a nearly full disk, so that a small archive can still be
+    extracted there; it is a tenth of the free space at most."""
+    return max(free - min(UNPACK_RESERVE, free // 10), 0)
 
 
 def stored_name(path: str) -> str:

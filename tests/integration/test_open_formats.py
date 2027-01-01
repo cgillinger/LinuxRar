@@ -19,7 +19,7 @@ from day41.backends.libarchive.backend import LibarchiveBackend
 from day41.backends.rar.backend import RarBackend
 from day41.backends.router import Backends
 from day41.backends.sevenzip.backend import SevenZipBackend
-from day41.backends.shared.stage import UNPACK_RESERVE
+from day41.backends.shared.stage import UNPACK_RESERVE, unpack_limit
 from day41.core.models import ArchiveError, ErrorKind
 from day41.core.operations import (
     AfterArchiving,
@@ -646,10 +646,11 @@ def test_what_the_programs_cannot_reach(tree: Path, tmp_path: Path) -> None:
 
 
 def limited(room: int) -> Backends:
-    """Backends that find ``room`` bytes more than the reserve free, whatever is written."""
-    return Backends(
-        RarBackend(), SevenZipBackend(), LibarchiveBackend(lambda _: UNPACK_RESERVE + room)
-    )
+    """Backends that may unpack about ``room`` bytes, whatever is written."""
+    # The reserve is a tenth of the free space on a small disk, else 256 MiB.
+    free = room + UNPACK_RESERVE if room >= 9 * UNPACK_RESERVE else -(-room * 10 // 9)
+    assert room <= unpack_limit(free) < room + 1024
+    return Backends(RarBackend(), SevenZipBackend(), LibarchiveBackend(lambda _: free))
 
 
 def test_zip_unpacking_past_the_free_space(tmp_path: Path) -> None:

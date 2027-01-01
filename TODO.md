@@ -115,7 +115,7 @@ Decided 2027-01-01 (owner, on the architect's recommendation):
 - Not possible yet: volumes for ZIP and 7z, changing 7z and TAR, ACE (pass G).
 - Tags and extended attributes in TAR archives are neither stored nor restored.
 - CAB, LZH and DEB are only covered by libarchive's own support; no real sample has been tried.
-- ZIP, TAR and the other libarchive formats and 7z stop extracting at the free space less 256 MiB or at a million files (ADR 0011). With less than 256 MiB free nothing with content can be extracted from them, unlike RAR. The 7z limit is watched, not enforced: a very fast write can get past it before 7z is stopped.
+- ZIP, TAR and the other libarchive formats and 7z stop extracting at the free space less a reserve (256 MiB, or a tenth of the free space when that is less) or at a million files (ADR 0011). The 7z limit is watched, not enforced: a very fast write can get past it before 7z is stopped.
 
 ## Desktop
 - Sleep is held back through PowerManagement (KDE), gnome-session or an "idle" lock in logind; not tried on GNOME (pass B).
