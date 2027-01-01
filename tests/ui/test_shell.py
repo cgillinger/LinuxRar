@@ -3,7 +3,8 @@
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMessageBox
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QMessageBox
 from test_commands import Fake, License
 
 from day41.backends.base import Capability
@@ -232,3 +233,21 @@ def test_menus_are_directly_in_the_right_click_menu() -> None:
     for menu in menus:
         # KIO puts a submenu without this under Actions.
         assert "\nX-KDE-Priority=TopLevel\n" in menu.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("way", ["escape", "close"])
+def test_reminder_is_shown_once_and_can_be_put_away(qtbot, launch, folder, way) -> None:  # type: ignore[no-untyped-def]
+    window = launch(None, folder, day=41)
+    qtbot.waitUntil(lambda: window.message is not None)
+    box = window.message
+    assert "&Import key…" in [b.text() for b in box.buttons()]
+    if way == "escape":
+        qtbot.keyClick(box, Qt.Key.Key_Escape)
+    else:
+        box.close()
+    assert not box.isVisible() and QApplication.activeModalWidget() is None
+    window.message = None
+    with qtbot.waitSignal(window.listing_finished, timeout=5000):
+        window.open_path(folder / "a.rar")
+    qtbot.wait(100)  # for a reminder that should not come
+    assert window.message is None

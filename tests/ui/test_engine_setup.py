@@ -18,6 +18,7 @@ from day41.backends.base import Capability
 from day41.backends.rar import engine, install
 from day41.backends.rar.backend import RarBackend
 from day41.backends.rar.install import DoesNotRun, InstallError, RarInstaller
+from day41.core.models import ArchiveError, ErrorKind
 from day41.ui import engine_setup
 from day41.ui.main_window import MainWindow
 from day41.ui.shell import Action, ShellJob
@@ -351,3 +352,40 @@ def test_rar_installed_beside_unrar_is_used_at_once(qtbot, tmp_path, monkeypatch
     assert not backend.creatable  # still the one found first
     backend.forget_engine()
     assert backend.creatable
+
+
+class NoRarNoListing(Backend):
+    def list_archive(self, archive, password=None):  # type: ignore[no-untyped-def]
+        if RarInstaller().missing():
+            raise ArchiveError(ErrorKind.ENGINE_MISSING, "no rar")
+        return super().list_archive(archive, password)
+
+
+@pytest.mark.parametrize("answer", ["install", "not now"])
+def test_double_clicked_archive_without_rar(qtbot, tmp_path, saved, answer) -> None:  # type: ignore[no-untyped-def]
+    archive = tmp_path / "a.rar"
+    archive.write_bytes(b"x")
+    window = MainWindow(NoRarNoListing(), installer=RarInstaller())
+    qtbot.addWidget(window)
+    window.show()
+    ShellJob(window, None, [archive]).start()
+    qtbot.waitUntil(lambda: window.engine_dialog is not None, timeout=5000)
+    qtbot.waitUntil(lambda: window.cwd == str(tmp_path), timeout=5000)
+    if answer == "install":
+        package(saved / "rarlinux-x64-730.tar.gz")
+        shown(qtbot, window.engine_dialog)
+        window.engine_dialog.install.click()
+        qtbot.waitUntil(lambda: window.archive == str(archive), timeout=5000)
+        assert window.notice.isHidden()
+    else:
+        window.engine_dialog.no.click()
+        assert window.notice.isVisible() and window.engine_button.isVisible()
+        assert "Help menu" in window.notice_label.text()
+        selected = window.view.selectionModel().selectedRows()
+        assert [i.data() for i in selected] == ["a.rar"]
+        # Opening it again says the same, with the button.
+        window.notice.hide()
+        with qtbot.waitSignal(window.listing_finished, timeout=5000):
+            window.open_path(archive)
+        assert window.notice.isVisible() and window.engine_button.isVisible()
+    window.wait_for_jobs()
