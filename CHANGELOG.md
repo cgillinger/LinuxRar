@@ -1,24 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 – 2027-01-01
 
-### Added
-- Every release on GitHub now gets its RPM attached automatically.
-
-### Fixed
-- Day 41 now warns at start when the installed `rar` is older than 7.30, which fixes a security problem.
-- A second Day 41 starting at the same moment can no longer remove the folder for files opened out of an archive.
-- Deleting an archive after extracting it now removes all files of an old-style volume set (`.rar`, `.r00`, `.r01`, …), not only the first.
-- If the web browser cannot be opened from “Get RAR”, the address of RARLAB's page is now shown.
-- Choosing the wrong file in “Get RAR” now gives one plain sentence instead of also showing a technical error.
-- Installing a RAR package made for another kind of computer now says so, and Day 41 goes on looking for the right one. A working RAR is kept.
-- “Get RAR” can no longer be closed in the middle of installing RAR.
-- The notice about a missing RAR now says how to get it from within Day 41 instead of asking for files to be copied by hand.
-- RAR installed from Day 41 while only `unrar` was present now works at once, without a restart.
+- First start: “Get RAR” handles a cancelled download, the wrong file, a package for another kind of computer and a browser that does not open, each with a plain sentence; RAR installed while only `unrar` was present works at once; “Get RAR…” in the Help menu for as long as RAR is missing; the notice about a missing RAR says how to get it from within Day 41.
 - A key that cannot be imported now says why, for example that RAR has to be installed first.
-
-### Added
-- “Get RAR…” in the Help menu, for as long as RAR is missing.
+- A warning at start when the installed `rar` is older than 7.30, which fixes a security problem.
+- Deleting an archive after extracting it now removes all files of an old-style volume set (`.rar`, `.r00`, `.r01`, …), not only the first.
+- A second Day 41 starting at the same moment can no longer remove the folder for files opened out of an archive.
+- Every release on GitHub now gets its RPM attached automatically.
 
 ## 0.5.0 – 2027-01-01
 
