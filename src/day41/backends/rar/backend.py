@@ -101,6 +101,9 @@ class RarBackend:
         edit = Capability.EDIT | Capability.LOCK
         return reading | writing | Capability.REPAIR | Capability.RECOVERY_VOLUMES | edit
 
+    def forget_engine(self) -> None:
+        self._engine = None
+
     def outdated_engine(self) -> tuple[int, int] | None:
         try:
             engine = self.engine

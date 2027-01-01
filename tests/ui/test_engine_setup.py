@@ -16,6 +16,7 @@ from test_commands import Fake
 
 from day41.backends.base import Capability
 from day41.backends.rar import engine, install
+from day41.backends.rar.backend import RarBackend
 from day41.backends.rar.install import DoesNotRun, InstallError, RarInstaller
 from day41.ui import engine_setup
 from day41.ui.main_window import MainWindow
@@ -308,3 +309,45 @@ def test_download_folder(monkeypatch, location) -> None:  # type: ignore[no-unty
         engine_setup.QStandardPaths, "writableLocation", staticmethod(lambda _: location)
     )
     assert engine_setup.downloads() == (Path(location) if location else Path.home())
+
+
+def test_not_now_leaves_a_way_back(qtbot, tmp_path, saved) -> None:  # type: ignore[no-untyped-def]
+    window = start(qtbot, None, tmp_path)
+    window.engine_dialog.no.click()
+    assert "Help menu" in window.notice_label.text() and window.engine_button.isVisible()
+    assert "/usr/local/bin" not in window.notice_label.text()
+    window.notice.hide()  # "Dismiss"
+    help_menu = window.menuBar().actions()[-1].menu()
+    assert window.engine_action in help_menu.actions() and window.engine_action.isVisible()
+    window.engine_action.trigger()
+    package(saved / "rarlinux-x64-730.tar.gz")
+    shown(qtbot, window.engine_dialog)
+    window.engine_dialog.install.click()
+    qtbot.waitUntil(lambda: window.engine_dialog is None, timeout=5000)
+    assert not window.engine_action.isVisible()
+    window.wait_for_jobs()
+
+
+def test_not_now_from_add_to_archive(qtbot, tmp_path, saved) -> None:  # type: ignore[no-untyped-def]
+    (tmp_path / "n.txt").touch()
+    window = start(qtbot, Action.ADD_TO_NAME, tmp_path / "n.txt")
+    window.engine_dialog.no.click()
+    qtbot.waitUntil(lambda: window.message is not None, timeout=5000)
+    assert "Help menu" in window.message.text()
+    window.message.accept()
+    window.wait_for_jobs()
+
+
+def test_rar_installed_beside_unrar_is_used_at_once(qtbot, tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    unrar = tmp_path / "bin" / "unrar"
+    unrar.parent.mkdir()
+    unrar.write_bytes(PROGRAM)
+    unrar.chmod(0o755)
+    monkeypatch.setenv("PATH", str(unrar.parent))
+    backend = RarBackend()
+    assert not backend.creatable
+    package(tmp_path / "p")
+    RarInstaller().install(RarInstaller().read(tmp_path / "p"))
+    assert not backend.creatable  # still the one found first
+    backend.forget_engine()
+    assert backend.creatable

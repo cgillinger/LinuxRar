@@ -32,6 +32,9 @@ class Fake:
     def abilities(self, format_name: str) -> Capability:
         return self.capabilities
 
+    def forget_engine(self) -> None:
+        pass
+
     def outdated_engine(self) -> tuple[int, int] | None:
         return None
 

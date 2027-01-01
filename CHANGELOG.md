@@ -14,6 +14,11 @@
 - Installing a RAR package made for another kind of computer now says so, and Day 41 goes on looking for the right one. A working RAR is kept.
 - Closing “Get RAR” while RAR was being installed could run the waiting job twice.
 
+### Added
+- “Get RAR…” in the Help menu, for as long as RAR is missing.
+- The notice about a missing RAR now says how to get it from within Day 41 instead of asking for files to be copied by hand.
+- RAR installed from Day 41 while only `unrar` was present now works at once, without a restart.
+
 ## 0.5.0 – 2027-01-01
 
 - Find (F3): search for files by name, text or hex, in folders and in archives. F3 used to jump to the filter field, which is still there.
