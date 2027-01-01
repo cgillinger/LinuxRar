@@ -1,5 +1,6 @@
 import re
 import tomllib
+from importlib import resources
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,8 @@ from day41.ui.language import SwedishTranslator
 from day41.ui.main_window import MainWindow
 
 ROOT = Path(__file__).parents[2]
-HELP = ROOT / "src/day41/resources/help"
+# The installed package's copy: the proof of an RPM runs the tests against it.
+HELP = Path(str(resources.files("day41").joinpath("resources/help")))
 FILES = sorted(HELP.glob("*/*.md"))
 
 
