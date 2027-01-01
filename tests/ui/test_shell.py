@@ -235,6 +235,12 @@ def test_menus_are_directly_in_the_right_click_menu() -> None:
         assert "\nX-KDE-Priority=TopLevel\n" in menu.read_text(encoding="utf-8")
 
 
+def test_package_installs_the_menu_for_nautilus() -> None:
+    spec = (Path(__file__).parents[2] / "packaging" / "day41.spec").read_text(encoding="utf-8")
+    assert "\ninstall -Dpm0644 data/nautilus/day41.py " in spec
+    assert "\n%{_datadir}/nautilus-python/extensions/day41.py\n" in spec
+
+
 @pytest.mark.parametrize("way", ["escape", "close"])
 def test_reminder_is_shown_once_and_can_be_put_away(qtbot, launch, folder, way) -> None:  # type: ignore[no-untyped-def]
     window = launch(None, folder, day=41)

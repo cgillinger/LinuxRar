@@ -27,6 +27,8 @@ Requires:       libnotify
 # For the sound when a job is done; without them the desktop's beep is used.
 Recommends:     pipewire-utils
 Recommends:     sound-theme-freedesktop
+# The menu in GNOME's Files, only where that is installed.
+Recommends:     (nautilus-python if nautilus)
 # The icons are SVG files.
 Requires:       qt6-qtsvg
 
@@ -59,6 +61,7 @@ sed -i 's/PySide6-Essentials/PySide6/' pyproject.toml
 install -Dpm0644 data/%{app_id}.desktop -t %{buildroot}%{_datadir}/applications
 install -Dpm0644 data/%{app_id}.metainfo.xml -t %{buildroot}%{_metainfodir}
 install -Dpm0644 data/servicemenus/*.desktop -t %{buildroot}%{_datadir}/kio/servicemenus
+install -Dpm0644 data/nautilus/day41.py -t %{buildroot}%{_datadir}/nautilus-python/extensions
 install -Dpm0644 src/day41/resources/day41.svg \
     %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 
@@ -73,6 +76,10 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 %{_datadir}/kio/servicemenus/%{app_id}.*.desktop
+# Owned here too: nautilus-python need not be installed.
+%dir %{_datadir}/nautilus-python
+%dir %{_datadir}/nautilus-python/extensions
+%{_datadir}/nautilus-python/extensions/day41.py
 %{_metainfodir}/%{app_id}.metainfo.xml
 
 %changelog
